@@ -1,0 +1,2 @@
+- [Admin router guard pattern](admin-router-guard.md) — guard mounted at /api must skip non-/admin/ paths or it blocks all tenant routes
+- [Fetch interceptor relative URLs](fetch-interceptor-relative-urls.md) — interceptor must accept url.startsWith("/") not just window.location.origin
