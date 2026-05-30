@@ -21,8 +21,10 @@ const PUBLIC_PATHS = [
 ];
 
 const isTenantScoped = (url: string) => {
-  // Only intercept same-origin API calls
-  if (!url.startsWith(window.location.origin)) return false;
+  // Accept relative paths (/api/...) and absolute same-origin URLs
+  const isRelative = url.startsWith("/");
+  const isSameOrigin = url.startsWith(window.location.origin);
+  if (!isRelative && !isSameOrigin) return false;
   if (!url.includes("/api/")) return false;
   return PUBLIC_PATHS.every((p) => !url.includes(p));
 };

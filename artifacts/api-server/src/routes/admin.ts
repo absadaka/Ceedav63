@@ -18,6 +18,8 @@ const router = Router();
 // ────────────────────────────────────────────────────────────────────────
 router.use(async (req, res, next) => {
   const path = req.path;
+  // Only guard /admin/* paths — let all other routes fall through
+  if (!path.startsWith("/admin/")) return next();
   // Auth endpoints and seed super-admin are self-secured
   if (
     path.startsWith("/admin/auth/") ||
