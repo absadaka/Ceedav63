@@ -240,7 +240,19 @@ class StubAuthService implements IAuthService {
     return { user, session: { ...MOCK_SESSION, userId: user.id } };
   }
 
-  async signInWithGoogle() { await delay(); return { user: MOCK_USER, session: MOCK_SESSION }; }
+  async signInWithGoogle(tenantSlug?: string): Promise<AuthResult> {
+    await delay();
+    writeSession({
+      userId:     MOCK_USER.id,
+      tenantSlug: tenantSlug ?? MOCK_USER.tenantSlug,
+      tenantId:   MOCK_USER.tenantId,
+      name:       MOCK_USER.name,
+      email:      MOCK_USER.email,
+      role:       MOCK_USER.role,
+      avatarUrl:  MOCK_USER.avatarUrl,
+    });
+    return { user: { ...MOCK_USER, tenantSlug: tenantSlug ?? MOCK_USER.tenantSlug }, session: MOCK_SESSION };
+  }
   async signInWithPasskey() { await delay(); return { user: MOCK_USER, session: MOCK_SESSION }; }
   async sendMagicLink() { await delay(); }
   async sendPhoneOtp() { await delay(); }
