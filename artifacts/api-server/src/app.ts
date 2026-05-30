@@ -2,6 +2,7 @@ import express, { type Express } from "express";
 import cors from "cors";
 import router from "./routes";
 import adminRouter from "./routes/admin";
+import googleAuthRouter from "./routes/authGoogle.js";
 import { handleStripeWebhook } from "./routes/stripeWebhook.js";
 import paymentSuccessRouter from "./routes/paymentSuccess.js";
 import advanceSuccessRouter from "./routes/advanceSuccess.js";
@@ -20,6 +21,9 @@ app.use(express.urlencoded({ extended: true }));
 // Public routes (no tenant middleware)
 app.use("/api/payment-success", paymentSuccessRouter);
 app.use("/api/advance-success", advanceSuccessRouter);
+
+// Google OAuth routes (public — no tenant middleware)
+app.use("/api", googleAuthRouter);
 
 // Admin routes (self-authenticated; do NOT pass tenantMiddleware)
 app.use("/api", adminRouter);

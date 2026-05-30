@@ -26,6 +26,7 @@ import ResetPasswordPage from "@/pages/auth/ResetPasswordPage";
 import VerifyEmailPage from "@/pages/auth/VerifyEmailPage";
 import ReAuthPage from "@/pages/auth/ReAuthPage";
 import LogoutPage from "@/pages/auth/LogoutPage";
+import GoogleCallbackPage from "@/pages/auth/GoogleCallbackPage";
 
 // Tenant app pages
 import DashboardPage        from "@/pages/tenant/DashboardPage";
@@ -144,6 +145,7 @@ function AppRouter() {
   if (zone === "full-screen-auth") {
     return (
       <Switch>
+        <Route path="/auth/google/callback" component={GoogleCallbackPage} />
         <Route path="/auth" component={AuthPage} />
         <Route path="/auth/:rest*" component={AuthPage} />
         <Route path="/register" component={RegisterPage} />

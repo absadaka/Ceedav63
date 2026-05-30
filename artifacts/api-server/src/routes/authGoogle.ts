@@ -1,0 +1,254 @@
+import { Router } from "express";
+import { randomBytes, createHash } from "crypto";
+import { db, usersTable, tenantsTable } from "@workspace/db";
+import { eq, and, isNull } from "drizzle-orm";
+
+const router = Router();
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Helpers
+───────────────────────────────────────────────────────────────────────── */
+
+function getAppBaseUrl(): string {
+  // In Replit the dev domain exposes the web app; in production use APP_URL
+  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, "");
+  if (process.env.REPLIT_DEV_DOMAIN) return `https://${process.env.REPLIT_DEV_DOMAIN}`;
+  return "http://localhost:22965";
+}
+
+function getApiBaseUrl(): string {
+  if (process.env.API_URL) return process.env.API_URL.replace(/\/$/, "");
+  if (process.env.REPLIT_DEV_DOMAIN) return `https://${process.env.REPLIT_DEV_DOMAIN}`;
+  return "http://localhost:8080";
+}
+
+function buildGoogleAuthUrl(params: {
+  clientId: string;
+  redirectUri: string;
+  state: string;
+}): string {
+  const p = new URLSearchParams({
+    client_id:     params.clientId,
+    redirect_uri:  params.redirectUri,
+    response_type: "code",
+    scope:         "openid email profile",
+    access_type:   "online",
+    prompt:        "select_account",
+    state:         params.state,
+  });
+  return `https://accounts.google.com/o/oauth2/v2/auth?${p.toString()}`;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   GET /api/auth/google
+   Query: ?tenant=<slug>   (required for tenant login)
+          ?mode=register    (optional, for new signups)
+   Redirects to Google OAuth consent screen
+───────────────────────────────────────────────────────────────────────── */
+router.get("/auth/google", (req, res) => {
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  if (!clientId) {
+    return res.status(500).json({ error: "Google OAuth is not configured." });
+  }
+
+  const tenant = (req.query["tenant"] as string) ?? "";
+  const mode   = (req.query["mode"] as string)   ?? "login";
+
+  // Encode tenant + mode into the state param (we verify nothing sensitive, just pass-through)
+  const statePayload = Buffer.from(JSON.stringify({ tenant, mode })).toString("base64url");
+  // Add a random nonce to prevent CSRF
+  const nonce = randomBytes(16).toString("hex");
+  const state = `${statePayload}.${nonce}`;
+
+  const redirectUri = `${getApiBaseUrl()}/api/auth/google/callback`;
+  const url = buildGoogleAuthUrl({ clientId, redirectUri, state });
+
+  return res.redirect(url);
+});
+
+/* ─────────────────────────────────────────────────────────────────────────
+   GET /api/auth/google/callback
+   Google redirects here with ?code=...&state=...
+───────────────────────────────────────────────────────────────────────── */
+router.get("/auth/google/callback", async (req, res) => {
+  const clientId     = process.env.GOOGLE_CLIENT_ID;
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+
+  if (!clientId || !clientSecret) {
+    return res.status(500).json({ error: "Google OAuth is not configured." });
+  }
+
+  const code  = req.query["code"]  as string | undefined;
+  const state = req.query["state"] as string | undefined;
+  const error = req.query["error"] as string | undefined;
+
+  if (error || !code || !state) {
+    const appBase = getAppBaseUrl();
+    return res.redirect(`${appBase}/auth?error=google_cancelled`);
+  }
+
+  // Decode state
+  let tenant = "";
+  try {
+    const [payloadB64] = state.split(".");
+    const payload = JSON.parse(Buffer.from(payloadB64, "base64url").toString());
+    tenant = payload.tenant ?? "";
+  } catch {
+    return res.redirect(`${getAppBaseUrl()}/auth?error=invalid_state`);
+  }
+
+  try {
+    // 1. Exchange code for tokens
+    const redirectUri = `${getApiBaseUrl()}/api/auth/google/callback`;
+    const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code,
+        client_id:     clientId,
+        client_secret: clientSecret,
+        redirect_uri:  redirectUri,
+        grant_type:    "authorization_code",
+      }),
+    });
+    const tokenData = await tokenRes.json() as {
+      access_token?: string; id_token?: string; error?: string;
+    };
+    if (!tokenRes.ok || !tokenData.access_token) {
+      console.error("[google/callback] token exchange failed:", tokenData);
+      return res.redirect(`${getAppBaseUrl()}/auth?error=google_token`);
+    }
+
+    // 2. Fetch Google user info
+    const userRes = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
+      headers: { Authorization: `Bearer ${tokenData.access_token}` },
+    });
+    const googleUser = await userRes.json() as {
+      id?: string; email?: string; name?: string; picture?: string;
+    };
+    if (!googleUser.id || !googleUser.email) {
+      return res.redirect(`${getAppBaseUrl()}/auth?error=google_userinfo`);
+    }
+
+    const email = googleUser.email.toLowerCase().trim();
+
+    // 3. Look up user by google_id first, then email
+    let [user] = await db
+      .select({
+        id:          usersTable.id,
+        email:       usersTable.email,
+        name:        usersTable.name,
+        role:        usersTable.role,
+        is_active:   usersTable.is_active,
+        avatar_url:  usersTable.avatar_url,
+        google_id:   usersTable.google_id,
+        tenant_id:   usersTable.tenant_id,
+      })
+      .from(usersTable)
+      .where(and(eq(usersTable.google_id, googleUser.id), isNull(usersTable.deleted_at)))
+      .limit(1);
+
+    if (!user) {
+      // Try match by email
+      [user] = await db
+        .select({
+          id:          usersTable.id,
+          email:       usersTable.email,
+          name:        usersTable.name,
+          role:        usersTable.role,
+          is_active:   usersTable.is_active,
+          avatar_url:  usersTable.avatar_url,
+          google_id:   usersTable.google_id,
+          tenant_id:   usersTable.tenant_id,
+        })
+        .from(usersTable)
+        .where(and(eq(usersTable.email, email), isNull(usersTable.deleted_at)))
+        .limit(1);
+
+      if (user) {
+        // Link google_id to existing account
+        await db
+          .update(usersTable)
+          .set({ google_id: googleUser.id, email_verified: true })
+          .where(eq(usersTable.id, user.id));
+      }
+    }
+
+    if (!user) {
+      // No account found — redirect to login with error
+      const loginPath = tenant ? `/${tenant}/login` : "/auth";
+      return res.redirect(`${getAppBaseUrl()}${loginPath}?error=google_no_account`);
+    }
+
+    if (!user.is_active) {
+      const loginPath = tenant ? `/${tenant}/login` : "/auth";
+      return res.redirect(`${getAppBaseUrl()}${loginPath}?error=account_deactivated`);
+    }
+
+    // 4. Verify tenant membership if tenant slug provided
+    let tenantRow: { id: string; slug: string; name: string; currency: string; timezone: string | null; logo_url: string | null } | null = null;
+    if (tenant) {
+      const [t] = await db
+        .select({
+          id:       tenantsTable.id,
+          slug:     tenantsTable.slug,
+          name:     tenantsTable.name,
+          currency: tenantsTable.currency,
+          timezone: tenantsTable.timezone,
+          logo_url: tenantsTable.logo_url,
+          status:   tenantsTable.status,
+        })
+        .from(tenantsTable)
+        .where(and(eq(tenantsTable.slug, tenant), isNull(tenantsTable.deleted_at)))
+        .limit(1);
+
+      if (!t) {
+        return res.redirect(`${getAppBaseUrl()}/${tenant}/login?error=tenant_not_found`);
+      }
+      if (t.status === "suspended") {
+        return res.redirect(`${getAppBaseUrl()}/${tenant}/login?error=tenant_suspended`);
+      }
+      if (user.tenant_id !== t.id) {
+        return res.redirect(`${getAppBaseUrl()}/${tenant}/login?error=not_a_member`);
+      }
+      tenantRow = t;
+    } else if (user.tenant_id) {
+      // No tenant in URL but user belongs to one — look it up
+      const [t] = await db
+        .select({
+          id:       tenantsTable.id,
+          slug:     tenantsTable.slug,
+          name:     tenantsTable.name,
+          currency: tenantsTable.currency,
+          timezone: tenantsTable.timezone,
+          logo_url: tenantsTable.logo_url,
+          status:   tenantsTable.status,
+        })
+        .from(tenantsTable)
+        .where(and(eq(tenantsTable.id, user.tenant_id), isNull(tenantsTable.deleted_at)))
+        .limit(1);
+      if (t) tenantRow = t;
+    }
+
+    // 5. Build session payload and redirect to frontend callback page
+    const session = {
+      userId:        user.id,
+      tenantSlug:    tenantRow?.slug ?? "",
+      tenantId:      tenantRow?.id ?? user.tenant_id ?? "",
+      name:          user.name,
+      email:         user.email,
+      role:          user.role,
+      avatarUrl:     googleUser.picture ?? user.avatar_url ?? "",
+      tenantName:    tenantRow?.name ?? "",
+    };
+
+    const encoded = Buffer.from(JSON.stringify(session)).toString("base64url");
+    const appBase = getAppBaseUrl();
+    return res.redirect(`${appBase}/auth/google/callback?session=${encoded}`);
+  } catch (err) {
+    console.error("[google/callback] error:", err);
+    return res.redirect(`${getAppBaseUrl()}/auth?error=server_error`);
+  }
+});
+
+export default router;

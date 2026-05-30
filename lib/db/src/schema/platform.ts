@@ -97,6 +97,8 @@ export const usersTable = pgTable("users", {
   phone_verified:  boolean("phone_verified").notNull().default(false),
   // Hashed credentials (managed by auth layer, NOT stored in plain text)
   password_hash:   text("password_hash"),
+  // OAuth identity columns
+  google_id:       text("google_id").unique(),
   // 2FA / passkey placeholder
   totp_secret:     text("totp_secret"),
   last_login_at:   timestamp("last_login_at", { withTimezone: true }),

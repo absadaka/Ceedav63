@@ -29,6 +29,20 @@
       "when": 1777777800000,
       "tag": "0003_add_tenant_last_read",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1777777900000,
+      "tag": "0004_add_messaging",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1777777950000,
+      "tag": "0005_add_google_oauth",
+      "breakpoints": true
     }
   ]
 }

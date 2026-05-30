@@ -53,8 +53,10 @@ export default function AuthPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [magicSent, setMagicSent] = useState(false);
+
+  const googleError = new URLSearchParams(window.location.search).get("google_error");
+  const [error, setError] = useState<string | null>(googleError);
 
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,19 +109,7 @@ export default function AuthPage() {
             <>
               {/* Google */}
               <Button variant="outline" className="w-full gap-2.5 mb-5 h-10" type="button"
-                disabled={loading}
-                onClick={async () => {
-                  setError(null);
-                  setLoading(true);
-                  try {
-                    const result = await authService.signInWithGoogle();
-                    const slug = result.user.tenantSlug;
-                    window.location.href = slug ? `/dashboard?tenant=${slug}` : "/dashboard";
-                  } catch (err) {
-                    setError(err instanceof Error ? err.message : "Google sign-in failed.");
-                    setLoading(false);
-                  }
-                }}>
+                onClick={() => { window.location.href = "/api/auth/google"; }}>
                 <GoogleIcon />
                 Continue with Google
               </Button>
