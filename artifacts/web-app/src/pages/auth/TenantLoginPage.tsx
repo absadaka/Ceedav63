@@ -258,9 +258,8 @@ export default function TenantLoginPage() {
           {/* Google */}
           {hasMethod("google") && (
             <Button variant="outline" className="w-full gap-2.5 mb-4 h-10" type="button"
-              onClick={async () => {
-                await authService.signInWithGoogle(tenantSlug);
-                onSuccess();
+              onClick={() => {
+                window.location.href = `/api/auth/google?tenant=${encodeURIComponent(tenantSlug)}`;
               }}>
               <GoogleIcon /> Continue with Google
             </Button>
