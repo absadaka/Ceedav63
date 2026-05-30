@@ -106,7 +106,20 @@ export default function AuthPage() {
           {mode === "signin" && (
             <>
               {/* Google */}
-              <Button variant="outline" className="w-full gap-2.5 mb-5 h-10" type="button">
+              <Button variant="outline" className="w-full gap-2.5 mb-5 h-10" type="button"
+                disabled={loading}
+                onClick={async () => {
+                  setError(null);
+                  setLoading(true);
+                  try {
+                    const result = await authService.signInWithGoogle();
+                    const slug = result.user.tenantSlug;
+                    window.location.href = slug ? `/dashboard?tenant=${slug}` : "/dashboard";
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : "Google sign-in failed.");
+                    setLoading(false);
+                  }
+                }}>
                 <GoogleIcon />
                 Continue with Google
               </Button>

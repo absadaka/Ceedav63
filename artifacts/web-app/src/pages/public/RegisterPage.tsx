@@ -383,6 +383,11 @@ function Step1Account({
         <button
           type="button"
           className="w-full h-12 rounded-xl border border-gray-200 flex items-center justify-center gap-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors"
+          onClick={async () => {
+            const result = await authService.signInWithGoogle();
+            const slug = result.user.tenantSlug;
+            window.location.href = slug ? `/dashboard?tenant=${slug}` : "/dashboard";
+          }}
         >
           <GoogleIcon /> Continue with Google
         </button>

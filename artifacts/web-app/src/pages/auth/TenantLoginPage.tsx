@@ -258,7 +258,10 @@ export default function TenantLoginPage() {
           {/* Google */}
           {hasMethod("google") && (
             <Button variant="outline" className="w-full gap-2.5 mb-4 h-10" type="button"
-              onClick={() => authService.signInWithGoogle(tenantSlug)}>
+              onClick={async () => {
+                await authService.signInWithGoogle(tenantSlug);
+                onSuccess();
+              }}>
               <GoogleIcon /> Continue with Google
             </Button>
           )}
