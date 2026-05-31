@@ -36,7 +36,7 @@ function XIcon({ className }: { className?: string }) {
 }
 
 function Logo({ size = "md", light = false }: { size?: "sm" | "md"; light?: boolean }) {
-  const sz = size === "sm" ? 22 : 26;
+  const sz = size === "sm" ? 22 : 32;
   return (
     <Link
       href="/"
