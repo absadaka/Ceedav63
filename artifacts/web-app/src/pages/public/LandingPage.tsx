@@ -138,7 +138,7 @@ function AnnouncementBanner() {
 function HeroSection() {
   return (
     <section
-      className="relative overflow-hidden bg-white flex flex-col items-center pt-20 pb-0"
+      className="relative overflow-hidden bg-white flex flex-col items-center pt-28 pb-0"
       style={{
         backgroundImage: "radial-gradient(circle, #d1d5db 1px, transparent 1px)",
         backgroundSize: "28px 28px",
