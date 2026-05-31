@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Link, useParams, useLocation } from "wouter";
 import {
   Mail, Lock, Eye, EyeOff, ArrowRight, Smartphone,
-  Fingerprint, Building2, ChevronRight,
+  Fingerprint, Building2, ChevronRight, AlertCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -220,6 +220,7 @@ export default function TenantLoginPage() {
   const [tenant, setTenant] = useState<TenantInfo | null>(null);
   const [mode, setMode] = useState<SignInMode>("password");
   const [loading, setLoading] = useState(true);
+  const googleError = new URLSearchParams(window.location.search).get("google_error");
 
   useEffect(() => {
     resolveTenant(tenantSlug).then((t) => {
@@ -254,6 +255,14 @@ export default function TenantLoginPage() {
               <span className="font-medium text-foreground">{tenant?.name}</span>
             </p>
           </div>
+
+          {/* Google error banner */}
+          {googleError && (
+            <div className="flex items-start gap-2 rounded-md bg-red-50 border border-red-200 px-3 py-2.5 mb-4 text-sm text-red-700">
+              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+              <span>{googleError}</span>
+            </div>
+          )}
 
           {/* Google */}
           {hasMethod("google") && (
