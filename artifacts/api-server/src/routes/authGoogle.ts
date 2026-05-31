@@ -82,19 +82,21 @@ router.get("/auth/google/callback", async (req, res) => {
   const state = req.query["state"] as string | undefined;
   const error = req.query["error"] as string | undefined;
 
-  if (error || !code || !state) {
-    const appBase = getAppBaseUrl();
-    return res.redirect(`${appBase}/auth?error=google_cancelled`);
+  // Decode state first so we can redirect back to the correct login page on any error
+  let tenant = "";
+  if (state) {
+    try {
+      const [payloadB64] = state.split(".");
+      const payload = JSON.parse(Buffer.from(payloadB64, "base64url").toString());
+      tenant = payload.tenant ?? "";
+    } catch { /* ignore */ }
   }
 
-  // Decode state
-  let tenant = "";
-  try {
-    const [payloadB64] = state.split(".");
-    const payload = JSON.parse(Buffer.from(payloadB64, "base64url").toString());
-    tenant = payload.tenant ?? "";
-  } catch {
-    return res.redirect(`${getAppBaseUrl()}/auth?error=invalid_state`);
+  if (error || !code || !state) {
+    const appBase = getAppBaseUrl();
+    const loginPath = tenant ? `/${tenant}/login` : "/auth";
+    const msg = encodeURIComponent("Google sign-in was cancelled or denied. Please try again.");
+    return res.redirect(`${appBase}${loginPath}?google_error=${msg}`);
   }
 
   try {
