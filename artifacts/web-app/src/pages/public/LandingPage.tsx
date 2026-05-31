@@ -147,10 +147,11 @@ function HeroSection() {
       <div className="relative w-full max-w-[1400px] mx-auto px-6 text-center">
         <h1
           className="font-black text-gray-950 tracking-tight leading-[0.88] mb-16 max-w-6xl mx-auto"
-          style={{ fontSize: "clamp(2.5rem, 6.5vw, 6rem)" }}
+          style={{ fontSize: "clamp(2rem, 5.5vw, 5rem)" }}
         >
           <span className="block sm:text-base font-semibold uppercase tracking-widest mb-4 text-[#050505] text-[26px]">The #1 Software for Automotive Shops</span>
-          Run Your Garage Smarter.
+          <span className="block">Run Your Garage</span>
+          <span className="block">Smarter.</span>
         </h1>
 
         <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
