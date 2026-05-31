@@ -48,7 +48,7 @@ function SettingRow({ label, desc, children }: {
 }
 
 export default function PlatformSettingsPage() {
-  const [platformName, setPlatformName] = useState("ceer&gt;");
+  const [platformName, setPlatformName] = useState("ceer.");
   const [supportEmail, setSupportEmail] = useState("support@ceer.me");
   const [defaultTimezone, setDefaultTimezone] = useState("Asia/Dubai");
   const [defaultCurrency, setDefaultCurrency] = useState("AED");
