@@ -138,7 +138,7 @@ function AnnouncementBanner() {
 function HeroSection() {
   return (
     <section
-      className="relative overflow-hidden bg-white flex flex-col items-center justify-center min-h-[92vh] py-24"
+      className="relative overflow-hidden bg-white flex flex-col items-center pt-12 pb-0"
       style={{
         backgroundImage: "radial-gradient(circle, #d1d5db 1px, transparent 1px)",
         backgroundSize: "28px 28px",
@@ -146,25 +146,41 @@ function HeroSection() {
     >
       <div className="relative w-full max-w-[1400px] mx-auto px-6 text-center">
         <h1
-          className="font-black text-gray-950 tracking-tight leading-[0.88] mb-16 max-w-6xl mx-auto"
+          className="font-black text-gray-950 tracking-tight leading-[0.88] mb-10 max-w-6xl mx-auto"
           style={{ fontSize: "clamp(2rem, 5.5vw, 5rem)" }}
         >
           <span className="block sm:text-base font-semibold uppercase tracking-widest mb-4 text-[#050505] text-[26px]">The #1 Software for Automotive Shops</span>
           <span className="block">Run Your Garage</span>
           <span className="block">Smarter.</span>
         </h1>
+      </div>
 
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-          <Link href="/register">
-            <button className="inline-flex items-center gap-3 px-12 py-4 rounded-full bg-emerald-300 text-gray-950 text-[11px] font-bold uppercase tracking-[0.2em] hover:bg-emerald-400 transition-colors">
-              Get started <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </Link>
-          <Link href="/pricing">
-            <button className="inline-flex items-center gap-3 px-12 py-4 rounded-full border-2 border-gray-900 text-gray-900 text-[11px] font-bold uppercase tracking-[0.2em] hover:bg-gray-50 transition-colors">
-              See pricing <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </Link>
+      {/* Hero image with buttons overlaid */}
+      <div className="relative w-full max-w-[1400px] mx-auto">
+        <div className="relative w-full" style={{ height: "clamp(320px, 45vw, 620px)" }}>
+          <img
+            src="/hero-garage.jpg"
+            alt="Workshop garage"
+            className="w-full h-full object-cover"
+            style={{ objectPosition: "center 40%" }}
+          />
+          {/* Dark overlay */}
+          <div className="absolute inset-0 bg-black/45" />
+          {/* Buttons on top of image */}
+          <div className="absolute inset-0 flex items-center justify-center">
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+              <Link href="/register">
+                <button className="inline-flex items-center gap-3 px-12 py-4 rounded-full bg-emerald-300 text-gray-950 text-[11px] font-bold uppercase tracking-[0.2em] hover:bg-emerald-400 transition-colors">
+                  Get started <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </Link>
+              <Link href="/pricing">
+                <button className="inline-flex items-center gap-3 px-12 py-4 rounded-full border-2 border-white text-white text-[11px] font-bold uppercase tracking-[0.2em] hover:bg-white/10 transition-colors">
+                  See pricing <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </Link>
+            </div>
+          </div>
         </div>
       </div>
     </section>
