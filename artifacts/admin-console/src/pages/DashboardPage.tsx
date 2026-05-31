@@ -79,7 +79,7 @@ export default function DashboardPage() {
       <div>
         <h1 className="page-title">Platform overview</h1>
         <p className="text-sm text-muted-foreground mt-0.5">
-          Real-time health of the ceer&gt; platform.
+          Real-time health of the ceer. platform.
         </p>
       </div>
 
