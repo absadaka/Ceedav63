@@ -156,8 +156,8 @@ function HeroSection() {
       </div>
 
       {/* Hero image with buttons overlaid */}
-      <div className="relative w-full max-w-[1400px] mx-auto">
-        <div className="relative w-full" style={{ height: "clamp(320px, 45vw, 620px)" }}>
+      <div className="relative w-full max-w-[1400px] mx-auto px-6">
+        <div className="relative w-full rounded-2xl overflow-hidden" style={{ height: "clamp(260px, 36vw, 500px)" }}>
           <img
             src="/hero-garage.jpg"
             alt="Workshop garage"
