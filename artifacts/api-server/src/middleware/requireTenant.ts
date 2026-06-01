@@ -43,6 +43,7 @@ function isPublicPath(path: string): boolean {
   if (path.startsWith("/auth/")) return true;
   if (path.startsWith("/onboarding")) return true;
   if (path.startsWith("/tenants/")) return true;
+  if (path.startsWith("/admin/")) return true;
 
   return false;
 }
