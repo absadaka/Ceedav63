@@ -168,11 +168,10 @@ function HeroSection() {
 
   return (
     <section
-      className="relative overflow-hidden flex flex-col items-center pt-28 pb-12"
+      className="relative overflow-hidden bg-white flex flex-col items-center pt-28 pb-12"
       style={{
-        background: "linear-gradient(160deg, #ede9fe 0%, #f5f3ff 30%, #ffffff 65%)",
-        backgroundImage: "linear-gradient(160deg, #ede9fe 0%, #f5f3ff 30%, #ffffff 65%), radial-gradient(circle, #a78bfa44 1px, transparent 1px)",
-        backgroundSize: "100% 100%, 28px 28px",
+        backgroundImage: "radial-gradient(circle, #d1d5db 1px, transparent 1px)",
+        backgroundSize: "28px 28px",
       }}
     >
       <div className="relative w-full max-w-[1400px] mx-auto px-6 text-center">
@@ -201,7 +200,10 @@ function HeroSection() {
       </div>
 
       {/* Carousel */}
-      <div className="relative w-full max-w-[1400px] mx-auto px-16">
+      <div
+        className="relative w-full max-w-[1400px] mx-auto px-16 rounded-3xl py-6"
+        style={{ background: "linear-gradient(135deg, #ede9fe 0%, #f5f3ff 40%, #ffffff 100%)" }}
+      >
         <div
           className="relative w-full rounded-2xl overflow-hidden shadow-2xl"
           style={{ height: "clamp(220px, 28vw, 420px)" }}
