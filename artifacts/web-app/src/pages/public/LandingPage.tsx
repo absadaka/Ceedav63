@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState, useEffect } from "react";
 import { Link } from "wouter";
 import {
   ArrowRight, CheckCircle2, ChevronRight, ChevronLeft, CalendarCheck,
@@ -9,6 +9,9 @@ import { Button } from "@/components/ui/button";
 import screenshotDashboard from "@assets/Screenshot_2026-04-08_at_7.25.04_PM_1775662471561.png";
 import screenshotBookings from "@assets/Screenshot_2026-04-08_at_7.25.20_PM_1775662466917.png";
 import screenshotJobs from "@assets/Screenshot_2026-04-08_at_7.44.51_PM_1775663129834.png";
+import heroDashboard from "@assets/ceer_Dashboared_1780288500229.png";
+import heroCalendar from "@assets/ceer_Calender_1780288500226.png";
+import heroJobFlow from "@assets/Ceer_Jobs_Flow_1780288500229.png";
 import photoMechanic from "@assets/photo-1526626607369-f89fe1ed77a9_1775662796364.avif";
 import photoBay from "@assets/photo-1702146713882-2579afb0bfba_1775662796365.avif";
 import { CtaBanner } from "@/components/CtaBanner";
@@ -135,10 +138,37 @@ function AnnouncementBanner() {
   );
 }
 
+const HERO_SLIDES = [
+  { src: heroDashboard, label: "Dashboard" },
+  { src: heroCalendar,  label: "Bookings"  },
+  { src: heroJobFlow,   label: "Job Flow"  },
+];
+
 function HeroSection() {
+  const [current, setCurrent] = useState(0);
+  const [resetKey, setResetKey] = useState(0);
+
+  useEffect(() => {
+    const t = setInterval(
+      () => setCurrent((c) => (c + 1) % HERO_SLIDES.length),
+      3500,
+    );
+    return () => clearInterval(t);
+  }, [resetKey]);
+
+  function go(dir: number) {
+    setCurrent((c) => (c + dir + HERO_SLIDES.length) % HERO_SLIDES.length);
+    setResetKey((k) => k + 1);
+  }
+
+  function goTo(i: number) {
+    setCurrent(i);
+    setResetKey((k) => k + 1);
+  }
+
   return (
     <section
-      className="relative overflow-hidden bg-white flex flex-col items-center pt-28 pb-0"
+      className="relative overflow-hidden bg-white flex flex-col items-center pt-28 pb-12"
       style={{
         backgroundImage: "radial-gradient(circle, #d1d5db 1px, transparent 1px)",
         backgroundSize: "28px 28px",
@@ -155,32 +185,77 @@ function HeroSection() {
         </h1>
       </div>
 
-      {/* Hero image with buttons overlaid */}
+      {/* Carousel */}
       <div className="relative w-full max-w-[1400px] mx-auto px-16">
-        <div className="relative w-full rounded-2xl overflow-hidden" style={{ height: "clamp(220px, 28vw, 420px)" }}>
-          <img
-            src="/hero-garage.jpg"
-            alt="Workshop garage"
-            className="w-full h-full object-cover"
-            style={{ objectPosition: "center 40%" }}
-          />
-          {/* Dark overlay */}
-          <div className="absolute inset-0 bg-black/45" />
-          {/* Buttons on top of image */}
-          <div className="absolute inset-0 flex items-center justify-center">
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-              <Link href="/register">
-                <button className="inline-flex items-center gap-3 px-12 py-4 rounded-full bg-emerald-300 text-gray-950 text-[11px] font-bold uppercase tracking-[0.2em] hover:bg-emerald-400 transition-colors">
-                  Get started <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </Link>
-              <Link href="/pricing">
-                <button className="inline-flex items-center gap-3 px-12 py-4 rounded-full border-2 border-white text-white text-[11px] font-bold uppercase tracking-[0.2em] hover:bg-white/10 transition-colors">
-                  See pricing <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </Link>
-            </div>
+        <div
+          className="relative w-full rounded-2xl overflow-hidden shadow-2xl"
+          style={{ height: "clamp(220px, 28vw, 420px)" }}
+        >
+          {HERO_SLIDES.map((slide, i) => (
+            <img
+              key={slide.label}
+              src={slide.src}
+              alt={slide.label}
+              className={`absolute inset-0 w-full h-full object-cover object-top transition-opacity duration-700 ${
+                i === current ? "opacity-100 z-10" : "opacity-0 z-0"
+              }`}
+            />
+          ))}
+
+          {/* Left arrow */}
+          <button
+            onClick={() => go(-1)}
+            aria-label="Previous slide"
+            className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/80 backdrop-blur-sm shadow-md flex items-center justify-center hover:bg-white transition-colors"
+          >
+            <ChevronLeft className="w-5 h-5 text-gray-800" />
+          </button>
+
+          {/* Right arrow */}
+          <button
+            onClick={() => go(1)}
+            aria-label="Next slide"
+            className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/80 backdrop-blur-sm shadow-md flex items-center justify-center hover:bg-white transition-colors"
+          >
+            <ChevronRight className="w-5 h-5 text-gray-800" />
+          </button>
+
+          {/* Slide label */}
+          <div className="absolute top-3 right-3 z-20">
+            <span className="text-[10px] font-semibold bg-black/30 backdrop-blur-sm text-white px-2.5 py-1 rounded-full">
+              {HERO_SLIDES[current].label}
+            </span>
           </div>
+
+          {/* Dot indicators */}
+          <div className="absolute bottom-3 inset-x-0 z-20 flex items-center justify-center gap-1.5">
+            {HERO_SLIDES.map((slide, i) => (
+              <button
+                key={slide.label}
+                onClick={() => goTo(i)}
+                aria-label={`Go to ${slide.label}`}
+                className={`rounded-full transition-all duration-300 ${
+                  i === current
+                    ? "w-5 h-1.5 bg-white"
+                    : "w-1.5 h-1.5 bg-white/50 hover:bg-white/80"
+                }`}
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* CTA buttons */}
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mt-8">
+          <Link href="/register">
+            <button className="inline-flex items-center gap-3 px-12 py-4 rounded-full bg-emerald-300 text-gray-950 text-[11px] font-bold uppercase tracking-[0.2em] hover:bg-emerald-400 transition-colors">
+              Get started <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </Link>
+          <Link href="/pricing">
+            <button className="inline-flex items-center gap-3 px-12 py-4 rounded-full border-2 border-gray-900 text-gray-900 text-[11px] font-bold uppercase tracking-[0.2em] hover:bg-gray-900 hover:text-white transition-colors">
+              See pricing <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </Link>
         </div>
       </div>
     </section>
