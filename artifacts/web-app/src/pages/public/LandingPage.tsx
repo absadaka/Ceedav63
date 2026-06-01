@@ -185,6 +185,20 @@ function HeroSection() {
         </h1>
       </div>
 
+      {/* CTA buttons */}
+      <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-10">
+        <Link href="/register">
+          <button className="inline-flex items-center gap-3 px-12 py-4 rounded-full bg-emerald-300 text-gray-950 text-[11px] font-bold uppercase tracking-[0.2em] hover:bg-emerald-400 transition-colors">
+            Get started <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </Link>
+        <Link href="/pricing">
+          <button className="inline-flex items-center gap-3 px-12 py-4 rounded-full border-2 border-gray-900 text-gray-900 text-[11px] font-bold uppercase tracking-[0.2em] hover:bg-gray-900 hover:text-white transition-colors">
+            See pricing <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </Link>
+      </div>
+
       {/* Carousel */}
       <div className="relative w-full max-w-[1400px] mx-auto px-16">
         <div
@@ -244,19 +258,6 @@ function HeroSection() {
           </div>
         </div>
 
-        {/* CTA buttons */}
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mt-8">
-          <Link href="/register">
-            <button className="inline-flex items-center gap-3 px-12 py-4 rounded-full bg-emerald-300 text-gray-950 text-[11px] font-bold uppercase tracking-[0.2em] hover:bg-emerald-400 transition-colors">
-              Get started <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </Link>
-          <Link href="/pricing">
-            <button className="inline-flex items-center gap-3 px-12 py-4 rounded-full border-2 border-gray-900 text-gray-900 text-[11px] font-bold uppercase tracking-[0.2em] hover:bg-gray-900 hover:text-white transition-colors">
-              See pricing <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </Link>
-        </div>
       </div>
     </section>
   );
