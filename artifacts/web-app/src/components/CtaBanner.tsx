@@ -19,7 +19,7 @@ interface CtaBannerProps {
  * black band so it stands out at the bottom of long marketing pages.
  */
 export function CtaBanner({
-  title       = "Ready to upgrade your shop?",
+  title       = "Ready to grow your business?",
   description = "Join hundreds of maintenance shops already running on ceer. Free for 14 days, no credit card needed.",
   primaryLabel   = "Start free trial",
   primaryHref    = "/register",
