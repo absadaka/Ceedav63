@@ -201,12 +201,12 @@ function HeroSection() {
 
       {/* Carousel */}
       <div
-        className="relative w-full max-w-[1400px] mx-auto px-16 rounded-3xl py-6"
-        style={{ background: "linear-gradient(135deg, #ede9fe 0%, #f5f3ff 40%, #ffffff 100%)" }}
+        className="relative w-full max-w-[1400px] mx-auto px-16 py-6"
+        style={{ background: "radial-gradient(ellipse at 50% 40%, #ddd6fe 0%, #ede9fe 30%, #f5f3ff 55%, #ffffff 80%)" }}
       >
         <div
           className="relative w-full rounded-2xl overflow-hidden shadow-2xl"
-          style={{ height: "clamp(220px, 28vw, 420px)" }}
+          style={{ height: "clamp(280px, 36vw, 520px)" }}
         >
           {HERO_SLIDES.map((slide, i) => (
             <img
