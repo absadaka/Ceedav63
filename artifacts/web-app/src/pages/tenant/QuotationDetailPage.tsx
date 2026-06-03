@@ -432,7 +432,7 @@ export default function QuotationDetailPage() {
             </>
           )}
           {qt.status === "approved" && !qt.converted_job_id && (
-            <Button size="sm" className="gap-1.5 bg-violet-600 hover:bg-violet-700" onClick={() => setConvertOpen(true)}>
+            <Button size="sm" className="gap-1.5 bg-[#161aff] hover:bg-[#0e12cc]" onClick={() => setConvertOpen(true)}>
               <ArrowRight className="w-3.5 h-3.5" />Convert to job
             </Button>
           )}
