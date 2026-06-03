@@ -115,7 +115,7 @@ function FeaturesMegaMenu() {
               <Link href="/register" onClick={() => setOpen(false)}>
                 <Button
                   size="sm"
-                  className="w-full bg-[#df94e3] hover:bg-[#d27dd6] text-black border-0 font-medium"
+                  className="w-full bg-[#161aff] hover:bg-[#0e12cc] text-white border-0 font-medium"
                 >
                   Start free trial
                 </Button>
@@ -208,7 +208,7 @@ function PublicNav() {
               <Link href={logoutHref}>
                 <Button
                   size="sm"
-                  className="bg-[#df94e3] hover:bg-[#c97acd] text-black border-0 gap-1.5"
+                  className="bg-[#161aff] hover:bg-[#0e12cc] text-white border-0 gap-1.5"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   Log out
@@ -229,7 +229,7 @@ function PublicNav() {
               <Link href="/register">
                 <Button
                   size="sm"
-                  className="bg-[#df94e3] hover:bg-[#c97acd] text-black border-0"
+                  className="bg-[#161aff] hover:bg-[#0e12cc] text-white border-0"
                 >
                   Create your shop
                 </Button>
@@ -302,7 +302,7 @@ function PublicNav() {
                   </Button>
                 </Link>
                 <Link href={logoutHref} onClick={() => setMenuOpen(false)}>
-                  <Button size="sm" className="w-full bg-[#df94e3] hover:bg-[#c97acd] text-black border-0 gap-1.5">
+                  <Button size="sm" className="w-full bg-[#161aff] hover:bg-[#0e12cc] text-white border-0 gap-1.5">
                     <LogOut className="h-3.5 w-3.5" />
                     Log out
                   </Button>
@@ -314,7 +314,7 @@ function PublicNav() {
                   <Button variant="outline" size="sm" className="w-full">Sign in</Button>
                 </Link>
                 <Link href="/register" onClick={() => setMenuOpen(false)}>
-                  <Button size="sm" className="w-full bg-[#df94e3] hover:bg-[#c97acd] text-black border-0">Create your shop</Button>
+                  <Button size="sm" className="w-full bg-[#161aff] hover:bg-[#0e12cc] text-white border-0">Create your shop</Button>
                 </Link>
               </>
             )}
@@ -392,7 +392,7 @@ function PublicFooter() {
               />
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 rounded-md bg-[#df94e3] hover:bg-[#c97acd] text-black px-4 py-2 text-sm font-medium transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-md bg-[#161aff] hover:bg-[#0e12cc] text-white px-4 py-2 text-sm font-medium transition-colors"
               >
                 Subscribe
                 <ArrowRight className="h-3.5 w-3.5" />
