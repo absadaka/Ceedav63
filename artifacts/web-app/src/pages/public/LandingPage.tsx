@@ -168,7 +168,7 @@ function HeroSection() {
 
   return (
     <section
-      className="relative overflow-hidden bg-white flex flex-col items-center pt-12 pb-6"
+      className="relative overflow-hidden bg-white flex flex-col items-center pt-12 pb-6 md:pt-28 md:pb-12"
       style={{
         backgroundImage: "radial-gradient(circle, #d1d5db 1px, transparent 1px)",
         backgroundSize: "28px 28px",
@@ -176,7 +176,7 @@ function HeroSection() {
     >
       <div className="relative w-full max-w-[1400px] mx-auto px-6 text-center">
         <h1
-          className="font-black text-gray-950 tracking-tight leading-[0.88] mb-8 max-w-6xl mx-auto"
+          className="font-black text-gray-950 tracking-tight leading-[0.88] mb-8 md:mb-24 max-w-6xl mx-auto"
           style={{ fontSize: "clamp(2rem, 5.5vw, 5rem)" }}
         >
           <span className="block text-xs font-semibold uppercase tracking-widest mb-4 text-[#050505]">The #1 Software for Automotive Shops</span>
