@@ -176,10 +176,10 @@ function HeroSection() {
     >
       <div className="relative w-full max-w-[1400px] mx-auto px-6 text-center">
         <h1
-          className="font-black text-gray-950 tracking-tight leading-[0.88] mb-8 md:mb-24 max-w-6xl mx-auto"
+          className="font-bold text-gray-950 tracking-tight leading-[1.05] mb-8 md:mb-24 max-w-6xl mx-auto"
           style={{ fontSize: "clamp(2rem, 5.5vw, 5rem)" }}
         >
-          <span className="block text-xs font-semibold uppercase tracking-widest mb-4 text-[#050505]">The #1 Software for Automotive Shops</span>
+          <span className="block text-xs font-medium mb-4 text-[#050505]">The #1 Software for Automotive Shops</span>
           <span className="block">Run Your Garage</span>
           <span className="block">Smarter.</span>
         </h1>
@@ -188,12 +188,12 @@ function HeroSection() {
       {/* CTA buttons */}
       <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-10">
         <Link href="/register">
-          <button className="inline-flex items-center gap-2 px-6 py-2.5 sm:px-12 sm:py-4 rounded-full bg-emerald-300 text-gray-950 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.2em] hover:bg-emerald-400 transition-colors">
+          <button className="inline-flex items-center gap-2 px-6 py-2.5 sm:px-12 sm:py-4 rounded-full bg-emerald-300 text-gray-950 text-[11px] sm:text-sm font-medium hover:bg-emerald-400 transition-colors">
             Get started <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           </button>
         </Link>
         <Link href="/pricing">
-          <button className="inline-flex items-center gap-2 px-6 py-2.5 sm:px-12 sm:py-4 rounded-full border-2 border-gray-900 text-gray-900 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.2em] hover:bg-gray-900 hover:text-white transition-colors">
+          <button className="inline-flex items-center gap-2 px-6 py-2.5 sm:px-12 sm:py-4 rounded-full border-2 border-gray-900 text-gray-900 text-[11px] sm:text-sm font-medium hover:bg-gray-900 hover:text-white transition-colors">
             See pricing <ChevronRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           </button>
         </Link>
