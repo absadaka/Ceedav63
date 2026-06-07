@@ -10,14 +10,17 @@ const router = Router();
 ───────────────────────────────────────────────────────────────────────── */
 
 function getAppBaseUrl(): string {
-  // In Replit the dev domain exposes the web app; in production use APP_URL
   if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, "");
+  const prodDomain = process.env.REPLIT_DOMAINS?.split(",")[0];
+  if (prodDomain) return `https://${prodDomain}`;
   if (process.env.REPLIT_DEV_DOMAIN) return `https://${process.env.REPLIT_DEV_DOMAIN}`;
   return "http://localhost:22965";
 }
 
 function getApiBaseUrl(): string {
   if (process.env.API_URL) return process.env.API_URL.replace(/\/$/, "");
+  const prodDomain = process.env.REPLIT_DOMAINS?.split(",")[0];
+  if (prodDomain) return `https://${prodDomain}`;
   if (process.env.REPLIT_DEV_DOMAIN) return `https://${process.env.REPLIT_DEV_DOMAIN}`;
   return "http://localhost:8080";
 }
