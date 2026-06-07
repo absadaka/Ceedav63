@@ -179,7 +179,7 @@ function HeroSection() {
           className="font-black text-gray-950 tracking-tight leading-[0.88] mb-24 max-w-6xl mx-auto"
           style={{ fontSize: "clamp(2rem, 5.5vw, 5rem)" }}
         >
-          <span className="block sm:text-base font-semibold uppercase tracking-widest mb-4 text-[#050505] text-[26px]">The #1 Software for Automotive Shops</span>
+          <span className="block text-xs font-semibold uppercase tracking-widest mb-4 text-[#050505]">The #1 Software for Automotive Shops</span>
           <span className="block">Run Your Garage</span>
           <span className="block">Smarter.</span>
         </h1>
