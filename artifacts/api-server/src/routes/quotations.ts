@@ -1066,9 +1066,12 @@ router.post("/:id/send", async (req, res) => {
       if (v) vehicleInfo = [v.make, v.model, v.plate].filter(Boolean).join(" ");
     }
 
-    const baseUrl = process.env.REPLIT_DEV_DOMAIN
-      ? `https://${process.env.REPLIT_DEV_DOMAIN}`
-      : (process.env.APP_URL ?? "https://ceer.me");
+    const prodDomain = process.env.REPLIT_DOMAINS?.split(",")[0];
+    const baseUrl = prodDomain
+      ? `https://${prodDomain}`
+      : process.env.REPLIT_DEV_DOMAIN
+        ? `https://${process.env.REPLIT_DEV_DOMAIN}`
+        : (process.env.APP_URL ?? "https://ceer.me");
     const approveToken = generateQuoteActionToken(quotation.id, "approve");
     const rejectToken = generateQuoteActionToken(quotation.id, "reject");
     const approveUrl = `${baseUrl}/api/quotations/email-action?token=${approveToken}&tenant=${slug}`;
