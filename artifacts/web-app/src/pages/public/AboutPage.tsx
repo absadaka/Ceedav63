@@ -21,7 +21,7 @@ export default function AboutPage() {
           <p className="text-xs font-semibold tracking-widest uppercase text-[#161aff] mb-4">Our story</p>
           <h1 className="text-5xl md:text-7xl font-black tracking-tight mb-6 leading-[1.05]">
             What does<br />
-            <span className="text-[#161aff]">ceer.</span> mean?
+            <span className="text-white bg-[#161aff] px-3 rounded-md">ceer.</span> mean?
           </h1>
           <p className="text-lg md:text-xl text-slate-300 max-w-2xl mx-auto leading-relaxed">
             In Gulf Arabic slang, <strong className="text-white">ceer</strong> (سير) means{" "}
