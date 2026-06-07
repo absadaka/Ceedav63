@@ -1,4 +1,5 @@
-import { useState, useRef, useCallback, useMemo } from "react";
+import { useState, useRef, useCallback, useMemo, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { authService } from "@/lib/auth";
 import {
@@ -75,33 +76,15 @@ const LOCALES = [
   { code: "en-ar", label: "English + Arabic" },
 ];
 
-const PLANS = [
-  {
-    id: "starter",
-    name: "Starter",
-    price: "Free trial",
-    priceNote: "then $49/mo",
-    desc: "Small workshops up to 3 staff",
-    features: ["3 users", "Bookings & job cards", "Invoices & billing"],
-  },
-  {
-    id: "professional",
-    name: "Professional",
-    price: "Free trial",
-    priceNote: "then $99/mo",
-    desc: "Growing workshops, most popular",
-    features: ["10 users", "SMS & email notifications", "Advanced analytics"],
-    popular: true,
-  },
-  {
-    id: "enterprise",
-    name: "Enterprise",
-    price: "Custom",
-    priceNote: "contact sales",
-    desc: "Multi-location, unlimited scale",
-    features: ["Unlimited users", "SSO / SAML", "Multi-branch"],
-  },
-];
+type ApiPlan = {
+  plan_key: string;
+  name: string;
+  monthly_price: number | null;
+  annual_price: number | null;
+  description: string;
+  features: string[];
+  badge: string | null;
+};
 
 type ServiceRow = {
   key: string; name: string;
@@ -732,13 +715,14 @@ function Step5Services({
 /* ─── Step 6 — Launch ───────────────────────────────────────────────────── */
 
 function Step6Launch({
-  onBack, onSubmit, plan, setPlan, logoPreview, setLogoFile, setLogoPreview, loading, shopName,
+  onBack, onSubmit, plan, setPlan, logoPreview, setLogoFile, setLogoPreview, loading, shopName, plans,
 }: {
   onBack: () => void; onSubmit: () => void;
   plan: string; setPlan: (v: string) => void;
   logoPreview: string; setLogoFile: (f: File | null) => void;
   setLogoPreview: (v: string) => void;
   loading: boolean; shopName: string;
+  plans: ApiPlan[];
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [agreed, setAgreed] = useState(false);
@@ -798,43 +782,47 @@ function Step6Launch({
         {/* Plan */}
         <label className="text-sm font-medium text-gray-700 block mb-3">Choose your plan</label>
         <div className="space-y-2.5 mb-5">
-          {PLANS.map((p) => (
-            <button key={p.id} type="button" onClick={() => setPlan(p.id)}
-              className={cn(
-                "w-full text-left p-4 rounded-xl border-2 transition-all",
-                plan === p.id ? "border-primary bg-primary/5" : "border-gray-200 bg-white hover:bg-gray-50",
-              )}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex-1">
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="text-sm font-semibold text-gray-800">{p.name}</span>
-                    {p.popular && (
-                      <span className="text-[10px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">Popular</span>
-                    )}
+          {plans.map((p) => {
+            const priceLabel = p.monthly_price !== null ? "Free trial" : "Custom";
+            const priceNote  = p.monthly_price !== null ? `then $${p.monthly_price}/mo` : "contact sales";
+            return (
+              <button key={p.plan_key} type="button" onClick={() => setPlan(p.plan_key)}
+                className={cn(
+                  "w-full text-left p-4 rounded-xl border-2 transition-all",
+                  plan === p.plan_key ? "border-primary bg-primary/5" : "border-gray-200 bg-white hover:bg-gray-50",
+                )}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="text-sm font-semibold text-gray-800">{p.name}</span>
+                      {p.badge && (
+                        <span className="text-[10px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">{p.badge}</span>
+                      )}
+                    </div>
+                    <p className="text-xs text-gray-400 mb-1.5">{p.description}</p>
+                    <div className="flex flex-wrap gap-x-3 gap-y-0.5">
+                      {p.features.map((f) => (
+                        <span key={f} className="text-[11px] text-gray-500 flex items-center gap-0.5">
+                          <CheckCircle2 className="w-2.5 h-2.5 text-primary shrink-0" /> {f}
+                        </span>
+                      ))}
+                    </div>
                   </div>
-                  <p className="text-xs text-gray-400 mb-1.5">{p.desc}</p>
-                  <div className="flex flex-wrap gap-x-3 gap-y-0.5">
-                    {p.features.map((f) => (
-                      <span key={f} className="text-[11px] text-gray-500 flex items-center gap-0.5">
-                        <CheckCircle2 className="w-2.5 h-2.5 text-primary shrink-0" /> {f}
-                      </span>
-                    ))}
+                  <div className="text-right shrink-0">
+                    <p className="text-xs font-bold text-gray-800">{priceLabel}</p>
+                    <p className="text-[10px] text-gray-400">{priceNote}</p>
+                    <div className={cn(
+                      "w-4 h-4 rounded-full border-2 mt-2 ml-auto flex items-center justify-center transition-all",
+                      plan === p.plan_key ? "border-primary bg-primary" : "border-gray-300",
+                    )}>
+                      {plan === p.plan_key && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
+                    </div>
                   </div>
                 </div>
-                <div className="text-right shrink-0">
-                  <p className="text-xs font-bold text-gray-800">{p.price}</p>
-                  <p className="text-[10px] text-gray-400">{p.priceNote}</p>
-                  <div className={cn(
-                    "w-4 h-4 rounded-full border-2 mt-2 ml-auto flex items-center justify-center transition-all",
-                    plan === p.id ? "border-primary bg-primary" : "border-gray-300",
-                  )}>
-                    {plan === p.id && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                  </div>
-                </div>
-              </div>
-            </button>
-          ))}
+              </button>
+            );
+          })}
         </div>
 
         <div className="bg-gray-50 border border-gray-100 rounded-xl px-4 py-3 text-sm text-gray-400 flex items-center gap-2">
@@ -958,10 +946,24 @@ export default function RegisterPage() {
 
   const [services, setServices] = useState<ServiceRow[]>([]);
 
-  const [plan, setPlan]               = useState("professional");
+  const { data: plansData } = useQuery<{ plans: ApiPlan[] }>({
+    queryKey: ["public-plans"],
+    queryFn: () => fetch("/api/plans").then((r) => r.json()),
+    staleTime: 300_000,
+  });
+  const plans = plansData?.plans ?? [];
+
+  const [plan, setPlan]               = useState("");
   const [logoFile, setLogoFile]       = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState("");
   const [submitting, setSubmitting]   = useState(false);
+
+  useEffect(() => {
+    if (plans.length > 0 && !plan) {
+      const badge = plans.find((p) => p.badge);
+      setPlan((badge ?? plans[0]).plan_key);
+    }
+  }, [plans, plan]);
 
   const handleShopTypeNext = useCallback(() => {
     setServices(makeServices(shopType as ShopTypeId));
@@ -1077,6 +1079,7 @@ export default function RegisterPage() {
             logoPreview={logoPreview}
             setLogoFile={setLogoFile} setLogoPreview={setLogoPreview}
             loading={submitting} shopName={shopName}
+            plans={plans}
           />
         )}
 
