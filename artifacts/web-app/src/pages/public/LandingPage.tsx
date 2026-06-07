@@ -199,68 +199,102 @@ function HeroSection() {
         </Link>
       </div>
 
-      {/* Carousel */}
+      {/* Device mockup showcase */}
       <div
-        className="relative w-full max-w-[1400px] mx-auto px-16 py-6"
-        style={{ background: "radial-gradient(ellipse at 50% 40%, #ddd6fe 0%, #ede9fe 30%, #f5f3ff 55%, #ffffff 80%)" }}
+        className="relative w-full mx-auto px-4 md:px-12 pt-6 pb-16 md:pb-28"
+        style={{
+          background: "radial-gradient(ellipse at 50% 120%, #161aff 0%, #2563eb 28%, #93c5fd 58%, #ffffff 82%)",
+        }}
       >
-        <div
-          className="relative w-full rounded-2xl overflow-hidden shadow-2xl"
-          style={{ height: "clamp(280px, 36vw, 520px)" }}
-        >
-          {HERO_SLIDES.map((slide, i) => (
-            <img
-              key={slide.label}
-              src={slide.src}
-              alt={slide.label}
-              className={`absolute inset-0 w-full h-full object-contain object-center transition-opacity duration-700 ${
-                i === current ? "opacity-100 z-10" : "opacity-0 z-0"
-              }`}
-            />
-          ))}
+        <div className="relative max-w-5xl mx-auto">
 
-          {/* Left arrow */}
-          <button
-            onClick={() => go(-1)}
-            aria-label="Previous slide"
-            className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/80 backdrop-blur-sm shadow-md flex items-center justify-center hover:bg-white transition-colors"
-          >
-            <ChevronLeft className="w-5 h-5 text-gray-800" />
-          </button>
+          {/* Browser / desktop mockup */}
+          <div className="rounded-xl md:rounded-2xl overflow-hidden shadow-[0_24px_80px_rgba(22,26,255,0.45)] border border-white/20">
+            {/* Browser chrome bar */}
+            <div className="bg-[#111827] px-3 md:px-4 py-2 md:py-2.5 flex items-center gap-1.5 shrink-0">
+              <span className="w-2 h-2 md:w-2.5 md:h-2.5 rounded-full bg-[#ff5f57]" />
+              <span className="w-2 h-2 md:w-2.5 md:h-2.5 rounded-full bg-[#febc2e]" />
+              <span className="w-2 h-2 md:w-2.5 md:h-2.5 rounded-full bg-[#28c840]" />
+              <div className="flex-1 flex justify-center mx-2">
+                <span className="bg-[#1f2937] text-[9px] md:text-[10px] text-slate-400 px-3 md:px-4 py-0.5 rounded-md">
+                  app.ceer.me
+                </span>
+              </div>
+            </div>
 
-          {/* Right arrow */}
-          <button
-            onClick={() => go(1)}
-            aria-label="Next slide"
-            className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/80 backdrop-blur-sm shadow-md flex items-center justify-center hover:bg-white transition-colors"
-          >
-            <ChevronRight className="w-5 h-5 text-gray-800" />
-          </button>
+            {/* Screenshot area — 16:9 via padding trick */}
+            <div className="relative w-full" style={{ paddingBottom: "58%" }}>
+              {HERO_SLIDES.map((slide, i) => (
+                <img
+                  key={slide.label}
+                  src={slide.src}
+                  alt={slide.label}
+                  className={`absolute inset-0 w-full h-full object-cover object-top transition-opacity duration-700 ${
+                    i === current ? "opacity-100 z-10" : "opacity-0 z-0"
+                  }`}
+                />
+              ))}
 
-          {/* Slide label */}
-          <div className="absolute top-3 right-3 z-20">
-            <span className="text-[10px] font-semibold bg-black/30 backdrop-blur-sm text-white px-2.5 py-1 rounded-full">
-              {HERO_SLIDES[current].label}
-            </span>
-          </div>
-
-          {/* Dot indicators */}
-          <div className="absolute bottom-3 inset-x-0 z-20 flex items-center justify-center gap-1.5">
-            {HERO_SLIDES.map((slide, i) => (
+              {/* Arrows */}
               <button
-                key={slide.label}
-                onClick={() => goTo(i)}
-                aria-label={`Go to ${slide.label}`}
-                className={`rounded-full transition-all duration-300 ${
-                  i === current
-                    ? "w-5 h-1.5 bg-white"
-                    : "w-1.5 h-1.5 bg-white/50 hover:bg-white/80"
-                }`}
-              />
-            ))}
-          </div>
-        </div>
+                onClick={() => go(-1)}
+                aria-label="Previous slide"
+                className="absolute left-2 md:left-3 top-1/2 -translate-y-1/2 z-20 w-7 h-7 md:w-9 md:h-9 rounded-full bg-white/80 backdrop-blur-sm shadow-md flex items-center justify-center hover:bg-white transition-colors"
+              >
+                <ChevronLeft className="w-4 h-4 text-gray-800" />
+              </button>
+              <button
+                onClick={() => go(1)}
+                aria-label="Next slide"
+                className="absolute right-2 md:right-3 top-1/2 -translate-y-1/2 z-20 w-7 h-7 md:w-9 md:h-9 rounded-full bg-white/80 backdrop-blur-sm shadow-md flex items-center justify-center hover:bg-white transition-colors"
+              >
+                <ChevronRight className="w-4 h-4 text-gray-800" />
+              </button>
 
+              {/* Slide label */}
+              <span className="absolute top-2 right-2 z-20 text-[9px] md:text-[10px] font-semibold bg-black/30 backdrop-blur-sm text-white px-2 md:px-2.5 py-0.5 md:py-1 rounded-full">
+                {HERO_SLIDES[current].label}
+              </span>
+
+              {/* Dot indicators */}
+              <div className="absolute bottom-2 md:bottom-3 inset-x-0 z-20 flex items-center justify-center gap-1.5">
+                {HERO_SLIDES.map((slide, i) => (
+                  <button
+                    key={slide.label}
+                    onClick={() => goTo(i)}
+                    aria-label={`Go to ${slide.label}`}
+                    className={`rounded-full transition-all duration-300 ${
+                      i === current
+                        ? "w-5 h-1.5 bg-white"
+                        : "w-1.5 h-1.5 bg-white/50 hover:bg-white/80"
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Floating phone mockup — hidden on small screens */}
+          <div className="hidden md:block absolute right-[-7%] bottom-[-20%] w-[23%] z-20 drop-shadow-[0_24px_60px_rgba(22,26,255,0.55)]">
+            <div className="rounded-[2rem] overflow-hidden border-[3px] border-[#1e2030] bg-[#111827]">
+              {/* notch / status bar */}
+              <div className="h-5 flex items-center justify-center bg-[#111827]">
+                <div className="w-10 h-1 rounded-full bg-[#374151]" />
+              </div>
+              <img
+                src={heroCalendar}
+                alt="ceer. on mobile"
+                className="w-full object-cover object-left-top"
+                style={{ aspectRatio: "9/16" }}
+              />
+              {/* home indicator */}
+              <div className="h-4 flex items-center justify-center bg-[#111827]">
+                <div className="w-14 h-1 rounded-full bg-[#374151]" />
+              </div>
+            </div>
+          </div>
+
+        </div>
       </div>
     </section>
   );
