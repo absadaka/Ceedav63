@@ -128,7 +128,7 @@ const growStats = [
 
 function AnnouncementBanner() {
   return (
-    <div className="text-white text-center py-2.5 px-4 text-sm font-medium flex items-center justify-center gap-2 bg-[#000000]">
+    <div className="hidden sm:flex text-white text-center py-2.5 px-4 text-sm font-medium items-center justify-center gap-2 bg-[#000000]">
       <span className="hidden sm:inline">New: instant invoice delivery by SMS and email.</span>
       <span className="sm:hidden">New: instant invoicing →</span>
       <Link href="/pricing" className="underline underline-offset-2 font-semibold inline-flex items-center gap-1 opacity-90 hover:opacity-100">
