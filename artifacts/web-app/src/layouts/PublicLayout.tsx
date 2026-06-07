@@ -338,6 +338,7 @@ function PublicFooter() {
     ["Pricing",   "/pricing"],
     ["Docs",      "/docs"],
     ["Blog",      "/features"],
+    ["About",     "/about"],
   ];
 
   const solutionsLinks: [string, string][] = [

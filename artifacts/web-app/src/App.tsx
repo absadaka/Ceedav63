@@ -16,6 +16,7 @@ import FeaturesPage from "@/pages/public/FeaturesPage";
 import SolutionsPage from "@/pages/public/SolutionsPage";
 import DocsPage from "@/pages/public/DocsPage";
 import LegalPage from "@/pages/public/LegalPage";
+import AboutPage from "@/pages/public/AboutPage";
 import AuthPage from "@/pages/public/AuthPage";
 import RegisterPage from "@/pages/public/RegisterPage";
 
@@ -70,7 +71,7 @@ const queryClient = new QueryClient({
 
 /* ─── Route zone detection ───────────────────────────────────────────────── */
 
-const PUBLIC_PATHS = ["/", "/pricing", "/features", "/docs", "/legal", "/auth", "/register"];
+const PUBLIC_PATHS = ["/", "/pricing", "/features", "/docs", "/legal", "/about", "/auth", "/register"];
 
 const LEGACY_APP_PREFIXES = [
   "dashboard", "customers", "clients", "vehicles", "bookings", "inspections", "quotations", "jobs",
@@ -251,6 +252,7 @@ function AppRouter() {
         <Route path="/solutions" component={SolutionsPage} />
         <Route path="/docs" component={DocsPage} />
         <Route path="/legal" component={LegalPage} />
+        <Route path="/about" component={AboutPage} />
         <Route component={NotFoundPage} />
       </Switch>
     </PublicLayout>
