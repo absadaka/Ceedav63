@@ -9,16 +9,16 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 // Auto-shop photos — one per solution, no repeats
-import photoEngineBay      from "@assets/serjan-midili-7tqN3HvUswQ-unsplash_1777741356306.jpg";
-import photoBodyTeam       from "@assets/Hero_Photo_1777741356303.jpg";
-import photoDetailingShop  from "@assets/deniz-demirci-dlJelFmdpOc-unsplash_1777742323781.jpg";
-import photoOnLiftWheels   from "@assets/smitty-sGmZ5IMXV_s-unsplash_1777741356307.jpg";
+import photoEngineBay      from "@assets/serjan-midili-7tqN3HvUswQ-unsplash_1777741356306.webp";
+import photoBodyTeam       from "@assets/Hero_Photo_1777741356303.webp";
+import photoDetailingShop  from "@assets/deniz-demirci-dlJelFmdpOc-unsplash_1777742323781.webp";
+import photoOnLiftWheels   from "@assets/smitty-sGmZ5IMXV_s-unsplash_1777741356307.webp";
 import photoMechanic       from "@assets/photo-1526626607369-f89fe1ed77a9_1777741356304.avif";
-import photoPerfDark       from "@assets/lorenzo-hamers-wtXnp09Q86w-unsplash_1777741356304.jpg";
-import photoModernShop     from "@assets/zaptec-owAi6NkSnW8-unsplash_1777742039813.jpg";
+import photoPerfDark       from "@assets/lorenzo-hamers-wtXnp09Q86w-unsplash_1777741356304.webp";
+import photoModernShop     from "@assets/zaptec-owAi6NkSnW8-unsplash_1777742039813.webp";
 import photoServiceBay     from "@assets/photo-1587813369290-091c9d432daf_1777742424432.avif";
-import photoMotor          from "@assets/fabio-spinelli-cPpmFa1OiGU-unsplash_1777742502786.jpg";
-import photoMobile         from "@assets/kevin-grieve-3CKZS3-o3XU-unsplash_1777741910513.jpg";
+import photoMotor          from "@assets/fabio-spinelli-cPpmFa1OiGU-unsplash_1777742502786.webp";
+import photoMobile         from "@assets/kevin-grieve-3CKZS3-o3XU-unsplash_1777741910513.webp";
 import photoWorkshopHero   from "@/assets/workshop-hero.jpg";
 import photoInspection     from "@assets/premium_photo-1661602003497-7e918e0259b2_1777742131069.avif";
 
