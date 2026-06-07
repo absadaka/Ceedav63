@@ -46,6 +46,9 @@ function isPublicPath(path: string): boolean {
   if (path.startsWith("/admin/")) return true;
   if (path.startsWith("/support/")) return true;
 
+  // Printable PDF views — opened in a new browser tab (no custom headers possible)
+  if (path.endsWith("/pdf")) return true;
+
   return false;
 }
 
