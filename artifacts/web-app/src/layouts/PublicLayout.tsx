@@ -35,8 +35,7 @@ function XIcon({ className }: { className?: string }) {
   );
 }
 
-function Logo({ size = "md", light = false }: { size?: "sm" | "md"; light?: boolean }) {
-  const sz = size === "sm" ? 22 : 32;
+function Logo({ light = false }: { light?: boolean }) {
   return (
     <Link
       href="/"
@@ -44,11 +43,10 @@ function Logo({ size = "md", light = false }: { size?: "sm" | "md"; light?: bool
       className="flex items-center hover:opacity-80 transition-opacity shrink-0"
     >
       <span
-        className="inline-flex items-baseline leading-none font-bold"
-        style={{ fontSize: sz, fontFamily: "'Dubai', sans-serif", lineHeight: 1 }}
+        className={`inline-flex items-baseline leading-none font-bold text-[18px] md:text-[28px] ${light ? "text-white" : "text-[#0a0a0a]"}`}
+        style={{ fontFamily: "'Dubai', sans-serif", lineHeight: 1 }}
       >
-        <span style={{ lineHeight: 1 }} className={light ? "text-white" : "text-[#0a0a0a]"}>ceer</span>
-        <span style={{ lineHeight: 1, marginLeft: 1 }} className={light ? "text-white" : "text-[#0a0a0a]"}>.</span>
+        ceer.
       </span>
     </Link>
   );
@@ -238,13 +236,22 @@ function PublicNav() {
           )}
         </div>
 
-        <button
-          className="md:hidden p-2 text-muted-foreground hover:text-foreground transition-colors rounded-md"
-          onClick={() => setMenuOpen((v) => !v)}
-          aria-label="Toggle menu"
-        >
-          {menuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-        </button>
+        <div className="md:hidden flex items-center gap-2">
+          {!user && (
+            <Link href="/register">
+              <Button size="sm" className="bg-[#161aff] hover:bg-[#0e12cc] text-white border-0 text-xs px-3 h-8">
+                Sign up
+              </Button>
+            </Link>
+          )}
+          <button
+            className="p-2 text-muted-foreground hover:text-foreground transition-colors rounded-md"
+            onClick={() => setMenuOpen((v) => !v)}
+            aria-label="Toggle menu"
+          >
+            {menuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+        </div>
       </div>
 
       {menuOpen && (
