@@ -239,7 +239,7 @@ function PublicNav() {
         <div className="md:hidden flex items-center gap-2">
           {!user && (
             <Link href="/register">
-              <Button size="sm" className="bg-[#161aff] hover:bg-[#0e12cc] text-white border-0 text-xs px-3 h-8">
+              <Button size="sm" className="bg-[#161aff] hover:bg-[#0e12cc] text-white border-0 text-[11px] px-2 h-6 min-h-0 rounded">
                 Sign up
               </Button>
             </Link>
