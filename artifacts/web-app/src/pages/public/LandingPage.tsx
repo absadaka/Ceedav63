@@ -180,7 +180,7 @@ function HeroSection() {
           style={{ fontSize: "clamp(2rem, 5.5vw, 5rem)" }}
         >
           <span className="block text-xs font-medium mb-4 text-[#050505]">The #1 Software for Automotive Shops</span>
-          <span className="block">Run Your Garage</span>
+          <span className="block">Run your Garage</span>
           <span className="block">Smarter.</span>
         </h1>
       </div>
