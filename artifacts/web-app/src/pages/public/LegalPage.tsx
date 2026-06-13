@@ -208,7 +208,7 @@ function PrivacyPolicy() {
       </SectionIntro>
 
       <H3>1. Who We Are</H3>
-      <P>CEER is a software platform that helps automotive workshops manage bookings, inspections, estimates, quotations, job cards, technician workflows, customer communication, invoicing, reporting, and related operations. For privacy questions, contact us at <a href="mailto:info@ceer.me" className="text-primary hover:underline">info@ceer.me</a>.</P>
+      <P>CEER is a software platform that helps automotive workshops manage bookings, inspections, estimates, quotations, job cards, technician workflows, customer communication, invoicing, reporting, and related operations. For privacy questions, contact us at <a href="mailto:info@ceeda.me" className="text-primary hover:underline">info@ceeda.me</a>.</P>
 
       <H3>2. Our Role: Controller and Processor</H3>
       <P>Depending on the situation, CEER may act as either a controller or a processor.</P>
@@ -300,7 +300,7 @@ function PrivacyPolicy() {
         "Lodge a complaint with a data protection authority.",
         "Request that we stop certain processing activities.",
       ]} />
-      <P>If your data is controlled by one of our Customers, we may redirect your request to that Customer. To exercise your rights, contact us at <a href="mailto:info@ceer.me" className="text-primary hover:underline">info@ceer.me</a>. We may need to verify your identity before responding.</P>
+      <P>If your data is controlled by one of our Customers, we may redirect your request to that Customer. To exercise your rights, contact us at <a href="mailto:info@ceeda.me" className="text-primary hover:underline">info@ceeda.me</a>. We may need to verify your identity before responding.</P>
 
       <H3>13. UAE, Middle East, and International Privacy Rights</H3>
       <P>CEER aims to handle personal data in line with applicable privacy principles, including transparency, purpose limitation, data minimization, security, lawful processing, retention limitation, and respect for individual rights. If you are located in the UAE, Saudi Arabia, the EEA, the UK, or another jurisdiction with privacy laws, you may have additional rights under local law. Where local law gives you stronger rights than this Privacy Policy, we will respect those rights where legally required.</P>
@@ -323,7 +323,7 @@ function PrivacyPolicy() {
       <H3>19. Changes to This Privacy Policy</H3>
       <P>We may update this Privacy Policy from time to time. If we make material changes, we will take reasonable steps to notify you. The updated version will be posted with a new "Last updated" date. Continued use of CEER after changes become effective means you acknowledge the updated Privacy Policy.</P>
 
-      <P>For any inquiries or more details, contact us at <a href="mailto:info@ceer.me" className="text-primary hover:underline">info@ceer.me</a>.</P>
+      <P>For any inquiries or more details, contact us at <a href="mailto:info@ceeda.me" className="text-primary hover:underline">info@ceeda.me</a>.</P>
     </section>
   );
 }
@@ -384,8 +384,8 @@ export default function LegalPage() {
         <div className="mt-16 pt-8 border-t border-gray-100 text-center">
           <p className="text-sm text-gray-400">
             Last updated: May 2026 &nbsp;·&nbsp;{" "}
-            <a href="mailto:info@ceer.me" className="hover:text-primary transition-colors">
-              info@ceer.me
+            <a href="mailto:info@ceeda.me" className="hover:text-primary transition-colors">
+              info@ceeda.me
             </a>
           </p>
         </div>

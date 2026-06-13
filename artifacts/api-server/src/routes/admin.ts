@@ -737,7 +737,7 @@ router.post("/admin/users", requirePlatformAdmin, async (req, res) => {
     created = inserted;
   }
 
-  const loginUrl = `https://${req.headers.host ?? "ceer.me"}/admin-console/auth`;
+  const loginUrl = `https://${req.headers.host ?? "ceeda.me"}/admin-console/auth`;
   const html = adminInviteEmailHtml({
     userName: name,
     role: role,
@@ -778,7 +778,7 @@ router.post("/admin/users/:id/reset-password", requirePlatformAdmin, async (req,
     .set({ password_hash: null, updated_at: new Date() })
     .where(eq(usersTable.id, id));
 
-  const loginUrl = `https://${req.headers.host ?? "ceer.me"}/admin-console/auth`;
+  const loginUrl = `https://${req.headers.host ?? "ceeda.me"}/admin-console/auth`;
   const html = adminInviteEmailHtml({
     userName: user.name,
     role: user.role,

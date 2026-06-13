@@ -213,7 +213,7 @@ function HeroSection() {
               <span className="w-2 h-2 md:w-2.5 md:h-2.5 rounded-full bg-[#28c840]" />
               <div className="flex-1 flex justify-center mx-2">
                 <span className="bg-[#1f2937] text-[9px] md:text-[10px] text-slate-400 px-3 md:px-4 py-0.5 rounded-md">
-                  app.ceer.me
+                  app.ceeda.me
                 </span>
               </div>
             </div>

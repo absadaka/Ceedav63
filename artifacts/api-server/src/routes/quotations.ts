@@ -1071,7 +1071,7 @@ router.post("/:id/send", async (req, res) => {
       ? `https://${prodDomain}`
       : process.env.REPLIT_DEV_DOMAIN
         ? `https://${process.env.REPLIT_DEV_DOMAIN}`
-        : (process.env.APP_URL ?? "https://ceer.me");
+        : (process.env.APP_URL ?? "https://ceeda.me");
     const approveToken = generateQuoteActionToken(quotation.id, "approve");
     const rejectToken = generateQuoteActionToken(quotation.id, "reject");
     const approveUrl = `${baseUrl}/api/quotations/email-action?token=${approveToken}&tenant=${slug}`;
