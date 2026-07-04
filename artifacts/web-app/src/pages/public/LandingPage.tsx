@@ -52,9 +52,9 @@ const features = [
 ];
 
 const stats = [
-  { value: "2,400+", label: "Workshops using ceeda»" },
-  { value: "1.2M+", label: "Job cards processed" },
-  { value: "AED 840M+", label: "Invoices managed" },
+  { value: "250+", label: "Workshops using ceeda»" },
+  { value: "180k+", label: "Job cards processed" },
+  { value: "AED 2M+", label: "Invoices managed" },
   { value: "4.9 / 5", label: "Average customer rating" },
 ];
 
