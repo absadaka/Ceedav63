@@ -98,7 +98,7 @@ export default function TenantAuthShell({
           <p className="text-xs text-muted-foreground">
             Secured by{" "}
             <Link href="/" className="font-medium hover:underline" style={{ fontFamily: "'Dubai', sans-serif", fontWeight: 700 }}>
-              ceeda<span style={{ fontSize: "1.25em", marginLeft: "0.12em" }}>»</span>
+              ceeda<span style={{ fontSize: "1.25em", marginLeft: "0.05em", position: "relative", top: "0.06em" }}>»</span>
             </Link>{" "}
             · <Link href="#privacy" className="hover:underline">Privacy</Link>
             {" "}· <Link href="#terms" className="hover:underline">Terms</Link>
