@@ -46,7 +46,7 @@ function Logo({ light = false }: { light?: boolean }) {
         className={`inline-flex items-baseline leading-none font-bold text-[18px] md:text-[28px] ${light ? "text-white" : "text-[#0a0a0a]"}`}
         style={{ fontFamily: "'Dubai', sans-serif", lineHeight: 1 }}
       >
-        ceer.
+        ceeda»
       </span>
     </Link>
   );
@@ -379,7 +379,7 @@ function PublicFooter() {
               ))}
             </div>
             <p className="text-sm text-slate-400 leading-relaxed">
-              Get product updates and news from ceer..
+              Get product updates and news from ceeda».
             </p>
             <form
               onSubmit={(e) => { e.preventDefault(); }}
@@ -463,7 +463,7 @@ function PublicFooter() {
         </div>
 
         <p className="text-xs text-slate-500 mt-10 border-t border-white/5 pt-6">
-          © {new Date().getFullYear()} ceer.
+          © {new Date().getFullYear()} ceeda»
         </p>
       </div>
     </footer>
