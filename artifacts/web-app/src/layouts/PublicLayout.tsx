@@ -46,7 +46,7 @@ function Logo({ light = false }: { light?: boolean }) {
         className={`inline-flex items-baseline leading-none font-bold text-[18px] md:text-[28px] ${light ? "text-white" : "text-[#0a0a0a]"}`}
         style={{ fontFamily: "'Dubai', sans-serif", lineHeight: 1 }}
       >
-        ceeda<span style={{ fontSize: "1.25em", marginLeft: "0.12em" }}>»</span>
+        ceeda<span style={{ fontSize: "1.25em", marginLeft: "0.05em", position: "relative", top: "0.06em" }}>»</span>
       </span>
     </Link>
   );
