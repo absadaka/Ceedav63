@@ -265,7 +265,7 @@ export default function DocsPage() {
           <main className="flex-1 min-w-0 py-10 max-w-3xl">
             {/* Breadcrumb */}
             <nav className="flex items-center gap-1.5 text-xs text-foreground/50 mb-6">
-              <Link href="/" className="hover:text-foreground">ceeda»</Link>
+              <Link href="/" className="hover:text-foreground" style={{ fontFamily: "'Dubai', sans-serif", fontWeight: 700 }}>ceeda<span style={{ fontSize: "1.25em", marginLeft: "0.05em", position: "relative", top: "0.06em" }}>»</span></Link>
               <ChevronRight className="h-3 w-3" />
               <span className="text-foreground">Docs</span>
               <ChevronRight className="h-3 w-3" />
