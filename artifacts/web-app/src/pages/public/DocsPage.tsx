@@ -352,7 +352,7 @@ export default function DocsPage() {
                   </li>
                   <li>
                     Verify your email and you'll land on your shop's dashboard at{" "}
-                    <Code>{"<your-shop>"}.ceer.app</Code>.
+                    <Code>{"<your-shop>"}.ceeda.me</Code>.
                   </li>
                 </Steps>
                 <Note kind="info">
@@ -726,7 +726,7 @@ export default function DocsPage() {
 
                 <SubHeading id="faq-support" title="How do I get support?" />
                 <p>
-                  Reach us at <Code>support@ceer.app</Code>. Professional and Enterprise plans
+                  Reach us at <Code>support@ceeda.me</Code>. Professional and Enterprise plans
                   include priority response times and a dedicated account manager.
                 </p>
               </Section>

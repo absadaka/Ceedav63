@@ -77,8 +77,7 @@ export default function TenantAuthShell({
                 {backLabel}
               </Link>
               <span style={{ fontFamily: "'Dubai', sans-serif", fontSize: 16, fontWeight: 700, lineHeight: 1, opacity: 0.4 }}>
-                <span style={{ color: "#0a0a0a" }}>ceer</span>
-                <span style={{ color: "#0a0a0a" }}>&gt;</span>
+                ceeda<span style={{ fontSize: "1.25em", marginLeft: "0.05em", position: "relative", top: "0.06em" }}>»</span>
               </span>
             </div>
 
