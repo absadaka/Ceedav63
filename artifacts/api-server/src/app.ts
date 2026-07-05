@@ -11,6 +11,10 @@ import { tenantMiddleware } from "./middleware/requireTenant.js";
 
 const app: Express = express();
 
+// Health check — top-level, no middleware, responds instantly on cold start
+app.get("/api/healthz", (_req, res) => res.json({ status: "ok" }));
+app.get("/healthz",     (_req, res) => res.json({ status: "ok" }));
+
 app.use(cors({ origin: true, credentials: true }));
 app.use(cookieParser());
 
