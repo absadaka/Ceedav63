@@ -189,6 +189,34 @@ export class ObjectStorageService {
     return normalizedPath;
   }
 
+  /**
+   * Sets an ACL policy on an object only when the object is unclaimed (has no
+   * existing ACL) or is already owned by the same owner in the supplied policy.
+   * Throws if the object is already owned by a different principal, preventing
+   * cross-tenant ACL takeover via client-supplied paths.
+   */
+  async tryClaimObjectEntityAclPolicy(
+    rawPath: string,
+    aclPolicy: ObjectAclPolicy
+  ): Promise<string> {
+    const normalizedPath = this.normalizeObjectEntityPath(rawPath);
+    if (!normalizedPath.startsWith("/")) {
+      return normalizedPath;
+    }
+
+    const objectFile = await this.getObjectEntityFile(normalizedPath);
+    const existingPolicy = await getObjectAclPolicy(objectFile);
+
+    if (existingPolicy !== null && existingPolicy.owner !== aclPolicy.owner) {
+      throw new Error(
+        `Object ${normalizedPath} is already owned by a different principal`
+      );
+    }
+
+    await setObjectAclPolicy(objectFile, aclPolicy);
+    return normalizedPath;
+  }
+
   async canAccessObjectEntity({
     userId,
     objectFile,

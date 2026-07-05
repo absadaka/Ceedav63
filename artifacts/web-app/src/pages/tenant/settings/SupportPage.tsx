@@ -104,18 +104,16 @@ export default function SupportPage() {
   const [newOpen, setNewOpen] = useState(false);
 
   const { data, isLoading, refetch } = useQuery<{ tickets: TicketRow[]; unread_total: number }>({
-    queryKey: ["tenant-tickets", tenantSlug, user?.userId, filter],
+    queryKey: ["tenant-tickets", tenantSlug, filter],
     queryFn: async () => {
-      const params = new URLSearchParams({
-        tenant_slug: tenantSlug,
-        user_id: user?.userId ?? "",
-      });
+      const params = new URLSearchParams();
       if (filter !== "all") params.set("status", filter);
-      const r = await fetch(`${API}/api/support/tickets?${params.toString()}`);
+      const qs = params.toString() ? `&${params.toString()}` : "";
+      const r = await fetch(`${API}/api/support/tickets?tenant=${tenantSlug}${qs}`);
       if (!r.ok) throw new Error("Failed to load tickets");
       return r.json();
     },
-    enabled: !!user?.userId,
+    enabled: !!user,
     refetchInterval: 30_000,
   });
 
@@ -252,15 +250,11 @@ function TicketThreadDialog({ ticketId, onClose }: { ticketId: string | null; on
   const { data, isLoading } = useQuery<{ ticket: TicketDetail; messages: Message[] }>({
     queryKey: ["tenant-ticket", ticketId],
     queryFn: async () => {
-      const params = new URLSearchParams({
-        tenant_slug: tenantSlug,
-        user_id: user?.userId ?? "",
-      });
-      const r = await fetch(`${API}/api/support/tickets/${ticketId}?${params.toString()}`);
+      const r = await fetch(`${API}/api/support/tickets/${ticketId}?tenant=${tenantSlug}`);
       if (!r.ok) throw new Error("Failed to load ticket");
       return r.json();
     },
-    enabled: !!ticketId && !!user?.userId,
+    enabled: !!ticketId && !!user,
     refetchInterval: 15_000,
   });
 
@@ -273,14 +267,10 @@ function TicketThreadDialog({ ticketId, onClose }: { ticketId: string | null; on
 
   const replyMutation = useMutation({
     mutationFn: async (body: string) => {
-      const r = await fetch(`${API}/api/support/tickets/${ticketId}/messages`, {
+      const r = await fetch(`${API}/api/support/tickets/${ticketId}/messages?tenant=${tenantSlug}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          tenant_slug: tenantSlug,
-          user_id: user?.userId,
-          body,
-        }),
+        body: JSON.stringify({ body }),
       });
       if (!r.ok) {
         const err = await r.json().catch(() => ({}));

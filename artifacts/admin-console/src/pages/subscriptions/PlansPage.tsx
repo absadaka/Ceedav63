@@ -31,10 +31,7 @@ import { useAdminAuth } from "@/hooks/useAdminAuth";
 const API = "/api";
 
 function useAuthHeaders(): Record<string, string> {
-  const { user } = useAdminAuth();
-  const h: Record<string, string> = {};
-  if (user) h["X-Admin-Id"] = user.id;
-  return h;
+  return {};
 }
 
 type Plan = {
@@ -76,7 +73,7 @@ export default function PlansPage() {
   const { data, isLoading } = useQuery<{ plans: Plan[] }>({
     queryKey: ["admin-plans"],
     queryFn: () =>
-      fetch(`${API}/admin/plans`, { headers: authHeaders }).then((r) => r.json()),
+      fetch(`${API}/admin/plans`, { headers: authHeaders, credentials: "include" }).then((r) => r.json()),
   });
 
   // Sync server data into local state — but never clobber an in-flight optimistic order.
@@ -89,7 +86,8 @@ export default function PlansPage() {
     mutationFn: async (orderedIds: string[]) => {
       const res = await fetch(`${API}/admin/plans/reorder`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders },
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({ ids: orderedIds }),
       });
       if (!res.ok) {
@@ -223,7 +221,8 @@ function PlanCard({
     mutationFn: async () => {
       const res = await fetch(`${API}/admin/plans/${plan.id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json", ...authHeaders },
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({ is_active: !plan.is_active }),
       });
       if (!res.ok) throw new Error(`Toggle failed (${res.status})`);
@@ -335,7 +334,8 @@ function EditPlanCard({
     try {
       const res = await fetch(`${API}/admin/plans/${plan.id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json", ...authHeaders },
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({
           name,
           monthly_price: monthly === "" ? null : Number(monthly),

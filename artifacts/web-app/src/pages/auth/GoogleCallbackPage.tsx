@@ -44,6 +44,7 @@ export default function GoogleCallbackPage() {
       );
       const session = JSON.parse(json) as {
         userId: string;
+        sessionToken: string;
         tenantSlug: string;
         tenantId: string;
         name: string;
@@ -53,20 +54,34 @@ export default function GoogleCallbackPage() {
         tenantName?: string;
       };
 
+      if (!session.sessionToken) {
+        window.location.replace("/auth?google_error=" + encodeURIComponent("Sign-in failed. Please try again."));
+        return;
+      }
+
       // Platform admin/staff → sign into the admin console
       if (PLATFORM_ROLES.includes(session.role)) {
         localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify({
-          id:    session.userId,
-          name:  session.name,
-          email: session.email,
-          role:  session.role,
+          id:           session.userId,
+          name:         session.name,
+          email:        session.email,
+          role:         session.role,
         }));
         window.location.replace("/admin-console/");
         return;
       }
 
       // Tenant user → sign into the workshop app
-      localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+      localStorage.setItem(SESSION_KEY, JSON.stringify({
+        sessionToken:  session.sessionToken,
+        tenantSlug:    session.tenantSlug,
+        tenantId:      session.tenantId,
+        name:          session.name,
+        email:         session.email,
+        role:          session.role,
+        avatarUrl:     session.avatarUrl,
+        tenantName:    session.tenantName,
+      }));
 
       const dest = session.tenantSlug
         ? `/dashboard?tenant=${session.tenantSlug}`

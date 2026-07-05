@@ -76,11 +76,10 @@ export default function BookingDetailPage() {
 
   const transition = useMutation({
     mutationFn: async ({ status, cancellation_note }: { status: string; cancellation_note?: string }) => {
-      const session = getSession();
       const res = await fetch(`${API}/api/bookings/${id}/status?tenant=${TENANT}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status, cancellation_note, user_id: session?.userId ?? null }),
+        body: JSON.stringify({ status, cancellation_note }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({ error: "Failed" }));

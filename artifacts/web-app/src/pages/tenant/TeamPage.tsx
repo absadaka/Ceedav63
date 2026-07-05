@@ -73,7 +73,7 @@ function InviteDialog({ open, onClose }: { open: boolean; onClose: () => void })
     mutationFn: () => fetch(`${API}/api/team/invite?tenant=${TENANT}`, {
       method:  "POST",
       headers: { "Content-Type": "application/json" },
-      body:    JSON.stringify({ email, name, role, invitedBy: user?.userId }),
+      body:    JSON.stringify({ email, name, role }),
     }).then(async (r) => {
       const d = await r.json();
       if (!r.ok) throw new Error(d.error ?? "Failed to send invite");

@@ -5,6 +5,8 @@ import {
   db, tenantsTable, usersTable, userInvitesTable,
 } from "@workspace/db";
 import { sendEmail, teamInviteEmailHtml } from "../services/email.js";
+import type { AuthRequest } from "../middleware/requireTenant.js";
+import type { Response } from "express";
 
 const router = Router();
 
@@ -20,8 +22,22 @@ const TENANT_ROLES = [
 
 type TenantRole = (typeof TENANT_ROLES)[number];
 
+/**
+ * Asserts that the authenticated user has manager-level access (owner or admin).
+ * Returns true if allowed, false if a 403 response was already sent.
+ */
+function assertManager(req: AuthRequest, res: Response): boolean {
+  const role = req.user?.role;
+  if (role !== "owner" && role !== "admin") {
+    res.status(403).json({ error: "Manager access required." });
+    return false;
+  }
+  return true;
+}
+
 /* ── GET /team ──────────────────────────────────────────────────────────── */
-router.get("/", async (req, res) => {
+router.get("/", async (req: AuthRequest, res) => {
+  if (!assertManager(req, res)) return;
   try {
     const slug = (req.query.tenant as string) ?? "demo-workshop";
     const tenant = await resolveTenant(slug);
@@ -86,7 +102,8 @@ router.get("/", async (req, res) => {
 });
 
 /* ── POST /team/invite ──────────────────────────────────────────────────── */
-router.post("/invite", async (req, res) => {
+router.post("/invite", async (req: AuthRequest, res) => {
+  if (!assertManager(req, res)) return;
   try {
     const slug = (req.query.tenant as string) ?? "demo-workshop";
     const tenant = await resolveTenant(slug);
@@ -105,6 +122,11 @@ router.post("/invite", async (req, res) => {
 
     if (!TENANT_ROLES.includes(role as TenantRole)) {
       return res.status(400).json({ error: "Invalid role" });
+    }
+
+    // Only owners can invite other admins or owners
+    if ((role === "owner" || role === "admin") && req.user?.role !== "owner") {
+      return res.status(403).json({ error: "Only the owner can invite admins." });
     }
 
     const existing = await db
@@ -222,7 +244,8 @@ router.post("/invite", async (req, res) => {
 });
 
 /* ── PATCH /team/:userId/role ───────────────────────────────────────────── */
-router.patch("/:userId/role", async (req, res) => {
+router.patch("/:userId/role", async (req: AuthRequest, res) => {
+  if (!assertManager(req, res)) return;
   try {
     const slug = (req.query.tenant as string) ?? "demo-workshop";
     const tenant = await resolveTenant(slug);
@@ -231,6 +254,11 @@ router.patch("/:userId/role", async (req, res) => {
     const { role } = req.body as { role?: string };
     if (!role || !TENANT_ROLES.includes(role as TenantRole)) {
       return res.status(400).json({ error: "Invalid role" });
+    }
+
+    // Only owners can assign owner or admin roles
+    if ((role === "owner" || role === "admin") && req.user?.role !== "owner") {
+      return res.status(403).json({ error: "Only the owner can assign admin roles." });
     }
 
     const [user] = await db
@@ -262,7 +290,8 @@ router.patch("/:userId/role", async (req, res) => {
 });
 
 /* ── PATCH /team/:userId/status ─────────────────────────────────────────── */
-router.patch("/:userId/status", async (req, res) => {
+router.patch("/:userId/status", async (req: AuthRequest, res) => {
+  if (!assertManager(req, res)) return;
   try {
     const slug = (req.query.tenant as string) ?? "demo-workshop";
     const tenant = await resolveTenant(slug);
@@ -288,6 +317,11 @@ router.patch("/:userId/status", async (req, res) => {
       return res.status(403).json({ error: "Cannot suspend the account owner" });
     }
 
+    // Admins cannot suspend other admins — only owners can
+    if (user.role === "admin" && req.user?.role !== "owner") {
+      return res.status(403).json({ error: "Only the owner can change an admin's status." });
+    }
+
     const [updated] = await db
       .update(usersTable)
       .set({ is_active, updated_at: new Date() })
@@ -302,7 +336,8 @@ router.patch("/:userId/status", async (req, res) => {
 });
 
 /* ── DELETE /team/:userId ────────────────────────────────────────────────── */
-router.delete("/:userId", async (req, res) => {
+router.delete("/:userId", async (req: AuthRequest, res) => {
+  if (!assertManager(req, res)) return;
   try {
     const slug = (req.query.tenant as string) ?? "demo-workshop";
     const tenant = await resolveTenant(slug);
@@ -323,6 +358,11 @@ router.delete("/:userId", async (req, res) => {
       return res.status(403).json({ error: "Cannot remove the account owner" });
     }
 
+    // Admins cannot remove other admins — only owners can
+    if (user.role === "admin" && req.user?.role !== "owner") {
+      return res.status(403).json({ error: "Only the owner can remove an admin." });
+    }
+
     await db
       .update(usersTable)
       .set({ deleted_at: new Date(), updated_at: new Date() })
@@ -336,7 +376,8 @@ router.delete("/:userId", async (req, res) => {
 });
 
 /* ── DELETE /team/invites/:inviteId ──────────────────────────────────────── */
-router.delete("/invites/:inviteId", async (req, res) => {
+router.delete("/invites/:inviteId", async (req: AuthRequest, res) => {
+  if (!assertManager(req, res)) return;
   try {
     const slug = (req.query.tenant as string) ?? "demo-workshop";
     const tenant = await resolveTenant(slug);

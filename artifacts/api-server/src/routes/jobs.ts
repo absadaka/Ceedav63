@@ -10,8 +10,11 @@ import {
   invoicesTable, invoiceLineItemsTable, paymentsTable,
 } from "@workspace/db";
 import { sendSms, sendWhatsApp, jobStatusSmsBody, NOTIFIABLE_JOB_STATUSES } from "../services/sms.js";
+import { ObjectStorageService } from "../lib/objectStorage.js";
+import type { AuthRequest } from "../middleware/requireTenant.js";
 
 const router = Router();
+const objectStorageService = new ObjectStorageService();
 
 /* ─── helpers ─────────────────────────────────────────────────────────────── */
 
@@ -490,6 +493,18 @@ router.post("/:id/notes", async (req, res) => {
     const author = created_by
       ? await db.select({ name: usersTable.name }).from(usersTable).where(eq(usersTable.id, created_by)).limit(1)
       : [];
+
+    const tenantId = (req as AuthRequest).user?.tenantId;
+    if (tenantId && cleanMedia.length > 0) {
+      await Promise.allSettled(
+        cleanMedia.map((m) =>
+          objectStorageService.tryClaimObjectEntityAclPolicy(m.url, {
+            owner: tenantId,
+            visibility: "private",
+          })
+        )
+      );
+    }
 
     return res.status(201).json({
       ...inserted,
@@ -1271,6 +1286,14 @@ router.post("/:id/photos", async (req, res) => {
         uploaded_by: uploaded_by ?? null,
       })
       .returning();
+
+    const tenantId = (req as AuthRequest).user?.tenantId;
+    if (tenantId) {
+      objectStorageService.tryClaimObjectEntityAclPolicy(url, {
+        owner: tenantId,
+        visibility: "private",
+      }).catch((err) => console.warn("POST /jobs/:id/photos: failed to set ACL for photo", url, err));
+    }
 
     return res.status(201).json({ photo });
   } catch (err) {

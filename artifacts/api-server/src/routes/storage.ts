@@ -2,6 +2,7 @@ import { Router, type IRouter, type Request, type Response } from "express";
 import { Readable } from "stream";
 import { z } from "zod";
 import { ObjectStorageService, ObjectNotFoundError } from "../lib/objectStorage";
+import type { AuthRequest } from "../middleware/requireTenant";
 
 const router: IRouter = Router();
 const objectStorageService = new ObjectStorageService();
@@ -60,6 +61,15 @@ router.get("/storage/objects/*path", async (req: Request, res: Response) => {
     const wildcardPath = Array.isArray(raw) ? raw.join("/") : String(raw ?? "");
     const objectPath = `/objects/${wildcardPath}`;
     const objectFile = await objectStorageService.getObjectEntityFile(objectPath);
+
+    const tenantId = (req as AuthRequest).user?.tenantId;
+    const canAccess = await objectStorageService.canAccessObjectEntity({
+      userId: tenantId,
+      objectFile,
+    });
+    if (!canAccess) {
+      return res.status(403).json({ error: "Access denied" });
+    }
 
     const response = await objectStorageService.downloadObject(objectFile);
     res.status(response.status);

@@ -46,8 +46,7 @@ function roleMeta(role: string) {
 }
 
 function useAuthHeaders() {
-  const { user } = useAdminAuth();
-  return user ? { "X-Admin-Id": user.id } : {};
+  return {};
 }
 
 export default function AdminUsersPage() {
@@ -58,7 +57,7 @@ export default function AdminUsersPage() {
 
   const { data, isLoading } = useQuery<{ users: AdminUser[] }>({
     queryKey: ["admin-users"],
-    queryFn: () => fetch(`${API}/admin/users`, { headers: authHeaders }).then((r) => r.json()),
+    queryFn: () => fetch(`${API}/admin/users`, { credentials: "include" }).then((r) => r.json()),
   });
 
   const users = (data?.users ?? []).filter(
@@ -71,7 +70,8 @@ export default function AdminUsersPage() {
     mutationFn: (u: AdminUser) =>
       fetch(`${API}/admin/users/${u.id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json", ...authHeaders },
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({ is_active: !u.is_active }),
       }).then((r) => {
         if (!r.ok) throw new Error("Failed");
@@ -87,7 +87,8 @@ export default function AdminUsersPage() {
     mutationFn: ({ id, role }: { id: string; role: string }) =>
       fetch(`${API}/admin/users/${id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json", ...authHeaders },
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({ role }),
       }).then((r) => {
         if (!r.ok) throw new Error("Failed");
@@ -103,7 +104,7 @@ export default function AdminUsersPage() {
     mutationFn: (id: string) =>
       fetch(`${API}/admin/users/${id}/reset-password`, {
         method: "POST",
-        headers: authHeaders,
+        credentials: "include",
       }).then((r) => {
         if (!r.ok) throw new Error("Failed");
         return r.json();
@@ -115,7 +116,7 @@ export default function AdminUsersPage() {
 
   const deleteUser = useMutation({
     mutationFn: (id: string) =>
-      fetch(`${API}/admin/users/${id}`, { method: "DELETE", headers: authHeaders }).then((r) => {
+      fetch(`${API}/admin/users/${id}`, { method: "DELETE", credentials: "include" }).then((r) => {
         if (!r.ok) throw new Error("Failed");
         return r.json();
       }),
@@ -260,7 +261,8 @@ function AddUserDialog({ open, onClose }: { open: boolean; onClose: () => void }
     mutationFn: () =>
       fetch(`${API}/admin/users`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders },
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({ name, email, role }),
       }).then(async (r) => {
         const data = await r.json();

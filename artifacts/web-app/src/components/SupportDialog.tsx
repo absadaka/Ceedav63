@@ -77,14 +77,11 @@ export function SupportDialog({ open, onOpenChange }: SupportDialogProps) {
 
     setSubmitting(true);
     try {
-      const res = await fetch(`${API_BASE}/support/tickets`, {
+      const tenantSlug = getTenantSlug();
+      const res = await fetch(`${API_BASE}/support/tickets?tenant=${tenantSlug}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          tenant_slug: getTenantSlug(),
-          user_id:     user?.userId,
-          contact_name:  user?.name,
-          contact_email: user?.email,
           subject, description, priority, category,
         }),
       });

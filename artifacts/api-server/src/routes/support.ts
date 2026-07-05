@@ -4,31 +4,13 @@ import {
   db, tenantsTable, usersTable,
   supportTicketsTable, supportTicketMessagesTable,
 } from "@workspace/db";
+import type { AuthRequest } from "../middleware/requireTenant.js";
 
 const router = Router();
 
 const REF_OFFSET = 1000;
 
 /* ─── helpers ────────────────────────────────────────────────────────────── */
-
-async function resolveTenantBySlug(slug: string) {
-  if (!slug) return null;
-  const [t] = await db
-    .select({ id: tenantsTable.id, name: tenantsTable.name, slug: tenantsTable.slug })
-    .from(tenantsTable)
-    .where(eq(tenantsTable.slug, slug))
-    .limit(1);
-  return t ?? null;
-}
-
-async function resolveTenantUser(userId: string, tenantId: string) {
-  const [u] = await db
-    .select({ id: usersTable.id, name: usersTable.name, email: usersTable.email, tenant_id: usersTable.tenant_id })
-    .from(usersTable)
-    .where(and(eq(usersTable.id, userId), eq(usersTable.tenant_id, tenantId)))
-    .limit(1);
-  return u ?? null;
-}
 
 async function requirePlatformAdmin(req: any, res: any, next: any) {
   const adminId = req.headers["x-admin-id"] as string | undefined;
@@ -58,22 +40,18 @@ function adminCanWrite(role: string | undefined) {
 
 /* ─────────────────────────────────────────────────────────────────────────
    POST /support/tickets   — tenant user opens a case
-   Body: { tenant_slug, user_id, subject, description, priority?, category?,
-           contact_name?, contact_email? }
+   Requires: tenant middleware (x-session-token + ?tenant=<slug>)
+   Body: { subject, description, priority?, category? }
 ───────────────────────────────────────────────────────────────────────── */
-router.post("/support/tickets", async (req, res) => {
+router.post("/support/tickets", async (req: AuthRequest, res) => {
+  const tenant = req.tenant!;
+  const tenantUser = req.user!;
+
   const {
-    tenant_slug, user_id,
     subject, description,
     priority = "medium", category = "general",
   } = req.body ?? {};
 
-  if (!tenant_slug || typeof tenant_slug !== "string") {
-    return res.status(400).json({ error: "tenant_slug is required." });
-  }
-  if (!user_id || typeof user_id !== "string") {
-    return res.status(401).json({ error: "Sign in to open a support ticket." });
-  }
   if (!subject || typeof subject !== "string" || subject.trim().length < 4) {
     return res.status(400).json({ error: "Subject must be at least 4 characters." });
   }
@@ -87,16 +65,6 @@ router.post("/support/tickets", async (req, res) => {
   }
   if (!validCategories.includes(category)) {
     return res.status(400).json({ error: "Invalid category." });
-  }
-
-  const tenant = await resolveTenantBySlug(tenant_slug);
-  if (!tenant) return res.status(404).json({ error: "Workshop not found." });
-
-  // Identity is server-derived from the authenticated tenant user — body
-  // contact fields are intentionally ignored to prevent spoofing.
-  const tenantUser = await resolveTenantUser(user_id, tenant.id);
-  if (!tenantUser) {
-    return res.status(403).json({ error: "User does not belong to this workshop." });
   }
 
   // Atomic create: insert with placeholder ref, patch ref to TK-{seq+offset},
@@ -149,25 +117,17 @@ router.post("/support/tickets", async (req, res) => {
 
 /* ─────────────────────────────────────────────────────────────────────────
    GET /support/tickets   — list this workshop's tickets (tenant-scoped)
-   Query: tenant_slug, user_id, status?
+   Requires: tenant middleware (x-session-token + ?tenant=<slug>)
+   Query: status?
 ───────────────────────────────────────────────────────────────────────── */
-router.get("/support/tickets", async (req, res) => {
-  const tenant_slug = (req.query.tenant_slug as string | undefined) ?? "";
-  const user_id     = (req.query.user_id     as string | undefined) ?? "";
-  const status      = (req.query.status      as string | undefined) ?? "";
-
-  if (!tenant_slug) return res.status(400).json({ error: "tenant_slug is required." });
-  if (!user_id)     return res.status(401).json({ error: "Sign in to view your tickets." });
+router.get("/support/tickets", async (req: AuthRequest, res) => {
+  const tenant = req.tenant!;
+  const status = (req.query.status as string | undefined) ?? "";
 
   const validStatuses = ["all", "open", "in_progress", "waiting_on_customer", "resolved", "closed"];
   if (status && !validStatuses.includes(status)) {
     return res.status(400).json({ error: "Invalid status." });
   }
-
-  const tenant = await resolveTenantBySlug(tenant_slug);
-  if (!tenant) return res.status(404).json({ error: "Workshop not found." });
-  const tenantUser = await resolveTenantUser(user_id, tenant.id);
-  if (!tenantUser) return res.status(403).json({ error: "User does not belong to this workshop." });
 
   const conditions: any[] = [eq(supportTicketsTable.tenant_id, tenant.id)];
   if (status && status !== "all") {
@@ -235,20 +195,11 @@ router.get("/support/tickets", async (req, res) => {
 /* ─────────────────────────────────────────────────────────────────────────
    GET /support/tickets/:id   — single ticket + thread (tenant-scoped)
    Marks tenant_last_read_at = now.
-   Query: tenant_slug, user_id
+   Requires: tenant middleware (x-session-token + ?tenant=<slug>)
 ───────────────────────────────────────────────────────────────────────── */
-router.get("/support/tickets/:id", async (req, res) => {
+router.get("/support/tickets/:id", async (req: AuthRequest, res) => {
   const { id } = req.params;
-  const tenant_slug = (req.query.tenant_slug as string | undefined) ?? "";
-  const user_id     = (req.query.user_id     as string | undefined) ?? "";
-
-  if (!tenant_slug) return res.status(400).json({ error: "tenant_slug is required." });
-  if (!user_id)     return res.status(401).json({ error: "Sign in to view your tickets." });
-
-  const tenant = await resolveTenantBySlug(tenant_slug);
-  if (!tenant) return res.status(404).json({ error: "Workshop not found." });
-  const tenantUser = await resolveTenantUser(user_id, tenant.id);
-  if (!tenantUser) return res.status(403).json({ error: "User does not belong to this workshop." });
+  const tenant = req.tenant!;
 
   const [ticket] = await db
     .select({
@@ -303,26 +254,18 @@ router.get("/support/tickets/:id", async (req, res) => {
 
 /* ─────────────────────────────────────────────────────────────────────────
    POST /support/tickets/:id/messages   — tenant replies in their own thread
-   Body: { tenant_slug, user_id, body }
+   Requires: tenant middleware (x-session-token + ?tenant=<slug>)
+   Body: { body }
 ───────────────────────────────────────────────────────────────────────── */
-router.post("/support/tickets/:id/messages", async (req, res) => {
+router.post("/support/tickets/:id/messages", async (req: AuthRequest, res) => {
   const { id } = req.params;
-  const { tenant_slug, user_id, body } = req.body ?? {};
+  const tenant = req.tenant!;
+  const tenantUser = req.user!;
+  const { body } = req.body ?? {};
 
-  if (!tenant_slug || typeof tenant_slug !== "string") {
-    return res.status(400).json({ error: "tenant_slug is required." });
-  }
-  if (!user_id || typeof user_id !== "string") {
-    return res.status(401).json({ error: "Sign in to reply." });
-  }
   if (!body || typeof body !== "string" || body.trim().length === 0) {
     return res.status(400).json({ error: "Message body is required." });
   }
-
-  const tenant = await resolveTenantBySlug(tenant_slug);
-  if (!tenant) return res.status(404).json({ error: "Workshop not found." });
-  const tenantUser = await resolveTenantUser(user_id, tenant.id);
-  if (!tenantUser) return res.status(403).json({ error: "User does not belong to this workshop." });
 
   const [ticket] = await db
     .select({ id: supportTicketsTable.id, tenant_id: supportTicketsTable.tenant_id, status: supportTicketsTable.status })
@@ -519,6 +462,7 @@ router.post("/admin/support/tickets/:id/messages", requirePlatformAdmin, async (
     .from(supportTicketsTable)
     .where(eq(supportTicketsTable.id, id))
     .limit(1);
+
   if (!ticket) return res.status(404).json({ error: "Ticket not found." });
 
   await db.transaction(async (tx) => {
@@ -526,17 +470,15 @@ router.post("/admin/support/tickets/:id/messages", requirePlatformAdmin, async (
       ticket_id: id,
       author_id: req.adminUser.id,
       author_type: "platform",
-      author_name: req.adminUser.name ?? "Platform support",
+      author_name: req.adminUser.name,
       body: body.trim(),
     });
 
     await tx
       .update(supportTicketsTable)
       .set({
-        // Atomic SQL increment to avoid lost updates under concurrent replies.
         reply_count: sql`${supportTicketsTable.reply_count} + 1`,
         updated_at: new Date(),
-        // Bumping the ticket out of "open" once support has responded.
         status: sql`CASE WHEN ${supportTicketsTable.status} = 'open' THEN 'in_progress'::support_ticket_status ELSE ${supportTicketsTable.status} END`,
       })
       .where(eq(supportTicketsTable.id, id));
@@ -546,7 +488,24 @@ router.post("/admin/support/tickets/:id/messages", requirePlatformAdmin, async (
 });
 
 /* ─────────────────────────────────────────────────────────────────────────
-   PATCH /admin/support/tickets/:id   — update status / priority / assignee
+   GET /admin/support/notifications   — unread + status summary for top bar
+───────────────────────────────────────────────────────────────────────── */
+router.get("/admin/support/notifications", requirePlatformAdmin, async (_req, res) => {
+  const rows = await db
+    .select({ status: supportTicketsTable.status })
+    .from(supportTicketsTable);
+
+  let open = 0, in_progress = 0, waiting = 0;
+  for (const r of rows) {
+    if (r.status === "open")                  open++;
+    if (r.status === "in_progress")           in_progress++;
+    if (r.status === "waiting_on_customer")   waiting++;
+  }
+  return res.json({ open, in_progress, waiting, unread: open });
+});
+
+/* ─────────────────────────────────────────────────────────────────────────
+   PATCH /admin/support/tickets/:id   — update ticket status/priority
 ───────────────────────────────────────────────────────────────────────── */
 router.patch("/admin/support/tickets/:id", requirePlatformAdmin, async (req: any, res) => {
   if (!adminCanWrite(req.adminUser?.role)) {
@@ -555,60 +514,31 @@ router.patch("/admin/support/tickets/:id", requirePlatformAdmin, async (req: any
   const { id } = req.params;
   const { status, priority, assigned_to_id } = req.body ?? {};
 
-  const patch: Record<string, unknown> = { updated_at: new Date() };
-  if (status) {
-    const validStatuses = ["open", "in_progress", "waiting_on_customer", "resolved", "closed"];
-    if (!validStatuses.includes(status)) {
-      return res.status(400).json({ error: "Invalid status." });
-    }
-    patch.status = status;
-    if (status === "resolved" || status === "closed") patch.resolved_at = new Date();
+  const validStatuses = ["open", "in_progress", "waiting_on_customer", "resolved", "closed"];
+  const validPriorities = ["low", "medium", "high", "urgent"];
+
+  const updates: Record<string, any> = { updated_at: new Date() };
+  if (status !== undefined) {
+    if (!validStatuses.includes(status)) return res.status(400).json({ error: "Invalid status." });
+    updates.status = status;
+    if (status === "resolved") updates.resolved_at = new Date();
   }
-  if (priority) {
-    const validPriorities = ["low", "medium", "high", "urgent"];
-    if (!validPriorities.includes(priority)) {
-      return res.status(400).json({ error: "Invalid priority." });
-    }
-    patch.priority = priority;
+  if (priority !== undefined) {
+    if (!validPriorities.includes(priority)) return res.status(400).json({ error: "Invalid priority." });
+    updates.priority = priority;
   }
   if (assigned_to_id !== undefined) {
-    patch.assigned_to_id = assigned_to_id || null;
+    updates.assigned_to_id = assigned_to_id;
   }
 
   const [updated] = await db
     .update(supportTicketsTable)
-    .set(patch)
+    .set(updates)
     .where(eq(supportTicketsTable.id, id))
     .returning();
+
   if (!updated) return res.status(404).json({ error: "Ticket not found." });
   return res.json({ ticket: updated });
-});
-
-/* ─────────────────────────────────────────────────────────────────────────
-   GET /admin/support/notifications   — counts for the dashboard bell badge
-───────────────────────────────────────────────────────────────────────── */
-router.get("/admin/support/notifications", requirePlatformAdmin, async (_req, res) => {
-  const rows = await db
-    .select({ status: supportTicketsTable.status, cnt: count() })
-    .from(supportTicketsTable)
-    .where(sql`${supportTicketsTable.status} IN ('open','in_progress','waiting_on_customer')`)
-    .groupBy(supportTicketsTable.status);
-
-  const [{ unack }] = await db
-    .select({ unack: count() })
-    .from(supportTicketsTable)
-    .where(and(
-      isNull(supportTicketsTable.acknowledged_at),
-      sql`${supportTicketsTable.status} IN ('open','in_progress','waiting_on_customer')`,
-    ));
-
-  const counts = Object.fromEntries(rows.map((r) => [r.status, Number(r.cnt)]));
-  return res.json({
-    open:        Number(counts.open ?? 0),
-    in_progress: Number(counts.in_progress ?? 0),
-    waiting:     Number(counts.waiting_on_customer ?? 0),
-    unread:      Number(unack),
-  });
 });
 
 export default router;

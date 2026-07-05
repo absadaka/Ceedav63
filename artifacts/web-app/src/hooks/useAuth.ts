@@ -3,7 +3,7 @@ import type { UserRole } from "@/lib/auth";
 import { canAccess, type ModuleKey } from "@/lib/permissions";
 
 export interface SessionData {
-  userId:        string;
+  sessionToken:  string;
   tenantId:      string;
   tenantSlug:    string;
   name:          string;
@@ -20,7 +20,9 @@ export function getSession(): SessionData | null {
   try {
     const raw = localStorage.getItem(SESSION_KEY);
     if (!raw) return null;
-    return JSON.parse(raw) as SessionData;
+    const parsed = JSON.parse(raw) as SessionData;
+    if (!parsed.sessionToken) return null;
+    return parsed;
   } catch {
     return null;
   }

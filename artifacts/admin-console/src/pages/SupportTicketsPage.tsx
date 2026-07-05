@@ -21,8 +21,7 @@ import { cn } from "@/lib/utils";
 const API = "/api";
 
 function useAuthHeaders(): Record<string, string> {
-  const { user } = useAdminAuth();
-  return user ? { "X-Admin-Id": user.id } : {};
+  return {};
 }
 
 interface TicketRow {
@@ -102,7 +101,7 @@ export default function SupportTicketsPage() {
       if (filter !== "all") params.set("status", filter);
       if (search) params.set("search", search);
       params.set("limit", "100");
-      const res = await fetch(`${API}/admin/support/tickets?${params.toString()}`, { headers: authHeaders });
+      const res = await fetch(`${API}/admin/support/tickets?${params.toString()}`, { headers: authHeaders, credentials: "include" });
       if (!res.ok) throw new Error("Failed to load tickets");
       return res.json();
     },
@@ -279,7 +278,7 @@ function TicketDetailDialog({ ticketId, authHeaders, onClose }: {
   const { data, isLoading } = useQuery<{ ticket: TicketDetail; messages: Message[] }>({
     queryKey: ["admin-ticket", ticketId],
     queryFn: async () => {
-      const r = await fetch(`${API}/admin/support/tickets/${ticketId}`, { headers: authHeaders });
+      const r = await fetch(`${API}/admin/support/tickets/${ticketId}`, { credentials: "include" });
       if (!r.ok) throw new Error("Failed to load ticket");
       return r.json();
     },
@@ -290,7 +289,8 @@ function TicketDetailDialog({ ticketId, authHeaders, onClose }: {
     mutationFn: async (body: string) => {
       const r = await fetch(`${API}/admin/support/tickets/${ticketId}/messages`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders },
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({ body }),
       });
       if (!r.ok) {
@@ -314,7 +314,8 @@ function TicketDetailDialog({ ticketId, authHeaders, onClose }: {
     mutationFn: async (next: { status?: string; priority?: string }) => {
       const r = await fetch(`${API}/admin/support/tickets/${ticketId}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json", ...authHeaders },
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify(next),
       });
       if (!r.ok) {

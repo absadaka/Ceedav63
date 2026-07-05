@@ -353,11 +353,10 @@ export default function QuickRepairDetailPage() {
 
   const noteMut = useMutation({
     mutationFn: async (note: string) => {
-      const session = getSession();
       const r = await fetch(`${API}/api/jobs/${id}/notes?tenant=${TENANT}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ note, created_by: session?.userId, type: "technician" }),
+        body: JSON.stringify({ note, type: "technician" }),
       });
       if (!r.ok) throw new Error("Failed to add note");
       return r.json();
@@ -372,11 +371,10 @@ export default function QuickRepairDetailPage() {
 
   const statusMut = useMutation({
     mutationFn: async ({ status, note }: { status: string; note?: string }) => {
-      const session = getSession();
       const r = await fetch(`${API}/api/jobs/${id}/status?tenant=${TENANT}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status, note, changed_by: session?.userId }),
+        body: JSON.stringify({ status, note }),
       });
       if (!r.ok) { const d = await r.json(); throw new Error(d.error); }
       return r.json();
