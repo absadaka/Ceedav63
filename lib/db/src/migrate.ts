@@ -15,14 +15,19 @@ import { fileURLToPath } from "url";
 
 const { Pool } = pg;
 
-if (!process.env.DATABASE_URL) {
-  throw new Error("DATABASE_URL is not set — ensure the database is provisioned");
+const connectionString = process.env.SUPABASE_DATABASE_URL ?? process.env.DATABASE_URL;
+
+if (!connectionString) {
+  throw new Error("SUPABASE_DATABASE_URL or DATABASE_URL is not set — ensure the database is provisioned");
 }
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const migrationsFolder = path.join(__dirname, "../migrations");
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const pool = new Pool({
+  connectionString,
+  ssl: process.env.SUPABASE_DATABASE_URL ? { rejectUnauthorized: false } : undefined,
+});
 const db = drizzle(pool);
 
 console.log("🗄   Running CEEDA database migrations…");
