@@ -38,6 +38,7 @@ onlyBuiltDependencies:
   - unrs-resolver
 
 overrides:
+  axios: '>=1.14.0'
   '@xmldom/xmldom': '0.8.13'
   '@esbuild-kit/esm-loader': npm:tsx@^4.21.0
   '@expo/ngrok-bin>@expo/ngrok-bin-darwin-arm64': '-'
