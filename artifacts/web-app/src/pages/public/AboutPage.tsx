@@ -24,7 +24,7 @@ export default function AboutPage() {
             <span className="text-white bg-[#161aff] px-3 rounded-md">ceeda»</span> mean?
           </h1>
           <p className="text-lg md:text-xl text-slate-300 max-w-2xl mx-auto leading-relaxed">
-            In Urdu and Gulf Arabic slang, <strong className="text-white">ceeda</strong> (سیدا) means{" "}
+            In Gulf Arabic slang and Urdu, <strong className="text-white">ceeda</strong> (سیدا) means{" "}
             <em className="text-[#161aff] not-italic font-semibold">straight, keep going</em>. Eyes forward. No detours.
             It's the direction you give a driver when the road is clear —
             and the mindset we built this platform on.
