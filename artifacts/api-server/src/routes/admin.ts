@@ -598,63 +598,68 @@ router.get("/admin/impersonation-log", async (_req, res) => {
    Admin console login — only platform_admin users
 ───────────────────────────────────────────────────────────────────────── */
 router.post("/admin/auth/login", async (req, res) => {
-  const { email, password } = req.body as { email?: string; password?: string };
-  if (!email || !password) {
-    return res.status(400).json({ error: "Email and password are required." });
-  }
+  try {
+    const { email, password } = req.body as { email?: string; password?: string };
+    if (!email || !password) {
+      return res.status(400).json({ error: "Email and password are required." });
+    }
 
-  const user = await db
-    .select({
-      id:            usersTable.id,
-      name:          usersTable.name,
-      email:         usersTable.email,
-      role:          usersTable.role,
-      is_active:     usersTable.is_active,
-      password_hash: usersTable.password_hash,
-    })
-    .from(usersTable)
-    .where(
-      and(
-        eq(usersTable.email, email.toLowerCase().trim()),
-        isNull(usersTable.tenant_id),
-        isNull(usersTable.deleted_at),
-        sql`${usersTable.role} IN ('platform_admin','platform_support','platform_readonly','platform_finance')`,
+    const user = await db
+      .select({
+        id:            usersTable.id,
+        name:          usersTable.name,
+        email:         usersTable.email,
+        role:          usersTable.role,
+        is_active:     usersTable.is_active,
+        password_hash: usersTable.password_hash,
+      })
+      .from(usersTable)
+      .where(
+        and(
+          eq(usersTable.email, email.toLowerCase().trim()),
+          isNull(usersTable.tenant_id),
+          isNull(usersTable.deleted_at),
+          sql`${usersTable.role} IN ('platform_admin','platform_support','platform_readonly','platform_finance')`,
+        )
       )
-    )
-    .limit(1)
-    .then((r) => r[0] ?? null);
+      .limit(1)
+      .then((r) => r[0] ?? null);
 
-  if (!user) {
-    return res.status(401).json({ error: "Incorrect email or password." });
+    if (!user) {
+      return res.status(401).json({ error: "Incorrect email or password." });
+    }
+
+    if (!user.is_active) {
+      return res.status(403).json({ error: "Account deactivated." });
+    }
+
+    if (!user.password_hash) {
+      return res.status(401).json({ error: "Your account is not yet activated. Check your invite email for a setup link." });
+    }
+
+    const valid = await verifyPassword(password, user.password_hash);
+    if (!valid) {
+      return res.status(401).json({ error: "Incorrect email or password." });
+    }
+
+    await db.update(usersTable).set({ last_login_at: new Date() }).where(eq(usersTable.id, user.id));
+
+    const sessionToken = generateSessionToken(user.id);
+    res.cookie(ADMIN_SESSION_COOKIE, sessionToken, {
+      httpOnly: true,
+      secure:   process.env.NODE_ENV === "production",
+      sameSite: "strict",
+      maxAge:   SESSION_TTL_MS,
+      path:     "/",
+    });
+
+    return res.json({
+      user: { id: user.id, name: user.name, email: user.email, role: user.role },
+    });
+  } catch (err) {
+    console.error("[admin/auth/login] error:", err);
+    return res.status(500).json({ error: "Login failed. Please try again." });
   }
-
-  if (!user.is_active) {
-    return res.status(403).json({ error: "Account deactivated." });
-  }
-
-  if (!user.password_hash) {
-    return res.status(401).json({ error: "Your account is not yet activated. Check your invite email for a setup link." });
-  }
-
-  const valid = await verifyPassword(password, user.password_hash);
-  if (!valid) {
-    return res.status(401).json({ error: "Incorrect email or password." });
-  }
-
-  await db.update(usersTable).set({ last_login_at: new Date() }).where(eq(usersTable.id, user.id));
-
-  const sessionToken = generateSessionToken(user.id);
-  res.cookie(ADMIN_SESSION_COOKIE, sessionToken, {
-    httpOnly: true,
-    secure:   process.env.NODE_ENV === "production",
-    sameSite: "strict",
-    maxAge:   SESSION_TTL_MS,
-    path:     "/",
-  });
-
-  return res.json({
-    user: { id: user.id, name: user.name, email: user.email, role: user.role },
-  });
 });
 
 /* ─────────────────────────────────────────────────────────────────────────
@@ -667,73 +672,76 @@ router.post("/admin/auth/login", async (req, res) => {
    automatically invalidated once the password is set.
 ───────────────────────────────────────────────────────────────────────── */
 router.post("/admin/auth/set-password", async (req, res) => {
-  const { inviteToken, password } = req.body as { inviteToken?: string; password?: string };
-  if (!inviteToken || !password) {
-    return res.status(400).json({ error: "inviteToken and password are required." });
-  }
-  if (password.length < 8) {
-    return res.status(400).json({ error: "Password must be at least 8 characters." });
-  }
+  try {
+    const { inviteToken, password } = req.body as { inviteToken?: string; password?: string };
+    if (!inviteToken || !password) {
+      return res.status(400).json({ error: "inviteToken and password are required." });
+    }
+    if (password.length < 8) {
+      return res.status(400).json({ error: "Password must be at least 8 characters." });
+    }
 
-  const tokenData = verifyInviteToken(inviteToken);
-  if (!tokenData) {
-    return res.status(401).json({ error: "Invalid or expired invite link. Request a new one from a platform admin." });
-  }
+    const tokenData = verifyInviteToken(inviteToken);
+    if (!tokenData) {
+      return res.status(401).json({ error: "Invalid or expired invite link. Request a new one from a platform admin." });
+    }
 
-  const { userId, email, updatedAt: tokenUpdatedAt } = tokenData;
+    const { userId, email, updatedAt: tokenUpdatedAt } = tokenData;
 
-  const user = await db
-    .select({
-      id:           usersTable.id,
-      password_hash: usersTable.password_hash,
-      role:         usersTable.role,
-      updated_at:   usersTable.updated_at,
-    })
-    .from(usersTable)
-    .where(
-      and(
-        eq(usersTable.id, userId),
-        eq(usersTable.email, email.toLowerCase().trim()),
-        isNull(usersTable.tenant_id),
-        isNull(usersTable.deleted_at),
-        sql`${usersTable.role} IN ('platform_admin','platform_support','platform_readonly','platform_finance')`,
+    const user = await db
+      .select({
+        id:           usersTable.id,
+        password_hash: usersTable.password_hash,
+        role:         usersTable.role,
+        updated_at:   usersTable.updated_at,
+      })
+      .from(usersTable)
+      .where(
+        and(
+          eq(usersTable.id, userId),
+          eq(usersTable.email, email.toLowerCase().trim()),
+          isNull(usersTable.tenant_id),
+          isNull(usersTable.deleted_at),
+          sql`${usersTable.role} IN ('platform_admin','platform_support','platform_readonly','platform_finance')`,
+        )
       )
-    )
-    .limit(1)
-    .then((r) => r[0] ?? null);
+      .limit(1)
+      .then((r) => r[0] ?? null);
 
-  if (!user) {
-    return res.status(404).json({ error: "Admin user not found." });
+    if (!user) {
+      return res.status(404).json({ error: "Admin user not found." });
+    }
+
+    if (user.updated_at.toISOString() !== tokenUpdatedAt) {
+      return res.status(401).json({ error: "This invite link has already been used. Use login instead." });
+    }
+
+    if (user.password_hash) {
+      return res.status(400).json({ error: "Password already set. Use login instead." });
+    }
+
+    const hashed = hashPassword(password);
+    const now = new Date();
+    await db.update(usersTable)
+      .set({ password_hash: hashed, last_login_at: now, updated_at: now })
+      .where(eq(usersTable.id, user.id));
+
+    const sessionToken = generateSessionToken(user.id);
+    res.cookie(ADMIN_SESSION_COOKIE, sessionToken, {
+      httpOnly: true,
+      secure:   process.env.NODE_ENV === "production",
+      sameSite: "strict",
+      maxAge:   SESSION_TTL_MS,
+      path:     "/",
+    });
+
+    return res.json({
+      user: { id: user.id, email: email.toLowerCase().trim(), role: user.role },
+    });
+  } catch (err) {
+    console.error("[admin/auth/set-password] error:", err);
+    return res.status(500).json({ error: "Internal server error." });
   }
-
-  // Verify the token's updatedAt matches the DB value — ensures single-use
-  // (once the password is set, updated_at changes, invalidating old tokens).
-  if (user.updated_at.toISOString() !== tokenUpdatedAt) {
-    return res.status(401).json({ error: "This invite link has already been used. Use login instead." });
-  }
-
-  if (user.password_hash) {
-    return res.status(400).json({ error: "Password already set. Use login instead." });
-  }
-
-  const hashed = hashPassword(password);
-  const now = new Date();
-  await db.update(usersTable)
-    .set({ password_hash: hashed, last_login_at: now, updated_at: now })
-    .where(eq(usersTable.id, user.id));
-
-  const sessionToken = generateSessionToken(user.id);
-  res.cookie(ADMIN_SESSION_COOKIE, sessionToken, {
-    httpOnly: true,
-    secure:   process.env.NODE_ENV === "production",
-    sameSite: "strict",
-    maxAge:   SESSION_TTL_MS,
-    path:     "/",
-  });
-
-  return res.json({
-    user: { id: user.id, email: email.toLowerCase().trim(), role: user.role },
-  });
 });
 
 /* ─────────────────────────────────────────────────────────────────────────
@@ -741,38 +749,43 @@ router.post("/admin/auth/set-password", async (req, res) => {
    Reads identity from the admin_session cookie (set on login).
 ───────────────────────────────────────────────────────────────────────── */
 router.get("/admin/auth/me", async (req, res) => {
-  const sessionToken = req.cookies?.[ADMIN_SESSION_COOKIE] as string | undefined;
-  if (!sessionToken) return res.status(401).json({ error: "Not authenticated." });
+  try {
+    const sessionToken = req.cookies?.[ADMIN_SESSION_COOKIE] as string | undefined;
+    if (!sessionToken) return res.status(401).json({ error: "Not authenticated." });
 
-  const tokenData = verifyToken<{ userId: string }>(sessionToken);
-  if (!tokenData?.userId) return res.status(401).json({ error: "Session expired." });
+    const tokenData = verifyToken<{ userId: string }>(sessionToken);
+    if (!tokenData?.userId) return res.status(401).json({ error: "Session expired." });
 
-  const user = await db
-    .select({
-      id:        usersTable.id,
-      name:      usersTable.name,
-      email:     usersTable.email,
-      role:      usersTable.role,
-      is_active: usersTable.is_active,
-    })
-    .from(usersTable)
-    .where(
-      and(
-        eq(usersTable.id, tokenData.userId),
-        isNull(usersTable.tenant_id),
-        isNull(usersTable.deleted_at),
-        sql`${usersTable.role} IN ('platform_admin','platform_support','platform_readonly','platform_finance')`,
+    const user = await db
+      .select({
+        id:        usersTable.id,
+        name:      usersTable.name,
+        email:     usersTable.email,
+        role:      usersTable.role,
+        is_active: usersTable.is_active,
+      })
+      .from(usersTable)
+      .where(
+        and(
+          eq(usersTable.id, tokenData.userId),
+          isNull(usersTable.tenant_id),
+          isNull(usersTable.deleted_at),
+          sql`${usersTable.role} IN ('platform_admin','platform_support','platform_readonly','platform_finance')`,
+        )
       )
-    )
-    .limit(1)
-    .then((r) => r[0] ?? null);
+      .limit(1)
+      .then((r) => r[0] ?? null);
 
-  if (!user || !user.is_active) {
-    res.clearCookie(ADMIN_SESSION_COOKIE);
-    return res.status(401).json({ error: "Session expired." });
+    if (!user || !user.is_active) {
+      res.clearCookie(ADMIN_SESSION_COOKIE);
+      return res.status(401).json({ error: "Session expired." });
+    }
+
+    return res.json({ user: { id: user.id, name: user.name, email: user.email, role: user.role } });
+  } catch (err) {
+    console.error("[admin/auth/me] error:", err);
+    return res.status(500).json({ error: "Internal server error." });
   }
-
-  return res.json({ user: { id: user.id, name: user.name, email: user.email, role: user.role } });
 });
 
 /* ─────────────────────────────────────────────────────────────────────────
