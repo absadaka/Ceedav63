@@ -256,7 +256,7 @@ function advanceSuccessHtml(opts: {
     </div>
 
     <p style="text-align:center;margin-top:32px;font-size:12px;color:#94a3b8">
-      Powered by <span style="font-weight:700;color:#161aff">ceeda»</span>
+      Powered by <span style="font-weight:700;color:#161aff">ceeda</span>
     </p>
   </div>
 

@@ -7,8 +7,8 @@ import alQouzPhoto from "@/assets/al-quoz-dubai.jpg";
 export default function AboutPage() {
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "auto" });
-    document.title = "About — ceeda»";
-    return () => { document.title = "ceeda»"; };
+    document.title = "About — ceeda";
+    return () => { document.title = "ceeda"; };
   }, []);
 
   return (
@@ -37,7 +37,7 @@ export default function AboutPage() {
         <div className="w-full h-[340px] md:h-[480px] overflow-hidden">
           <img
             src={alQouzPhoto}
-            alt="Al Quoz industrial district — the birthplace of ceeda»"
+            alt="Al Quoz industrial district — the birthplace of ceeda"
             className="w-full h-full object-cover object-center"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
@@ -46,7 +46,7 @@ export default function AboutPage() {
               <MapPin className="w-5 h-5 text-[#161aff] shrink-0 mb-0.5" />
               <div>
                 <p className="text-white font-semibold text-lg leading-tight">Al Quoz, Dubai</p>
-                <p className="text-slate-300 text-sm">Where ceeda» was born — in the workshops, not the boardrooms.</p>
+                <p className="text-slate-300 text-sm">Where ceeda was born — in the workshops, not the boardrooms.</p>
               </div>
             </div>
           </div>
@@ -68,7 +68,7 @@ export default function AboutPage() {
           </div>
           <div>
             <p className="text-foreground/70 leading-relaxed text-lg">
-              ceeda» was founded there, inside a real workshop, watching how great technicians
+              ceeda was founded there, inside a real workshop, watching how great technicians
               struggled with the parts of running a business that weren't their craft —
               follow-up calls they forgot to make, invoices scrawled on paper, customers
               who had no idea their car was ready. The work was excellent. The operations weren't.
@@ -88,7 +88,7 @@ export default function AboutPage() {
           {[
             { stat: "2023", label: "Founded" },
             { stat: "UAE", label: "Origin" },
-            { stat: "200+", label: "Shops using ceeda»" },
+            { stat: "200+", label: "Shops using ceeda" },
             { stat: "∞", label: "Invoices sent" },
           ].map(({ stat, label }) => (
             <div key={label}>
@@ -141,7 +141,7 @@ export default function AboutPage() {
               {
                 icon: Zap,
                 title: "Fast, not fussy",
-                body: "Shops are busy. ceeda» is designed to be picked up in minutes, not trained for weeks. Speed is a feature.",
+                body: "Shops are busy. ceeda is designed to be picked up in minutes, not trained for weeks. Speed is a feature.",
               },
               {
                 icon: Globe,
@@ -169,14 +169,14 @@ export default function AboutPage() {
           multi-branch group across the Gulf — the digital tools to run a great business,
           not just fix great cars."
         </blockquote>
-        <p className="text-foreground/60 text-sm">— The ceeda» team</p>
+        <p className="text-foreground/60 text-sm">— The ceeda team</p>
       </section>
 
       {/* ── CTA ──────────────────────────────────────────────────────── */}
       <section className="border-t border-border bg-muted/20 py-16 md:py-20 text-center px-6">
         <h2 className="text-2xl md:text-3xl font-bold mb-3">Ready to see it in action?</h2>
         <p className="text-foreground/60 mb-8 max-w-md mx-auto">
-          Join 200+ shops across the UAE already running on ceeda»
+          Join 200+ shops across the UAE already running on ceeda
         </p>
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
           <Link href="/register">
