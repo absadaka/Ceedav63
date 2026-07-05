@@ -7,11 +7,10 @@ import { Label } from "@/components/ui/label";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 
 interface Props {
-  userId: string;
-  email: string;
+  inviteToken: string;
 }
 
-export default function SetPasswordPage({ userId, email }: Props) {
+export default function SetPasswordPage({ inviteToken }: Props) {
   const [, navigate] = useLocation();
   const { setPassword } = useAdminAuth();
   const [password, setPass] = useState("");
@@ -27,7 +26,7 @@ export default function SetPasswordPage({ userId, email }: Props) {
     setLoading(true);
     setError("");
     try {
-      await setPassword(userId, email, password);
+      await setPassword(inviteToken, password);
       navigate("/");
     } catch (err: any) {
       setError(err.message ?? "Failed to set password");
@@ -42,8 +41,8 @@ export default function SetPasswordPage({ userId, email }: Props) {
         <div className="text-center mb-8">
           <div className="mb-4">
             <span style={{ fontFamily: "'Dubai', sans-serif", fontSize: 28, fontWeight: 700, lineHeight: 1 }}>
-              <span className="text-foreground">ceer</span>
-              <span className="text-foreground">{">"}</span>
+              <span className="text-foreground">ceeda</span>
+              <span className="text-foreground" style={{ fontSize: "1.25em", marginLeft: "0.05em", position: "relative", top: "0.06em" }}>{"»"}</span>
             </span>
           </div>
           <h1 className="text-lg font-semibold text-foreground">Set your password</h1>
@@ -52,7 +51,7 @@ export default function SetPasswordPage({ userId, email }: Props) {
 
         <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-6 flex items-center gap-2">
           <Shield className="w-4 h-4 text-blue-600 shrink-0" />
-          <p className="text-xs text-blue-700">First-time setup for <strong>{email}</strong></p>
+          <p className="text-xs text-blue-700">First-time setup — set a strong password to secure your account.</p>
         </div>
 
         <div className="bg-card border border-border rounded-xl p-6 shadow-xs">

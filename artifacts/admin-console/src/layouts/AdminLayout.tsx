@@ -312,7 +312,7 @@ function AdminTopBar({ sidebarLight, onToggleTheme }: { sidebarLight: boolean; o
   const { data: notif } = useQuery<{ open: number; in_progress: number; waiting: number; unread: number }>({
     queryKey: ["admin-support-notifications"],
     queryFn: () => fetch("/api/admin/support/notifications", {
-      headers: user ? { "X-Admin-Id": user.id } : {},
+      credentials: "include",
     }).then((r) => (r.ok ? r.json() : { unread: 0, open: 0, in_progress: 0, waiting: 0 })),
     refetchInterval: 30_000,
     enabled: !!user,

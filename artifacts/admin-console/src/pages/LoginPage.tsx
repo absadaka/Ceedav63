@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useLocation } from "wouter";
 import { ArrowRight, Mail, Lock, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,21 +9,26 @@ import SetPasswordPage from "./SetPasswordPage";
 
 export default function LoginPage() {
   const { login } = useAdminAuth();
+  const [, navigate] = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [setupInfo, setSetupInfo] = useState<{ userId: string; email: string } | null>(null);
+  const [inviteToken, setInviteToken] = useState<string | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const setup = params.get("setup");
+    if (setup) setInviteToken(setup);
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError("");
     try {
-      const result = await login(email, password);
-      if (result.mustSetPassword && result.userId && result.email) {
-        setSetupInfo({ userId: result.userId, email: result.email });
-      }
+      await login(email, password);
+      navigate("/");
     } catch (err: any) {
       setError(err.message ?? "Login failed");
     } finally {
@@ -30,8 +36,8 @@ export default function LoginPage() {
     }
   };
 
-  if (setupInfo) {
-    return <SetPasswordPage userId={setupInfo.userId} email={setupInfo.email} />;
+  if (inviteToken) {
+    return <SetPasswordPage inviteToken={inviteToken} />;
   }
 
   return (

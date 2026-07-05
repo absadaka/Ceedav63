@@ -1,5 +1,6 @@
 import express, { type Express } from "express";
 import cors from "cors";
+import cookieParser from "cookie-parser";
 import router from "./routes";
 import adminRouter from "./routes/admin";
 import googleAuthRouter from "./routes/authGoogle.js";
@@ -10,7 +11,8 @@ import { tenantMiddleware } from "./middleware/requireTenant.js";
 
 const app: Express = express();
 
-app.use(cors());
+app.use(cors({ origin: true, credentials: true }));
+app.use(cookieParser());
 
 // Raw body for Stripe webhook
 app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), handleStripeWebhook);

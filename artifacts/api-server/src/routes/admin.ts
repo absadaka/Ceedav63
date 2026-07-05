@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { randomBytes, scryptSync, scrypt, timingSafeEqual } from "crypto";
+import { randomBytes, scryptSync, scrypt, timingSafeEqual, createHmac } from "crypto";
 import {
   db, tenantsTable, usersTable, auditLogsTable, featureFlagsTable,
   clientsTable, vehiclesTable, bookingsTable, jobsTable, invoicesTable,
@@ -29,6 +29,70 @@ router.use(async (req, res, next) => {
   }
   return requirePlatformAdmin(req, res, next);
 });
+
+// ────────────────────────────────────────────────────────────────────────
+// CRYPTO HELPERS
+// All admin auth tokens are HMAC-SHA256 signed with ADMIN_SESSION_SECRET.
+// ────────────────────────────────────────────────────────────────────────
+const _adminSecret: string = (() => {
+  const s = process.env.ADMIN_SESSION_SECRET;
+  if (!s) {
+    console.warn("[admin] ADMIN_SESSION_SECRET is not set. All admin tokens will be invalidated on restart.");
+    return randomBytes(32).toString("hex");
+  }
+  return s;
+})();
+
+const ADMIN_SESSION_COOKIE = "admin_session";
+const SESSION_TTL_MS       = 8  * 60 * 60 * 1000;  // 8 hours
+const INVITE_TTL_MS        = 72 * 60 * 60 * 1000;  // 72 hours
+
+function signToken(payload: Record<string, unknown>): string {
+  const data = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  const sig  = createHmac("sha256", _adminSecret).update(data).digest("base64url");
+  return `${data}.${sig}`;
+}
+
+function verifyToken<T extends Record<string, unknown>>(token: string): T | null {
+  try {
+    const dot     = token.lastIndexOf(".");
+    if (dot === -1) return null;
+    const data    = token.slice(0, dot);
+    const sig     = token.slice(dot + 1);
+    const expSig  = createHmac("sha256", _adminSecret).update(data).digest("base64url");
+    const sBuf    = Buffer.from(sig,    "base64url");
+    const eBuf    = Buffer.from(expSig, "base64url");
+    if (sBuf.length !== eBuf.length || !timingSafeEqual(sBuf, eBuf)) return null;
+    const parsed  = JSON.parse(Buffer.from(data, "base64url").toString("utf8")) as T & { exp?: number };
+    if (typeof parsed.exp === "number" && parsed.exp < Date.now()) return null;
+    return parsed as T;
+  } catch {
+    return null;
+  }
+}
+
+// Session token — issued on successful login, stored in HttpOnly cookie.
+function generateSessionToken(userId: string): string {
+  return signToken({ userId, exp: Date.now() + SESSION_TTL_MS });
+}
+
+// Invite token — issued when creating/resetting a platform user.
+// Bound to the user's current updated_at timestamp so the token is
+// automatically invalidated once the password is set (which bumps updated_at).
+function generateInviteToken(userId: string, email: string, updatedAt: Date): string {
+  return signToken({
+    userId,
+    email,
+    updatedAt: updatedAt.toISOString(),
+    exp: Date.now() + INVITE_TTL_MS,
+  });
+}
+
+function verifyInviteToken(token: string): { userId: string; email: string; updatedAt: string } | null {
+  const data = verifyToken<{ userId: string; email: string; updatedAt: string }>(token);
+  if (!data?.userId || !data?.email || !data?.updatedAt) return null;
+  return data;
+}
 
 function hashPassword(password: string): string {
   const salt = randomBytes(16).toString("hex");
@@ -60,15 +124,18 @@ function resolveAdminUser(req: any) {
 }
 
 async function requirePlatformAdmin(req: any, res: any, next: any) {
-  const adminId = req.headers["x-admin-id"] as string | undefined;
-  if (!adminId) return res.status(401).json({ error: "Not authenticated." });
+  const sessionToken = req.cookies?.[ADMIN_SESSION_COOKIE] as string | undefined;
+  if (!sessionToken) return res.status(401).json({ error: "Not authenticated." });
+
+  const tokenData = verifyToken<{ userId: string }>(sessionToken);
+  if (!tokenData?.userId) return res.status(401).json({ error: "Session expired." });
 
   const user = await db
     .select({ id: usersTable.id, role: usersTable.role, is_active: usersTable.is_active })
     .from(usersTable)
     .where(
       and(
-        eq(usersTable.id, adminId),
+        eq(usersTable.id, tokenData.userId),
         isNull(usersTable.tenant_id),
         isNull(usersTable.deleted_at),
         sql`${usersTable.role} IN ('platform_admin','platform_support','platform_readonly','platform_finance')`,
@@ -78,10 +145,20 @@ async function requirePlatformAdmin(req: any, res: any, next: any) {
     .then((r) => r[0] ?? null);
 
   if (!user || !user.is_active) {
+    res.clearCookie(ADMIN_SESSION_COOKIE);
     return res.status(401).json({ error: "Session expired." });
   }
 
   req.adminUser = user;
+  next();
+}
+
+// Stricter gate — only platform_admin may perform write operations on
+// platform users (create, edit, delete, reset password).
+function requirePlatformAdminOnly(req: any, res: any, next: any) {
+  if (req.adminUser?.role !== "platform_admin") {
+    return res.status(403).json({ error: "Insufficient permissions. Platform admin role required." });
+  }
   next();
 }
 
@@ -556,7 +633,7 @@ router.post("/admin/auth/login", async (req, res) => {
   }
 
   if (!user.password_hash) {
-    return res.json({ mustSetPassword: true, userId: user.id, email: user.email });
+    return res.status(401).json({ error: "Your account is not yet activated. Check your invite email for a setup link." });
   }
 
   const valid = await verifyPassword(password, user.password_hash);
@@ -566,6 +643,15 @@ router.post("/admin/auth/login", async (req, res) => {
 
   await db.update(usersTable).set({ last_login_at: new Date() }).where(eq(usersTable.id, user.id));
 
+  const sessionToken = generateSessionToken(user.id);
+  res.cookie(ADMIN_SESSION_COOKIE, sessionToken, {
+    httpOnly: true,
+    secure:   process.env.NODE_ENV === "production",
+    sameSite: "strict",
+    maxAge:   SESSION_TTL_MS,
+    path:     "/",
+  });
+
   return res.json({
     user: { id: user.id, name: user.name, email: user.email, role: user.role },
   });
@@ -573,20 +659,36 @@ router.post("/admin/auth/login", async (req, res) => {
 
 /* ─────────────────────────────────────────────────────────────────────────
    POST /admin/auth/set-password
-   Body: { userId, email, password }
-   First-time password set for admin users who have no password yet
+   Body: { inviteToken, password }
+   First-time password set for admin users who have no password yet.
+   Requires the signed invite token delivered via the invite/reset email —
+   no unauthenticated caller can obtain this token without email access.
+   The token is bound to the user's updated_at timestamp so it is
+   automatically invalidated once the password is set.
 ───────────────────────────────────────────────────────────────────────── */
 router.post("/admin/auth/set-password", async (req, res) => {
-  const { userId, email, password } = req.body as { userId?: string; email?: string; password?: string };
-  if (!userId || !email || !password) {
-    return res.status(400).json({ error: "userId, email, and password are required." });
+  const { inviteToken, password } = req.body as { inviteToken?: string; password?: string };
+  if (!inviteToken || !password) {
+    return res.status(400).json({ error: "inviteToken and password are required." });
   }
   if (password.length < 8) {
     return res.status(400).json({ error: "Password must be at least 8 characters." });
   }
 
+  const tokenData = verifyInviteToken(inviteToken);
+  if (!tokenData) {
+    return res.status(401).json({ error: "Invalid or expired invite link. Request a new one from a platform admin." });
+  }
+
+  const { userId, email, updatedAt: tokenUpdatedAt } = tokenData;
+
   const user = await db
-    .select({ id: usersTable.id, password_hash: usersTable.password_hash, role: usersTable.role })
+    .select({
+      id:           usersTable.id,
+      password_hash: usersTable.password_hash,
+      role:         usersTable.role,
+      updated_at:   usersTable.updated_at,
+    })
     .from(usersTable)
     .where(
       and(
@@ -604,12 +706,30 @@ router.post("/admin/auth/set-password", async (req, res) => {
     return res.status(404).json({ error: "Admin user not found." });
   }
 
+  // Verify the token's updatedAt matches the DB value — ensures single-use
+  // (once the password is set, updated_at changes, invalidating old tokens).
+  if (user.updated_at.toISOString() !== tokenUpdatedAt) {
+    return res.status(401).json({ error: "This invite link has already been used. Use login instead." });
+  }
+
   if (user.password_hash) {
     return res.status(400).json({ error: "Password already set. Use login instead." });
   }
 
   const hashed = hashPassword(password);
-  await db.update(usersTable).set({ password_hash: hashed, last_login_at: new Date() }).where(eq(usersTable.id, user.id));
+  const now = new Date();
+  await db.update(usersTable)
+    .set({ password_hash: hashed, last_login_at: now, updated_at: now })
+    .where(eq(usersTable.id, user.id));
+
+  const sessionToken = generateSessionToken(user.id);
+  res.cookie(ADMIN_SESSION_COOKIE, sessionToken, {
+    httpOnly: true,
+    secure:   process.env.NODE_ENV === "production",
+    sameSite: "strict",
+    maxAge:   SESSION_TTL_MS,
+    path:     "/",
+  });
 
   return res.json({
     user: { id: user.id, email: email.toLowerCase().trim(), role: user.role },
@@ -618,11 +738,14 @@ router.post("/admin/auth/set-password", async (req, res) => {
 
 /* ─────────────────────────────────────────────────────────────────────────
    GET /admin/auth/me
-   Header: X-Admin-Id
+   Reads identity from the admin_session cookie (set on login).
 ───────────────────────────────────────────────────────────────────────── */
 router.get("/admin/auth/me", async (req, res) => {
-  const userId = req.headers["x-admin-id"] as string | undefined;
-  if (!userId) return res.status(401).json({ error: "Not authenticated." });
+  const sessionToken = req.cookies?.[ADMIN_SESSION_COOKIE] as string | undefined;
+  if (!sessionToken) return res.status(401).json({ error: "Not authenticated." });
+
+  const tokenData = verifyToken<{ userId: string }>(sessionToken);
+  if (!tokenData?.userId) return res.status(401).json({ error: "Session expired." });
 
   const user = await db
     .select({
@@ -635,7 +758,7 @@ router.get("/admin/auth/me", async (req, res) => {
     .from(usersTable)
     .where(
       and(
-        eq(usersTable.id, userId),
+        eq(usersTable.id, tokenData.userId),
         isNull(usersTable.tenant_id),
         isNull(usersTable.deleted_at),
         sql`${usersTable.role} IN ('platform_admin','platform_support','platform_readonly','platform_finance')`,
@@ -645,6 +768,7 @@ router.get("/admin/auth/me", async (req, res) => {
     .then((r) => r[0] ?? null);
 
   if (!user || !user.is_active) {
+    res.clearCookie(ADMIN_SESSION_COOKIE);
     return res.status(401).json({ error: "Session expired." });
   }
 
@@ -652,9 +776,18 @@ router.get("/admin/auth/me", async (req, res) => {
 });
 
 /* ─────────────────────────────────────────────────────────────────────────
+   POST /admin/auth/logout
+   Clears the session cookie.
+───────────────────────────────────────────────────────────────────────── */
+router.post("/admin/auth/logout", (_req, res) => {
+  res.clearCookie(ADMIN_SESSION_COOKIE, { path: "/" });
+  return res.json({ ok: true });
+});
+
+/* ─────────────────────────────────────────────────────────────────────────
    GET /admin/users — list all platform staff
 ───────────────────────────────────────────────────────────────────────── */
-router.get("/admin/users", requirePlatformAdmin, async (_req, res) => {
+router.get("/admin/users", requirePlatformAdmin, requirePlatformAdminOnly, async (_req, res) => {
   const rows = await db
     .select({
       id:            usersTable.id,
@@ -682,7 +815,7 @@ router.get("/admin/users", requirePlatformAdmin, async (_req, res) => {
    POST /admin/users — invite / create a new platform user
    Body: { name, email, role }
 ───────────────────────────────────────────────────────────────────────── */
-router.post("/admin/users", requirePlatformAdmin, async (req, res) => {
+router.post("/admin/users", requirePlatformAdmin, requirePlatformAdminOnly, async (req, res) => {
   const { name, email, role } = req.body as {
     name?: string; email?: string; role?: string;
   };
@@ -710,17 +843,19 @@ router.post("/admin/users", requirePlatformAdmin, async (req, res) => {
   }
 
   if (existing && existing.deleted_at) {
+    const now = new Date();
     const [restored] = await db.update(usersTable).set({
       name,
       role:        role as any,
       is_active:   true,
       deleted_at:  null,
       password_hash: null,
-      updated_at:  new Date(),
+      updated_at:  now,
     }).where(eq(usersTable.id, existing.id)).returning({
       id: usersTable.id, name: usersTable.name,
       email: usersTable.email, role: usersTable.role,
       is_active: usersTable.is_active, created_at: usersTable.created_at,
+      updated_at: usersTable.updated_at,
     });
     created = restored;
   } else {
@@ -733,15 +868,18 @@ router.post("/admin/users", requirePlatformAdmin, async (req, res) => {
       id: usersTable.id, name: usersTable.name,
       email: usersTable.email, role: usersTable.role,
       is_active: usersTable.is_active, created_at: usersTable.created_at,
+      updated_at: usersTable.updated_at,
     });
     created = inserted;
   }
 
-  const loginUrl = `https://${req.headers.host ?? "ceeda.me"}/admin-console/auth`;
+  const inviteToken = generateInviteToken(created.id, created.email, created.updated_at);
+  const baseUrl   = `${req.headers["x-forwarded-proto"] ?? "https"}://${req.headers.host ?? "ceeda.me"}`;
+  const setupUrl  = `${baseUrl}/admin-console/auth?setup=${encodeURIComponent(inviteToken)}`;
   const html = adminInviteEmailHtml({
     userName: name,
     role: role,
-    loginUrl,
+    loginUrl: setupUrl,
   });
 
   sendPlatformEmail({
@@ -750,13 +888,14 @@ router.post("/admin/users", requirePlatformAdmin, async (req, res) => {
     html,
   }).catch((err) => console.error("[admin] invite email failed:", err));
 
-  return res.status(201).json({ user: created });
+  const { updated_at: _ua, ...userResponse } = created as any;
+  return res.status(201).json({ user: userResponse });
 });
 
 /* ─────────────────────────────────────────────────────────────────────────
    POST /admin/users/:id/reset-password — clear password & send invite email
 ───────────────────────────────────────────────────────────────────────── */
-router.post("/admin/users/:id/reset-password", requirePlatformAdmin, async (req, res) => {
+router.post("/admin/users/:id/reset-password", requirePlatformAdmin, requirePlatformAdminOnly, async (req, res) => {
   const { id } = req.params;
 
   const user = await db
@@ -774,15 +913,18 @@ router.post("/admin/users/:id/reset-password", requirePlatformAdmin, async (req,
 
   if (!user) return res.status(404).json({ error: "User not found." });
 
+  const resetAt = new Date();
   await db.update(usersTable)
-    .set({ password_hash: null, updated_at: new Date() })
+    .set({ password_hash: null, updated_at: resetAt })
     .where(eq(usersTable.id, id));
 
-  const loginUrl = `https://${req.headers.host ?? "ceeda.me"}/admin-console/auth`;
+  const inviteToken = generateInviteToken(user.id, user.email, resetAt);
+  const baseUrl   = `${req.headers["x-forwarded-proto"] ?? "https"}://${req.headers.host ?? "ceeda.me"}`;
+  const setupUrl  = `${baseUrl}/admin-console/auth?setup=${encodeURIComponent(inviteToken)}`;
   const html = adminInviteEmailHtml({
     userName: user.name,
     role: user.role,
-    loginUrl,
+    loginUrl: setupUrl,
   });
 
   sendPlatformEmail({
@@ -797,7 +939,7 @@ router.post("/admin/users/:id/reset-password", requirePlatformAdmin, async (req,
 /* ─────────────────────────────────────────────────────────────────────────
    PATCH /admin/users/:id — update a platform user (role, is_active, name)
 ───────────────────────────────────────────────────────────────────────── */
-router.patch("/admin/users/:id", requirePlatformAdmin, async (req, res) => {
+router.patch("/admin/users/:id", requirePlatformAdmin, requirePlatformAdminOnly, async (req, res) => {
   const { id } = req.params;
   const updates: Record<string, any> = {};
 
@@ -838,7 +980,7 @@ router.patch("/admin/users/:id", requirePlatformAdmin, async (req, res) => {
 /* ─────────────────────────────────────────────────────────────────────────
    DELETE /admin/users/:id — soft-delete a platform user
 ───────────────────────────────────────────────────────────────────────── */
-router.delete("/admin/users/:id", requirePlatformAdmin, async (req, res) => {
+router.delete("/admin/users/:id", requirePlatformAdmin, requirePlatformAdminOnly, async (req, res) => {
   const { id } = req.params;
 
   const [deleted] = await db.update(usersTable)
@@ -858,8 +1000,20 @@ router.delete("/admin/users/:id", requirePlatformAdmin, async (req, res) => {
 
 /* ─────────────────────────────────────────────────────────────────────────
    POST /admin/seed-super-admin  (idempotent — creates if not exists)
+   Requires X-Bootstrap-Secret header matching the ADMIN_BOOTSTRAP_SECRET
+   environment variable. If the env var is not set the endpoint is disabled
+   entirely to prevent accidental exposure in production.
 ───────────────────────────────────────────────────────────────────────── */
-router.post("/admin/seed-super-admin", async (_req, res) => {
+router.post("/admin/seed-super-admin", async (req, res) => {
+  const bootstrapSecret = process.env.ADMIN_BOOTSTRAP_SECRET;
+  if (!bootstrapSecret) {
+    return res.status(403).json({ error: "Bootstrap endpoint is disabled." });
+  }
+  const provided = req.headers["x-bootstrap-secret"] as string | undefined;
+  if (!provided || provided !== bootstrapSecret) {
+    return res.status(403).json({ error: "Invalid bootstrap secret." });
+  }
+
   const SUPER_EMAIL = "ab.sadaqa@gmail.com";
 
   const existing = await db
@@ -870,17 +1024,17 @@ router.post("/admin/seed-super-admin", async (_req, res) => {
     .then((r) => r[0] ?? null);
 
   if (existing) {
-    return res.json({ message: "Super admin already exists.", id: existing.id });
+    return res.json({ message: "Super admin already exists." });
   }
 
-  const [created] = await db.insert(usersTable).values({
+  await db.insert(usersTable).values({
     email:     SUPER_EMAIL,
     name:      "Platform Admin",
     role:      "platform_admin",
     is_active: true,
-  }).returning({ id: usersTable.id });
+  });
 
-  return res.json({ message: "Super admin created. Must set password on first login.", id: created.id });
+  return res.json({ message: "Super admin created. Must set password on first login." });
 });
 
 /* ─────────────────────────────────────────────────────────────────────────

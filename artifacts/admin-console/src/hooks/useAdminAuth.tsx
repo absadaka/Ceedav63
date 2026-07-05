@@ -12,9 +12,9 @@ interface AdminUser {
 interface AuthCtx {
   user: AdminUser | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<{ mustSetPassword?: boolean; userId?: string; email?: string }>;
-  setPassword: (userId: string, email: string, password: string) => Promise<void>;
-  logout: () => void;
+  login: (email: string, password: string) => Promise<void>;
+  setPassword: (inviteToken: string, password: string) => Promise<void>;
+  logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthCtx | null>(null);
@@ -24,50 +24,41 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const stored = localStorage.getItem("admin_user");
-    if (!stored) { setLoading(false); return; }
-    try {
-      const parsed = JSON.parse(stored) as AdminUser;
-      fetch(`${API}/api/admin/auth/me`, { headers: { "X-Admin-Id": parsed.id } })
-        .then(r => { if (!r.ok) throw new Error(); return r.json(); })
-        .then(d => { setUser(d.user); localStorage.setItem("admin_user", JSON.stringify(d.user)); })
-        .catch(() => { localStorage.removeItem("admin_user"); setUser(null); })
-        .finally(() => setLoading(false));
-    } catch {
-      localStorage.removeItem("admin_user");
-      setLoading(false);
-    }
+    fetch(`${API}/api/admin/auth/me`, { credentials: "include" })
+      .then(r => { if (!r.ok) throw new Error(); return r.json(); })
+      .then(d => { setUser(d.user); localStorage.setItem("admin_user", JSON.stringify(d.user)); })
+      .catch(() => { localStorage.removeItem("admin_user"); setUser(null); })
+      .finally(() => setLoading(false));
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {
     const res = await fetch(`${API}/api/admin/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      credentials: "include",
       body: JSON.stringify({ email, password }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error ?? "Login failed");
-    if (data.mustSetPassword) {
-      return { mustSetPassword: true, userId: data.userId, email: data.email };
-    }
     setUser(data.user);
     localStorage.setItem("admin_user", JSON.stringify(data.user));
-    return {};
   }, []);
 
-  const setPasswordFn = useCallback(async (userId: string, email: string, password: string) => {
+  const setPasswordFn = useCallback(async (inviteToken: string, password: string) => {
     const res = await fetch(`${API}/api/admin/auth/set-password`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ userId, email, password }),
+      credentials: "include",
+      body: JSON.stringify({ inviteToken, password }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error ?? "Failed to set password");
-    setUser({ id: data.user.id, name: "Platform Admin", email: data.user.email, role: data.user.role });
-    localStorage.setItem("admin_user", JSON.stringify({ id: data.user.id, name: "Platform Admin", email: data.user.email, role: data.user.role }));
+    setUser({ id: data.user.id, name: data.user.name ?? "Platform Admin", email: data.user.email, role: data.user.role });
+    localStorage.setItem("admin_user", JSON.stringify({ id: data.user.id, name: data.user.name ?? "Platform Admin", email: data.user.email, role: data.user.role }));
   }, []);
 
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
+    await fetch(`${API}/api/admin/auth/logout`, { method: "POST", credentials: "include" }).catch(() => {});
     localStorage.removeItem("admin_user");
     setUser(null);
   }, []);
