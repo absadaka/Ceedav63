@@ -91,18 +91,9 @@ function delay(ms = 700): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-const MOCK_USER: AuthUser = {
-  id: "usr_01HXQ",
-  email: "demo@ceeda.me",
-  name: "Demo Admin",
-  role: "owner",
-  tenantId: "ten_01HXQ",
-  tenantSlug: "demo-workshop",
-};
-
 const MOCK_SESSION: AuthSession = {
   id: "sess_current",
-  userId: MOCK_USER.id,
+  userId: "",
   deviceInfo: {
     browser: "Chrome 124",
     os: "macOS 14",
@@ -120,7 +111,7 @@ const MOCK_SESSIONS: AuthSession[] = [
   MOCK_SESSION,
   {
     id: "sess_02",
-    userId: MOCK_USER.id,
+    userId: "",
     deviceInfo: { browser: "Safari 17", os: "iOS 17", deviceType: "mobile", userAgent: "" },
     ipAddress: "86.12.34.88",
     city: "Dubai, AE",
@@ -130,7 +121,7 @@ const MOCK_SESSIONS: AuthSession[] = [
   },
   {
     id: "sess_03",
-    userId: MOCK_USER.id,
+    userId: "",
     deviceInfo: { browser: "Firefox 125", os: "Windows 11", deviceType: "desktop", userAgent: "" },
     ipAddress: "92.168.1.100",
     city: "Riyadh, SA",
@@ -140,7 +131,7 @@ const MOCK_SESSIONS: AuthSession[] = [
   },
   {
     id: "sess_04",
-    userId: MOCK_USER.id,
+    userId: "",
     deviceInfo: { browser: "Chrome 123", os: "Android 14", deviceType: "mobile", userAgent: "" },
     ipAddress: "45.200.11.5",
     city: "Abu Dhabi, AE",
@@ -153,7 +144,7 @@ const MOCK_SESSIONS: AuthSession[] = [
 const SESSION_KEY = "ceeda_session";
 
 interface StoredSession {
-  userId:        string;
+  sessionToken:  string;
   tenantSlug:    string;
   tenantId:      string;
   name:          string;
@@ -167,7 +158,10 @@ interface StoredSession {
 function readStoredSession(): StoredSession | null {
   try {
     const raw = localStorage.getItem(SESSION_KEY);
-    return raw ? JSON.parse(raw) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredSession;
+    if (!parsed.sessionToken) return null;
+    return parsed;
   } catch {
     return null;
   }
@@ -183,7 +177,7 @@ function clearSession() {
 
 function storedToUser(s: StoredSession): AuthUser {
   return {
-    id:          s.userId,
+    id:          "",
     email:       s.email,
     name:        s.name,
     avatarUrl:   s.avatarUrl,
@@ -197,7 +191,7 @@ class StubAuthService implements IAuthService {
   async getSession(): Promise<AuthSession | null> {
     const stored = readStoredSession();
     if (!stored) return null;
-    return { ...MOCK_SESSION, userId: stored.userId };
+    return { ...MOCK_SESSION };
   }
 
   async getUser(): Promise<AuthUser | null> {
@@ -226,7 +220,7 @@ class StubAuthService implements IAuthService {
     };
 
     writeSession({
-      userId:        user.id,
+      sessionToken:  data.sessionToken,
       tenantSlug:    user.tenantSlug,
       tenantId:      user.tenantId,
       name:          user.name,
@@ -237,29 +231,32 @@ class StubAuthService implements IAuthService {
       tenantLogoUrl: data.tenant?.logoUrl,
     });
 
-    return { user, session: { ...MOCK_SESSION, userId: user.id } };
+    return { user, session: { ...MOCK_SESSION } };
   }
 
   async signInWithGoogle(tenantSlug?: string): Promise<AuthResult> {
-    await delay();
-    writeSession({
-      userId:     MOCK_USER.id,
-      tenantSlug: tenantSlug ?? MOCK_USER.tenantSlug,
-      tenantId:   MOCK_USER.tenantId,
-      name:       MOCK_USER.name,
-      email:      MOCK_USER.email,
-      role:       MOCK_USER.role,
-      avatarUrl:  MOCK_USER.avatarUrl,
-    });
-    return { user: { ...MOCK_USER, tenantSlug: tenantSlug ?? MOCK_USER.tenantSlug }, session: MOCK_SESSION };
+    // Redirects to the Google OAuth flow; result is handled by GoogleCallbackPage
+    window.location.href = `/api/auth/google${tenantSlug ? `?tenant=${encodeURIComponent(tenantSlug)}` : ""}`;
+    await delay(10000);
+    throw new Error("Redirecting to Google...");
   }
-  async signInWithPasskey() { await delay(); return { user: MOCK_USER, session: MOCK_SESSION }; }
+
+  async signInWithPasskey() { await delay(); return { user: storedToUser(readStoredSession()!), session: MOCK_SESSION }; }
   async sendMagicLink() { await delay(); }
   async sendPhoneOtp() { await delay(); }
-  async verifyPhoneOtp() { await delay(); return { user: MOCK_USER, session: MOCK_SESSION }; }
+  async verifyPhoneOtp() { await delay(); return { user: storedToUser(readStoredSession()!), session: MOCK_SESSION }; }
   async initiateSSO(slug: string) { await delay(); window.location.href = `/${slug}/dashboard`; }
 
   async signOut(): Promise<void> {
+    const stored = readStoredSession();
+    if (stored?.sessionToken) {
+      try {
+        await fetch("/api/auth/logout", {
+          method: "POST",
+          headers: { "x-session-token": stored.sessionToken },
+        });
+      } catch { /* ignore network errors on logout */ }
+    }
     clearSession();
   }
 
@@ -268,7 +265,7 @@ class StubAuthService implements IAuthService {
   async revokeAllOtherSessions() { await delay(); }
   async sendPasswordReset() { await delay(); }
   async confirmPasswordReset() { await delay(); }
-  async verifyEmail() { await delay(); return { user: MOCK_USER, session: MOCK_SESSION }; }
+  async verifyEmail() { await delay(); return { user: storedToUser(readStoredSession()!), session: MOCK_SESSION }; }
   async reAuth() { await delay(); }
 }
 

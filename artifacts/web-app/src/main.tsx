@@ -4,7 +4,7 @@ import "./index.css";
 import { getSession } from "@/hooks/useAuth";
 
 /* ─────────────────────────────────────────────────────────────────────────
-   Global fetch interceptor: automatically injects x-user-id header and
+   Global fetch interceptor: automatically injects x-session-token header and
    ensures tenant slug is present on every API call.
    ──────────────────────────────────────────────────────────────────────── */
 const _origFetch = window.fetch;
@@ -45,8 +45,8 @@ window.fetch = async (input, init) => {
   const session = getSession();
   const headers = new Headers(init?.headers);
 
-  if (session?.userId) {
-    headers.set("x-user-id", session.userId);
+  if (session?.sessionToken) {
+    headers.set("x-session-token", session.sessionToken);
   }
 
   // Ensure tenant slug is present in query params

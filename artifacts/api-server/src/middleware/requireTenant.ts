@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
-import { db, tenantsTable, usersTable } from "@workspace/db";
-import { eq, and, isNull } from "drizzle-orm";
+import { createHash } from "crypto";
+import { db, tenantsTable, usersTable, sessionsTable } from "@workspace/db";
+import { eq, and, isNull, gt } from "drizzle-orm";
 
 export interface TenantContext {
   id: string;
@@ -44,7 +45,6 @@ function isPublicPath(path: string): boolean {
   if (path.startsWith("/onboarding")) return true;
   if (path.startsWith("/tenants/")) return true;
   if (path.startsWith("/admin/")) return true;
-  if (path.startsWith("/support/")) return true;
 
   // Printable PDF views — opened in a new browser tab (no custom headers possible)
   if (path.endsWith("/pdf")) return true;
@@ -53,10 +53,10 @@ function isPublicPath(path: string): boolean {
 }
 
 /**
- * Core middleware: validates tenant parameter and user membership.
+ * Core middleware: validates tenant parameter and user membership via session token.
  *
  * 1. Checks if tenant slug is present (query param for GET/DELETE, body for POST/PUT/PATCH)
- * 2. Validates the user is authenticated via x-user-id header
+ * 2. Validates x-session-token against the sessions table
  * 3. Verifies the tenant exists and is not suspended
  * 4. Verifies the user is a member of that tenant
  * 5. Attaches tenant and user context to the request for downstream handlers
@@ -79,22 +79,37 @@ export async function requireTenant(
       return;
     }
 
-    // 2. Extract user ID from x-user-id header and validate UUID format
-    const userId = req.headers["x-user-id"] as string | undefined;
-    if (!userId) {
+    // 2. Validate session token from x-session-token header
+    const rawToken = req.headers["x-session-token"] as string | undefined;
+    if (!rawToken) {
       res.status(401).json({
-        error: "Not authenticated. Include x-user-id header.",
+        error: "Not authenticated. Please sign in.",
       });
       return;
     }
-    const UUID_RE =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!UUID_RE.test(userId)) {
+
+    const tokenHash = createHash("sha256").update(rawToken).digest("hex");
+    const now = new Date();
+
+    const [session] = await db
+      .select({ user_id: sessionsTable.user_id })
+      .from(sessionsTable)
+      .where(
+        and(
+          eq(sessionsTable.token_hash, tokenHash),
+          gt(sessionsTable.expires_at, now)
+        )
+      )
+      .limit(1);
+
+    if (!session) {
       res.status(401).json({
-        error: "Invalid user identifier.",
+        error: "Session expired. Please sign in again.",
       });
       return;
     }
+
+    const userId = session.user_id;
 
     // 3. Resolve tenant by slug
     const [tenant] = await db

@@ -4,7 +4,7 @@ export const API = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 /**
  * Wrapper around fetch that:
- * 1. Automatically attaches the x-user-id header from session
+ * 1. Automatically attaches the x-session-token header from session
  * 2. Injects the tenant slug into query params if not already present
  * 3. Adds the base URL prefix for relative API paths
  *
@@ -17,8 +17,8 @@ export async function fetchWithAuth(
   const session = getSession();
   const headers = new Headers(init?.headers);
 
-  if (session?.userId) {
-    headers.set("x-user-id", session.userId);
+  if (session?.sessionToken) {
+    headers.set("x-session-token", session.sessionToken);
   }
 
   // Build the URL string

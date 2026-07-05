@@ -879,11 +879,10 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
 
   const moveStatusMutation = useMutation({
     mutationFn: async (targetStatus: string) => {
-      const userId = (() => { try { const s = localStorage.getItem("ceeda_session"); return s ? JSON.parse(s).userId : undefined; } catch { return undefined; } })();
       const r = await fetch(`${API}/api/jobs/${id}/status?tenant=${TENANT}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: targetStatus, changed_by: userId }),
+        body: JSON.stringify({ status: targetStatus }),
       });
       if (!r.ok) throw new Error("Status transition failed");
       return { targetStatus, data: await r.json() };
@@ -1100,11 +1099,10 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
 
   const addNoteMutation = useMutation({
     mutationFn: (note: string) => {
-      const session = getSession();
       return fetch(`${API}/api/jobs/${id}/notes?tenant=${TENANT}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ note, created_by: session?.userId ?? null }),
+        body: JSON.stringify({ note }),
       }).then(r => { if (!r.ok) throw new Error(); return r.json(); });
     },
     onSuccess: () => {
@@ -1117,11 +1115,10 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
 
   const addReportNoteMutation = useMutation({
     mutationFn: (note: string) => {
-      const session = getSession();
       return fetch(`${API}/api/jobs/${id}/notes?tenant=${TENANT}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ note, type: "report", created_by: session?.userId ?? null }),
+        body: JSON.stringify({ note, type: "report" }),
       }).then(r => { if (!r.ok) throw new Error(); return r.json(); });
     },
     onSuccess: () => {

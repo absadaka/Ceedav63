@@ -5,6 +5,8 @@ import {
   planCatalogTable,
 } from "@workspace/db/schema";
 import { eq, and, asc } from "drizzle-orm";
+import type { AuthRequest } from "../middleware/requireTenant.js";
+import type { Response } from "express";
 
 const router = Router();
 
@@ -28,6 +30,19 @@ async function getOrCreateSettings(tenantId: string) {
     .values({ tenant_id: tenantId })
     .returning();
   return created;
+}
+
+/**
+ * Asserts that the authenticated user has manager-level access (owner or admin).
+ * Returns true if allowed, false if a 403 response was already sent.
+ */
+function assertManager(req: AuthRequest, res: Response): boolean {
+  const role = req.user?.role;
+  if (role !== "owner" && role !== "admin") {
+    res.status(403).json({ error: "Manager access required." });
+    return false;
+  }
+  return true;
 }
 
 /* ─── GET /plans (public) ──────────────────────────────────────────────── */
@@ -54,7 +69,9 @@ router.get("/plans", async (_req, res) => {
 
 /* ─── GET /settings ────────────────────────────────────────────────────── */
 
-router.get("/settings", async (req, res) => {
+router.get("/settings", async (req: AuthRequest, res) => {
+  if (!assertManager(req, res)) return;
+
   const slug = req.query.tenant as string;
   if (!slug) return res.status(400).json({ error: "tenant required" });
 
@@ -102,7 +119,9 @@ router.get("/settings", async (req, res) => {
 
 /* ─── PATCH /settings/business ─────────────────────────────────────────── */
 
-router.patch("/settings/business", async (req, res) => {
+router.patch("/settings/business", async (req: AuthRequest, res) => {
+  if (!assertManager(req, res)) return;
+
   const slug = req.query.tenant as string;
   if (!slug) return res.status(400).json({ error: "tenant required" });
 
@@ -157,7 +176,9 @@ router.patch("/settings/business", async (req, res) => {
 
 /* ─── PATCH /settings/hours ─────────────────────────────────────────────── */
 
-router.patch("/settings/hours", async (req, res) => {
+router.patch("/settings/hours", async (req: AuthRequest, res) => {
+  if (!assertManager(req, res)) return;
+
   const slug = req.query.tenant as string;
   if (!slug) return res.status(400).json({ error: "tenant required" });
 
@@ -178,7 +199,9 @@ router.patch("/settings/hours", async (req, res) => {
 
 /* ─── PATCH /settings/sales ─────────────────────────────────────────────── */
 
-router.patch("/settings/sales", async (req, res) => {
+router.patch("/settings/sales", async (req: AuthRequest, res) => {
+  if (!assertManager(req, res)) return;
+
   const slug = req.query.tenant as string;
   if (!slug) return res.status(400).json({ error: "tenant required" });
 
@@ -209,7 +232,9 @@ router.patch("/settings/sales", async (req, res) => {
 
 /* ─── PATCH /settings/reporting ─────────────────────────────────────────── */
 
-router.patch("/settings/reporting", async (req, res) => {
+router.patch("/settings/reporting", async (req: AuthRequest, res) => {
+  if (!assertManager(req, res)) return;
+
   const slug = req.query.tenant as string;
   if (!slug) return res.status(400).json({ error: "tenant required" });
 
@@ -232,7 +257,9 @@ router.patch("/settings/reporting", async (req, res) => {
 
 /* ─── PATCH /settings/comms ─────────────────────────────────────────────── */
 
-router.patch("/settings/comms", async (req, res) => {
+router.patch("/settings/comms", async (req: AuthRequest, res) => {
+  if (!assertManager(req, res)) return;
+
   const slug = req.query.tenant as string;
   if (!slug) return res.status(400).json({ error: "tenant required" });
 
@@ -277,7 +304,9 @@ router.patch("/settings/comms", async (req, res) => {
 
 /* ─── PATCH /settings/integrations/:type ───────────────────────────────── */
 
-router.patch("/settings/integrations/:type", async (req, res) => {
+router.patch("/settings/integrations/:type", async (req: AuthRequest, res) => {
+  if (!assertManager(req, res)) return;
+
   const slug = req.query.tenant as string;
   if (!slug) return res.status(400).json({ error: "tenant required" });
 
@@ -322,7 +351,9 @@ router.patch("/settings/integrations/:type", async (req, res) => {
 
 /* ─── GET /settings/catalog ─────────────────────────────────────────────── */
 
-router.get("/settings/catalog", async (req, res) => {
+router.get("/settings/catalog", async (req: AuthRequest, res) => {
+  if (!assertManager(req, res)) return;
+
   const slug = req.query.tenant as string;
   if (!slug) return res.status(400).json({ error: "tenant required" });
 
@@ -340,7 +371,9 @@ router.get("/settings/catalog", async (req, res) => {
 
 /* ─── POST /settings/catalog ─────────────────────────────────────────────── */
 
-router.post("/settings/catalog", async (req, res) => {
+router.post("/settings/catalog", async (req: AuthRequest, res) => {
+  if (!assertManager(req, res)) return;
+
   const slug = req.query.tenant as string;
   if (!slug) return res.status(400).json({ error: "tenant required" });
 
@@ -363,7 +396,9 @@ router.post("/settings/catalog", async (req, res) => {
 
 /* ─── PATCH /settings/catalog/:id ────────────────────────────────────────── */
 
-router.patch("/settings/catalog/:id", async (req, res) => {
+router.patch("/settings/catalog/:id", async (req: AuthRequest, res) => {
+  if (!assertManager(req, res)) return;
+
   const slug = req.query.tenant as string;
   if (!slug) return res.status(400).json({ error: "tenant required" });
 
@@ -395,7 +430,9 @@ router.patch("/settings/catalog/:id", async (req, res) => {
 
 /* ─── DELETE /settings/catalog/:id ──────────────────────────────────────── */
 
-router.delete("/settings/catalog/:id", async (req, res) => {
+router.delete("/settings/catalog/:id", async (req: AuthRequest, res) => {
+  if (!assertManager(req, res)) return;
+
   const slug = req.query.tenant as string;
   if (!slug) return res.status(400).json({ error: "tenant required" });
 

@@ -15,13 +15,6 @@ import { getTenantSlug } from "@/lib/tenant";
 const TENANT = getTenantSlug();
 const API     = import.meta.env.BASE_URL.replace(/\/$/, "");
 
-function getCurrentUserId(): string | undefined {
-  try {
-    const s = localStorage.getItem("ceeda_session");
-    return s ? JSON.parse(s).userId : undefined;
-  } catch { return undefined; }
-}
-
 const MOVE_TO_SERVICE_KEY = "move_to_service_job";
 
 export const INSPECTION_STATUSES = [
@@ -96,7 +89,7 @@ export default function StatusTransitionModal({
       const r = await fetch(`${API}/api/jobs/${jobId}/status?tenant=${TENANT}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: target, note: note.trim() || undefined, changed_by: getCurrentUserId() }),
+        body: JSON.stringify({ status: target, note: note.trim() || undefined }),
       });
       if (!r.ok) throw new Error("Status transition failed");
       return r.json();

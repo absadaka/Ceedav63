@@ -1,9 +1,11 @@
 import { Router } from "express";
-import { scrypt, timingSafeEqual } from "crypto";
-import { db, usersTable, tenantsTable } from "@workspace/db";
-import { eq, and, isNull } from "drizzle-orm";
+import { scrypt, timingSafeEqual, createHash, randomBytes } from "crypto";
+import { db, usersTable, tenantsTable, sessionsTable } from "@workspace/db";
+import { eq, and, isNull, gt } from "drizzle-orm";
 
 const router = Router();
+
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
 function verifyPassword(password: string, stored: string): Promise<boolean> {
   return new Promise((resolve) => {
@@ -24,10 +26,28 @@ function verifyPassword(password: string, stored: string): Promise<boolean> {
   });
 }
 
+async function createSession(userId: string, authMethod: string, req: any): Promise<string> {
+  const rawToken = randomBytes(32).toString("hex");
+  const tokenHash = createHash("sha256").update(rawToken).digest("hex");
+  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+
+  await db.insert(sessionsTable).values({
+    user_id: userId,
+    token_hash: tokenHash,
+    auth_method: authMethod,
+    ip_address: req.ip ?? req.socket?.remoteAddress,
+    user_agent: req.headers?.["user-agent"],
+    expires_at: expiresAt,
+    last_active_at: new Date(),
+  });
+
+  return rawToken;
+}
+
 /* ─────────────────────────────────────────────────────────────────────────
    POST /api/auth/login
    Body: { email, password, tenantSlug? }
-   Returns: { user, tenant }
+   Returns: { user, tenant, sessionToken }
 ───────────────────────────────────────────────────────────────────────── */
 router.post("/auth/login", async (req, res) => {
   const { email, password, tenantSlug } = req.body as {
@@ -104,6 +124,8 @@ router.post("/auth/login", async (req, res) => {
     return res.status(403).json({ error: "This workshop account has been suspended." });
   }
 
+  const sessionToken = await createSession(row.id, "password", req);
+
   const user = row;
 
   return res.json({
@@ -125,6 +147,7 @@ router.post("/auth/login", async (req, res) => {
           logoUrl:  tenant.logo_url,
         }
       : null,
+    sessionToken,
   });
 });
 
@@ -148,11 +171,27 @@ router.post("/auth/check-email", async (req, res) => {
 });
 
 /* ─────────────────────────────────────────────────────────────────────────
-   GET /api/auth/me  — read session from X-Session header (localStorage token)
+   GET /api/auth/me  — validate session token and return current user
 ───────────────────────────────────────────────────────────────────────── */
 router.get("/auth/me", async (req, res) => {
-  const userId = req.headers["x-user-id"] as string | undefined;
-  if (!userId) return res.status(401).json({ error: "Not authenticated." });
+  const rawToken = req.headers["x-session-token"] as string | undefined;
+  if (!rawToken) return res.status(401).json({ error: "Not authenticated." });
+
+  const tokenHash = createHash("sha256").update(rawToken).digest("hex");
+  const now = new Date();
+
+  const [session] = await db
+    .select({ user_id: sessionsTable.user_id })
+    .from(sessionsTable)
+    .where(
+      and(
+        eq(sessionsTable.token_hash, tokenHash),
+        gt(sessionsTable.expires_at, now)
+      )
+    )
+    .limit(1);
+
+  if (!session) return res.status(401).json({ error: "Session expired." });
 
   const user = await db
     .select({
@@ -165,13 +204,28 @@ router.get("/auth/me", async (req, res) => {
       avatar_url: usersTable.avatar_url,
     })
     .from(usersTable)
-    .where(and(eq(usersTable.id, userId), isNull(usersTable.deleted_at)))
+    .where(and(eq(usersTable.id, session.user_id), isNull(usersTable.deleted_at)))
     .limit(1)
     .then((r) => r[0] ?? null);
 
   if (!user || !user.is_active) return res.status(401).json({ error: "Session expired." });
 
   return res.json({ user });
+});
+
+/* ─────────────────────────────────────────────────────────────────────────
+   POST /api/auth/logout  — revoke the current session token
+───────────────────────────────────────────────────────────────────────── */
+router.post("/auth/logout", async (req, res) => {
+  const rawToken = req.headers["x-session-token"] as string | undefined;
+  if (rawToken) {
+    const tokenHash = createHash("sha256").update(rawToken).digest("hex");
+    await db
+      .update(sessionsTable)
+      .set({ expires_at: new Date() })
+      .where(eq(sessionsTable.token_hash, tokenHash));
+  }
+  return res.json({ ok: true });
 });
 
 /* ─────────────────────────────────────────────────────────────────────────
@@ -209,4 +263,5 @@ router.get("/tenants/:slug/public", async (req, res) => {
   });
 });
 
+export { createSession };
 export default router;

@@ -1,9 +1,11 @@
 import { Router } from "express";
 import { randomBytes, createHash } from "crypto";
-import { db, usersTable, tenantsTable } from "@workspace/db";
+import { db, usersTable, tenantsTable, sessionsTable } from "@workspace/db";
 import { eq, and, isNull } from "drizzle-orm";
 
 const router = Router();
+
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
 /* ─────────────────────────────────────────────────────────────────────────
    Helpers
@@ -40,6 +42,24 @@ function buildGoogleAuthUrl(params: {
     state:         params.state,
   });
   return `https://accounts.google.com/o/oauth2/v2/auth?${p.toString()}`;
+}
+
+async function createSession(userId: string, req: any): Promise<string> {
+  const rawToken = randomBytes(32).toString("hex");
+  const tokenHash = createHash("sha256").update(rawToken).digest("hex");
+  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+
+  await db.insert(sessionsTable).values({
+    user_id: userId,
+    token_hash: tokenHash,
+    auth_method: "google",
+    ip_address: req.ip ?? req.socket?.remoteAddress,
+    user_agent: req.headers?.["user-agent"],
+    expires_at: expiresAt,
+    last_active_at: new Date(),
+  });
+
+  return rawToken;
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
@@ -235,9 +255,12 @@ router.get("/auth/google/callback", async (req, res) => {
       if (t) tenantRow = t;
     }
 
-    // 5. Build session payload and redirect to frontend callback page
-    const session = {
+    // 5. Create a server-side session and build the callback payload
+    const sessionToken = await createSession(user.id, req);
+
+    const sessionPayload = {
       userId:        user.id,
+      sessionToken,
       tenantSlug:    tenantRow?.slug ?? "",
       tenantId:      tenantRow?.id ?? user.tenant_id ?? "",
       name:          user.name,
@@ -247,7 +270,7 @@ router.get("/auth/google/callback", async (req, res) => {
       tenantName:    tenantRow?.name ?? "",
     };
 
-    const encoded = Buffer.from(JSON.stringify(session)).toString("base64url");
+    const encoded = Buffer.from(JSON.stringify(sessionPayload)).toString("base64url");
     const appBase = getAppBaseUrl();
     return res.redirect(`${appBase}/auth/google/callback?session=${encoded}`);
   } catch (err) {
