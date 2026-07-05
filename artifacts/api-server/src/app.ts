@@ -1,4 +1,4 @@
-import express, { type Express } from "express";
+import express, { type Express, type Request, type Response, type NextFunction } from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import router from "./routes";
@@ -36,5 +36,13 @@ app.use("/api", adminRouter);
 
 // Tenant-scoped routes (all other /api routes)
 app.use("/api", tenantMiddleware, router);
+
+// Global error handler — catches any unhandled async errors in routes
+app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  console.error("[express] unhandled error:", err);
+  if (!res.headersSent) {
+    res.status(500).json({ error: "Internal server error." });
+  }
+});
 
 export default app;
