@@ -496,32 +496,46 @@ export default function PlansPage() {
             <div key={i} className="bg-card border border-border rounded-xl h-64 animate-pulse" />
           ))}
         </div>
+      ) : editingId ? (
+        /* When editing, skip the outer DnD entirely so the inner feature DndContext
+           inside EditPlanCard doesn't conflict with a parent DndContext. */
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {orderedPlans.map((plan) =>
+            editingId === plan.id ? (
+              <EditPlanCard
+                key={plan.id}
+                plan={plan}
+                authHeaders={authHeaders}
+                onDone={() => {
+                  setEditingId(null);
+                  qc.invalidateQueries({ queryKey: ["admin-plans"] });
+                }}
+                onCancel={() => setEditingId(null)}
+              />
+            ) : (
+              <PlanCard
+                key={plan.id}
+                plan={plan}
+                onEdit={() => setEditingId(plan.id)}
+                authHeaders={authHeaders}
+                onToggle={() => qc.invalidateQueries({ queryKey: ["admin-plans"] })}
+              />
+            )
+          )}
+        </div>
       ) : (
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
           <SortableContext items={orderedPlans.map((p) => p.id)} strategy={rectSortingStrategy}>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {orderedPlans.map((plan) =>
-                editingId === plan.id ? (
-                  <EditPlanCard
-                    key={plan.id}
-                    plan={plan}
-                    authHeaders={authHeaders}
-                    onDone={() => {
-                      setEditingId(null);
-                      qc.invalidateQueries({ queryKey: ["admin-plans"] });
-                    }}
-                    onCancel={() => setEditingId(null)}
-                  />
-                ) : (
-                  <SortablePlanCard
-                    key={plan.id}
-                    plan={plan}
-                    onEdit={() => setEditingId(plan.id)}
-                    authHeaders={authHeaders}
-                    onToggle={() => qc.invalidateQueries({ queryKey: ["admin-plans"] })}
-                  />
-                )
-              )}
+              {orderedPlans.map((plan) => (
+                <SortablePlanCard
+                  key={plan.id}
+                  plan={plan}
+                  onEdit={() => setEditingId(plan.id)}
+                  authHeaders={authHeaders}
+                  onToggle={() => qc.invalidateQueries({ queryKey: ["admin-plans"] })}
+                />
+              ))}
             </div>
           </SortableContext>
         </DndContext>
