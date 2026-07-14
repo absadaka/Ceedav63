@@ -851,7 +851,7 @@ function Step6Launch({
             </div>
           </div>
           <span className="text-sm text-gray-600 leading-relaxed">
-            I have read and agree to the CEER{" "}
+            I accept the{" "}
             <a
               href="/legal#terms"
               target="_blank"
@@ -859,19 +859,8 @@ function Step6Launch({
               onClick={(e) => e.stopPropagation()}
               className="text-primary font-medium hover:underline"
             >
-              Terms of Service
-            </a>{" "}
-            and{" "}
-            <a
-              href="/legal#privacy"
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
-              className="text-primary font-medium hover:underline"
-            >
-              Privacy Policy
+              Terms and Conditions
             </a>
-            . I confirm I have the authority to register this business.
           </span>
         </label>
       </form>

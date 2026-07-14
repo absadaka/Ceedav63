@@ -35,6 +35,38 @@ function Divider() {
   return <hr className="border-gray-100 my-12" />;
 }
 
+/* ─── Beta Notice ────────────────────────────────────────────────────────── */
+
+function BetaNotice() {
+  return (
+    <section id="beta" className="scroll-mt-24 mb-12">
+      <div className="rounded-2xl border border-amber-200 bg-amber-50 px-8 py-6">
+        <div className="flex items-center gap-2 mb-3">
+          <span className="text-xs font-bold uppercase tracking-widest text-amber-600 bg-amber-100 px-2.5 py-1 rounded-full">Beta</span>
+          <h2 className="text-xl font-bold text-amber-900">Platform Beta Notice</h2>
+        </div>
+        <p className="text-sm text-amber-800 leading-relaxed mb-4">
+          ceeda is currently in beta. By creating an account or selecting a plan, you acknowledge and agree to the following:
+        </p>
+        <ul className="space-y-2.5 mb-0">
+          {[
+            "The platform is in active development. Features, interfaces, and functionality may change, be removed, or be temporarily unavailable without prior notice.",
+            "No charges will be applied to any account until the official public launch of ceeda. Any pricing shown during the beta period is indicative only and is subject to change.",
+            "ceeda is not responsible for any loss of data, business records, customer information, or any other content that may be lost, corrupted, or become inaccessible during the beta period. You are solely responsible for maintaining independent backups of any important data.",
+            "The platform is provided on an 'as-is' basis during beta, without warranties of any kind, express or implied, including but not limited to warranties of availability, accuracy, or fitness for a particular purpose.",
+            "ceeda reserves the right to terminate, suspend, or modify access to the platform at any time during the beta period.",
+          ].map((item, i) => (
+            <li key={i} className="flex items-start gap-2.5 text-sm text-amber-800 leading-relaxed">
+              <span className="shrink-0 mt-0.5 w-5 h-5 rounded-full bg-amber-200 text-amber-700 text-[10px] font-bold flex items-center justify-center">{i + 1}</span>
+              {item}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
 /* ─── Terms of Service ───────────────────────────────────────────────────── */
 
 function TermsOfService() {
@@ -376,6 +408,7 @@ export default function LegalPage() {
 
       {/* Content */}
       <div className="max-w-3xl mx-auto px-6 py-14 space-y-0">
+        <BetaNotice />
         <TermsOfService />
         <Divider />
         <PrivacyPolicy />
