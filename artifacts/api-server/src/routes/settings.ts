@@ -47,22 +47,35 @@ function assertManager(req: AuthRequest, res: Response): boolean {
 
 /* ─── GET /plans (public) ──────────────────────────────────────────────── */
 
-router.get("/plans", async (_req, res) => {
+router.get("/plans", async (req, res) => {
+  const country = typeof req.query.country === "string" ? req.query.country.toUpperCase().trim() : null;
+
+  const { sql: sqlFn } = await import("drizzle-orm");
+
+  const whereClause = country
+    ? and(
+        eq(planCatalogTable.is_active, true),
+        sqlFn`(cardinality(${planCatalogTable.visible_countries}) = 0 OR ${country} = ANY(${planCatalogTable.visible_countries}))`
+      )
+    : eq(planCatalogTable.is_active, true);
+
   const plans = await db
     .select()
     .from(planCatalogTable)
-    .where(eq(planCatalogTable.is_active, true))
+    .where(whereClause)
     .orderBy(asc(planCatalogTable.sort_order));
 
   return res.json({
     plans: plans.map((p) => ({
-      plan_key:       p.plan_key,
-      name:           p.name,
-      monthly_price:  p.monthly_price ? Number(p.monthly_price) : null,
-      annual_price:   p.annual_price ? Number(p.annual_price) : null,
-      description:    p.description,
-      features:       p.features as string[],
-      badge:          p.badge,
+      plan_key:          p.plan_key,
+      name:              p.name,
+      monthly_price:     p.monthly_price ? Number(p.monthly_price) : null,
+      annual_price:      p.annual_price ? Number(p.annual_price) : null,
+      description:       p.description,
+      features:          p.features as string[],
+      badge:             p.badge,
+      is_trial:          p.is_trial,
+      visible_countries: p.visible_countries,
     })),
   });
 });

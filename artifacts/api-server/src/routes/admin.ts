@@ -1054,6 +1054,40 @@ router.post("/admin/seed-super-admin", async (req, res) => {
    PLAN CATALOG (admin CRUD)
 ───────────────────────────────────────────────────────────────────────── */
 
+/* ─── POST /admin/plans — create a new plan ──────────────────────────── */
+router.post("/admin/plans", requirePlatformAdmin, async (req: any, res) => {
+  if (!["platform_admin", "platform_finance"].includes(req.adminUser?.role)) {
+    return res.status(403).json({ error: "Insufficient permissions." });
+  }
+  const { name, monthly_price, annual_price, description, features, badge, is_trial, visible_countries, is_active } = req.body;
+  if (!name?.trim()) return res.status(400).json({ error: "name is required" });
+
+  const plan_key = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+
+  const existing = await db.select({ id: planCatalogTable.id }).from(planCatalogTable)
+    .where(eq(planCatalogTable.plan_key, plan_key)).limit(1);
+  if (existing.length > 0) return res.status(409).json({ error: `A plan with key "${plan_key}" already exists. Use a different name.` });
+
+  const [{ maxOrder }] = await db.select({ maxOrder: sql<number>`COALESCE(MAX(sort_order), 0)` }).from(planCatalogTable);
+
+  const [plan] = await db.insert(planCatalogTable).values({
+    plan_key,
+    name: name.trim(),
+    monthly_price: monthly_price != null && monthly_price !== "" ? String(monthly_price) : null,
+    annual_price:  annual_price  != null && annual_price  !== "" ? String(annual_price)  : null,
+    description:   description ?? "",
+    features:      Array.isArray(features) ? features : [],
+    badge:         badge || null,
+    is_trial:      Boolean(is_trial),
+    visible_countries: Array.isArray(visible_countries) ? visible_countries : [],
+    is_active:     is_active !== false,
+    sort_order:    Number(maxOrder) + 1,
+  }).returning();
+
+  return res.status(201).json({ plan: { ...plan, features: plan.features as string[] } });
+});
+
+/* ─── GET /admin/plans — list all plans ─────────────────────────────── */
 router.get("/admin/plans", requirePlatformAdmin, async (_req, res) => {
   const plans = await db
     .select()
@@ -1109,19 +1143,21 @@ router.put("/admin/plans/:id", requirePlatformAdmin, async (req: any, res) => {
   if (!["platform_admin", "platform_finance"].includes(req.adminUser?.role)) {
     return res.status(403).json({ error: "Insufficient permissions." });
   }
-  const { name, monthly_price, annual_price, description, features, badge, sort_order, is_active } = req.body;
+  const { name, monthly_price, annual_price, description, features, badge, sort_order, is_active, is_trial, visible_countries } = req.body;
 
   const [updated] = await db
     .update(planCatalogTable)
     .set({
-      ...(name          !== undefined && { name }),
-      ...(monthly_price !== undefined && { monthly_price: monthly_price === null ? null : String(monthly_price) }),
-      ...(annual_price  !== undefined && { annual_price: annual_price === null ? null : String(annual_price) }),
-      ...(description   !== undefined && { description }),
-      ...(features      !== undefined && { features }),
-      ...(badge         !== undefined && { badge: badge || null }),
-      ...(sort_order    !== undefined && { sort_order: Number(sort_order) }),
-      ...(is_active     !== undefined && { is_active: Boolean(is_active) }),
+      ...(name              !== undefined && { name }),
+      ...(monthly_price     !== undefined && { monthly_price: monthly_price === null ? null : String(monthly_price) }),
+      ...(annual_price      !== undefined && { annual_price: annual_price === null ? null : String(annual_price) }),
+      ...(description       !== undefined && { description }),
+      ...(features          !== undefined && { features }),
+      ...(badge             !== undefined && { badge: badge || null }),
+      ...(sort_order        !== undefined && { sort_order: Number(sort_order) }),
+      ...(is_active         !== undefined && { is_active: Boolean(is_active) }),
+      ...(is_trial          !== undefined && { is_trial: Boolean(is_trial) }),
+      ...(visible_countries !== undefined && { visible_countries: Array.isArray(visible_countries) ? visible_countries : [] }),
       updated_at: new Date(),
     })
     .where(eq(planCatalogTable.id, req.params.id))
