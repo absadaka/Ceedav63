@@ -517,6 +517,20 @@ export default function QuickRepairDetailPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            {isAdmin && job.status === "paid" && currentStep > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1.5"
+                onClick={() => {
+                  const prev = QR_FLOW[currentStep - 1];
+                  setStepAdminTarget({ key: prev.key, label: prev.label, direction: "back" });
+                  setStepAdminDialog(true);
+                }}
+              >
+                Edit
+              </Button>
+            )}
             {job.status === "new" && (
               <Button variant="outline" size="sm" className="text-destructive" onClick={() => { if (confirm("Delete this quick repair?")) deleteMut.mutate(); }}>
                 <Trash2 className="w-3.5 h-3.5 mr-1" />Delete
@@ -1208,23 +1222,6 @@ export default function QuickRepairDetailPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Bottom Edit button — admin only, only when job is paid */}
-      {isAdmin && job.status === "paid" && currentStep > 0 && (
-        <div className="flex justify-center pt-2 pb-4">
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5"
-            onClick={() => {
-              const prev = QR_FLOW[currentStep - 1];
-              setStepAdminTarget({ key: prev.key, label: prev.label, direction: "back" });
-              setStepAdminDialog(true);
-            }}
-          >
-            Edit
-          </Button>
-        </div>
-      )}
 
       {/* Admin step-change warning dialog */}
       <Dialog open={stepAdminDialog} onOpenChange={setStepAdminDialog}>
