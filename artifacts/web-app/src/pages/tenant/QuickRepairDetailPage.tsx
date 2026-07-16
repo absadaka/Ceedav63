@@ -1,7 +1,8 @@
 import {
   ArrowLeft, Zap, User, Car, Plus,
-  Edit, Trash2, Package, CheckCircle2,
+  Trash2, Package, CheckCircle2,
   Search, Wrench, Receipt, Send, MessageSquare, Phone, Mail, CreditCard, RefreshCw, Download,
+  ChevronLeft, ChevronRight, AlertTriangle,
 } from "lucide-react";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useDistanceUnit } from "@/hooks/useSettings";
@@ -21,8 +22,6 @@ import {
 import { cn }       from "@/lib/utils";
 import { statusClass, statusLabel } from "@/lib/status";
 import { toast }    from "sonner";
-import JobDrawer, { type JobRow } from "@/components/JobDrawer";
-
 import { getSession } from "@/hooks/useAuth";
 import { getTenantSlug } from "@/lib/tenant";
 const TENANT = getTenantSlug();
@@ -309,16 +308,18 @@ export default function QuickRepairDetailPage() {
   const invoices  = data?.invoices ?? [];
   const quotation = data?.quotation ?? null;
 
-  const [editOpen, setEditOpen]   = useState(false);
   const [showAddService, setShowAddService] = useState(false);
   const [showAddManualPart, setShowAddManualPart] = useState(false);
   const [statusDialog, setStatusDialog] = useState(false);
   const [pendingStatus, setPendingStatus] = useState<string | null>(null);
   const [statusNote, setStatusNote] = useState("");
   const [noteText, setNoteText] = useState("");
+  const [stepAdminDialog, setStepAdminDialog] = useState(false);
+  const [stepAdminTarget, setStepAdminTarget] = useState<{ key: string; label: string; direction: "back" | "forward" } | null>(null);
   const [showShareInvoice, setShowShareInvoice] = useState(false);
   const [shareChannels, setShareChannels] = useState({ sms: false, whatsapp: false, email: false });
   const isTechnician = getSession()?.role === "technician";
+  const isAdmin = ["owner", "admin"].includes(getSession()?.role ?? "");
   const [activeTab, setActiveTab] = useState("parts");
   const partsRef = useRef<HTMLDivElement>(null);
 
@@ -516,13 +517,43 @@ export default function QuickRepairDetailPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
-              <Edit className="w-3.5 h-3.5 mr-1" />Edit
-            </Button>
             {job.status === "new" && (
               <Button variant="outline" size="sm" className="text-destructive" onClick={() => { if (confirm("Delete this quick repair?")) deleteMut.mutate(); }}>
                 <Trash2 className="w-3.5 h-3.5 mr-1" />Delete
               </Button>
+            )}
+            {isAdmin && (
+              <div className="flex items-center gap-1 border border-border rounded-md overflow-hidden">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 px-2 rounded-none border-r border-border text-muted-foreground hover:text-foreground disabled:opacity-30"
+                  disabled={currentStep <= 0 || statusMut.isPending}
+                  title="Step back (admin only)"
+                  onClick={() => {
+                    const prev = QR_FLOW[currentStep - 1];
+                    setStepAdminTarget({ key: prev.key, label: prev.label, direction: "back" });
+                    setStepAdminDialog(true);
+                  }}
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </Button>
+                <span className="px-2 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground select-none">Steps</span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 px-2 rounded-none border-l border-border text-muted-foreground hover:text-foreground disabled:opacity-30"
+                  disabled={currentStep >= QR_FLOW.length - 1 || statusMut.isPending}
+                  title="Step forward (admin only)"
+                  onClick={() => {
+                    const nxt = QR_FLOW[currentStep + 1];
+                    setStepAdminTarget({ key: nxt.key, label: nxt.label, direction: "forward" });
+                    setStepAdminDialog(true);
+                  }}
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </Button>
+              </div>
             )}
           </div>
         </div>
@@ -1210,30 +1241,43 @@ export default function QuickRepairDetailPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Edit drawer */}
-      {editOpen && job && (
-        <JobDrawer
-          open={editOpen}
-          onOpenChange={setEditOpen}
-          job={{
-            id: job.id,
-            ref: job.ref,
-            status: job.status,
-            priority: job.priority,
-            bay: job.bay,
-            client_id: job.client_id,
-            client_name: job.client_name,
-            vehicle_id: job.vehicle_id,
-            plate_number: job.plate_number,
-            advisor_id: job.advisor_id,
-            technician_id: job.technician_id,
-            customer_concern: job.customer_concern,
-            internal_note: job.internal_note,
-            mileage_in: job.mileage_in,
-          }}
-          jobType="quick_repair"
-        />
-      )}
+      {/* Admin step-change warning dialog */}
+      <Dialog open={stepAdminDialog} onOpenChange={setStepAdminDialog}>
+        <DialogContent className="sm:max-w-[420px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-amber-600">
+              <AlertTriangle className="w-5 h-5 shrink-0" />
+              Admin Override — Change Step
+            </DialogTitle>
+            <DialogDescription>
+              {stepAdminTarget?.direction === "back"
+                ? `You are about to move this job back to "${stepAdminTarget?.label}". This reverses a completed step and will be recorded in the job history.`
+                : `You are about to advance this job to "${stepAdminTarget?.label}". This skips the normal flow and will be recorded in the job history.`}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 space-y-1">
+            <p className="font-semibold">This action is admin-only and irreversible through the normal flow.</p>
+            <p className="text-amber-700">Only use this to correct a mistake or handle an exceptional situation.</p>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setStepAdminDialog(false)}>Cancel</Button>
+            <Button
+              variant="default"
+              className="bg-amber-600 hover:bg-amber-700 text-white"
+              disabled={statusMut.isPending}
+              onClick={() => {
+                if (stepAdminTarget) {
+                  statusMut.mutate({ status: stepAdminTarget.key, note: `[Admin override] Status manually set to "${stepAdminTarget.label}"` });
+                  setStepAdminDialog(false);
+                  setStepAdminTarget(null);
+                }
+              }}
+            >
+              {statusMut.isPending ? "Updating…" : "Confirm Override"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       </div>
     </div>
   );
