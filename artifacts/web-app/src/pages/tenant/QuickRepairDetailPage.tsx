@@ -22,6 +22,7 @@ import {
 import { cn }       from "@/lib/utils";
 import { statusClass, statusLabel } from "@/lib/status";
 import { toast }    from "sonner";
+import JobDrawer from "@/components/JobDrawer";
 import { getSession } from "@/hooks/useAuth";
 import { getTenantSlug } from "@/lib/tenant";
 const TENANT = getTenantSlug();
@@ -308,6 +309,7 @@ export default function QuickRepairDetailPage() {
   const invoices  = data?.invoices ?? [];
   const quotation = data?.quotation ?? null;
 
+  const [editOpen, setEditOpen]   = useState(false);
   const [showAddService, setShowAddService] = useState(false);
   const [showAddManualPart, setShowAddManualPart] = useState(false);
   const [statusDialog, setStatusDialog] = useState(false);
@@ -1241,6 +1243,13 @@ export default function QuickRepairDetailPage() {
         </DialogContent>
       </Dialog>
 
+      {/* Bottom Edit button */}
+      <div className="flex justify-center pt-2 pb-4">
+        <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setEditOpen(true)}>
+          Edit
+        </Button>
+      </div>
+
       {/* Admin step-change warning dialog */}
       <Dialog open={stepAdminDialog} onOpenChange={setStepAdminDialog}>
         <DialogContent className="sm:max-w-[420px]">
@@ -1278,6 +1287,30 @@ export default function QuickRepairDetailPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {editOpen && job && (
+        <JobDrawer
+          open={editOpen}
+          onOpenChange={setEditOpen}
+          job={{
+            id: job.id,
+            ref: job.ref,
+            status: job.status,
+            priority: job.priority,
+            bay: job.bay,
+            client_id: job.client_id,
+            client_name: job.client_name,
+            vehicle_id: job.vehicle_id,
+            plate_number: job.plate_number,
+            advisor_id: job.advisor_id,
+            technician_id: job.technician_id,
+            customer_concern: job.customer_concern,
+            internal_note: job.internal_note,
+            mileage_in: job.mileage_in,
+          }}
+          jobType="quick_repair"
+        />
+      )}
       </div>
     </div>
   );
