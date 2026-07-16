@@ -412,19 +412,38 @@ router.post("/from-job/:jobId", async (req, res) => {
       advance_from_quotation: advanceFromQuotation,
     }).returning();
 
-    // Use quotation line items when available; fall back to job parts when the
-    // quotation has no line items (e.g. quick-service jobs where services were
-    // added directly as job parts rather than through a quotation line).
+    // Priority: job parts first (the user-edited actuals on the job card /
+    // QuickRepair page), falling back to quotation line items only when no
+    // job parts exist (pure-quotation service jobs where nothing was added
+    // to the parts list).
     let lineOrder = 0;
-    const quoteLines = job.quotation_id
-      ? await db
-          .select()
-          .from(quoteLineItemsTable)
-          .where(eq(quoteLineItemsTable.quotation_id, job.quotation_id))
-          .orderBy(quoteLineItemsTable.sort_order)
-      : [];
+    const jobParts = await db
+      .select()
+      .from(jobPartsTable)
+      .where(and(eq(jobPartsTable.job_id, job.id), eq(jobPartsTable.tenant_id, tenant.id)))
+      .orderBy(jobPartsTable.sort_order);
 
-    if (quoteLines.length > 0) {
+    if (jobParts.length > 0) {
+      for (const p of jobParts) {
+        await db.insert(invoiceLineItemsTable).values({
+          invoice_id:  inv.id,
+          sort_order:  lineOrder++,
+          description: p.description,
+          type:        "part",
+          part_number: p.part_number ?? null,
+          qty:         p.qty,
+          unit_price:  p.unit_price,
+          line_total:  parseFloat(p.line_total).toFixed(2),
+        });
+      }
+    } else if (job.quotation_id) {
+      // No job parts — fall back to quotation line items
+      const quoteLines = await db
+        .select()
+        .from(quoteLineItemsTable)
+        .where(eq(quoteLineItemsTable.quotation_id, job.quotation_id))
+        .orderBy(quoteLineItemsTable.sort_order);
+
       for (const l of quoteLines) {
         await db.insert(invoiceLineItemsTable).values({
           invoice_id:  inv.id,
@@ -436,26 +455,6 @@ router.post("/from-job/:jobId", async (req, res) => {
           unit_price:  l.unit_price,
           discount:    l.discount ?? "0.00",
           line_total:  l.line_total,
-        });
-      }
-    } else {
-      // No quotation line items — copy job parts (quick-service path)
-      const jobParts = await db
-        .select()
-        .from(jobPartsTable)
-        .where(and(eq(jobPartsTable.job_id, job.id), eq(jobPartsTable.tenant_id, tenant.id)))
-        .orderBy(jobPartsTable.sort_order);
-
-      for (const p of jobParts) {
-        await db.insert(invoiceLineItemsTable).values({
-          invoice_id:  inv.id,
-          sort_order:  lineOrder++,
-          description: p.description,
-          type:        "part",
-          part_number: p.part_number ?? null,
-          qty:         p.qty,
-          unit_price:  p.unit_price,
-          line_total:  parseFloat(p.line_total).toFixed(2),
         });
       }
     }
@@ -780,10 +779,23 @@ router.post("/:id/sync", async (req, res) => {
       return res.status(400).json({ error: "Cannot sync a paid or voided invoice" });
     }
 
-    if (inv.quotation_id) {
+    // Prefer job parts (actual work done) over quotation line items.
+    // Fall back to quotation lines only when the job has no parts.
+    if (inv.job_id) {
+      const existingParts = await db
+        .select({ id: jobPartsTable.id })
+        .from(jobPartsTable)
+        .where(and(eq(jobPartsTable.job_id, inv.job_id), eq(jobPartsTable.tenant_id, tenant.id)))
+        .limit(1);
+      if (existingParts.length > 0) {
+        await syncInvoiceFromJobParts(inv.id, inv.job_id, tenant.id);
+      } else if (inv.quotation_id) {
+        await syncInvoiceFromQuotation(inv.id, inv.quotation_id);
+      } else {
+        return res.status(400).json({ error: "Invoice has no job parts or quotation lines to sync from" });
+      }
+    } else if (inv.quotation_id) {
       await syncInvoiceFromQuotation(inv.id, inv.quotation_id);
-    } else if (inv.job_id) {
-      await syncInvoiceFromJobParts(inv.id, inv.job_id, tenant.id);
     } else {
       return res.status(400).json({ error: "Invoice is not linked to a quotation or job" });
     }
