@@ -412,15 +412,19 @@ router.post("/from-job/:jobId", async (req, res) => {
       advance_from_quotation: advanceFromQuotation,
     }).returning();
 
-    // Prefer quotation line items if a quotation is linked; otherwise fall back to job parts
+    // Use quotation line items when available; fall back to job parts when the
+    // quotation has no line items (e.g. quick-service jobs where services were
+    // added directly as job parts rather than through a quotation line).
     let lineOrder = 0;
-    if (job.quotation_id) {
-      const quoteLines = await db
-        .select()
-        .from(quoteLineItemsTable)
-        .where(eq(quoteLineItemsTable.quotation_id, job.quotation_id))
-        .orderBy(quoteLineItemsTable.sort_order);
+    const quoteLines = job.quotation_id
+      ? await db
+          .select()
+          .from(quoteLineItemsTable)
+          .where(eq(quoteLineItemsTable.quotation_id, job.quotation_id))
+          .orderBy(quoteLineItemsTable.sort_order)
+      : [];
 
+    if (quoteLines.length > 0) {
       for (const l of quoteLines) {
         await db.insert(invoiceLineItemsTable).values({
           invoice_id:  inv.id,
@@ -435,10 +439,12 @@ router.post("/from-job/:jobId", async (req, res) => {
         });
       }
     } else {
+      // No quotation line items — copy job parts (quick-service path)
       const jobParts = await db
         .select()
         .from(jobPartsTable)
-        .where(and(eq(jobPartsTable.job_id, job.id), eq(jobPartsTable.tenant_id, tenant.id)));
+        .where(and(eq(jobPartsTable.job_id, job.id), eq(jobPartsTable.tenant_id, tenant.id)))
+        .orderBy(jobPartsTable.sort_order);
 
       for (const p of jobParts) {
         await db.insert(invoiceLineItemsTable).values({
