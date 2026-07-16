@@ -2,7 +2,7 @@ import {
   ArrowLeft, Zap, User, Car, Plus,
   Trash2, Package, CheckCircle2,
   Search, Wrench, Receipt, Send, MessageSquare, Phone, Mail, CreditCard, RefreshCw, Download,
-  ChevronLeft, ChevronRight, AlertTriangle,
+  AlertTriangle,
 } from "lucide-react";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useDistanceUnit } from "@/hooks/useSettings";
@@ -521,39 +521,6 @@ export default function QuickRepairDetailPage() {
               <Button variant="outline" size="sm" className="text-destructive" onClick={() => { if (confirm("Delete this quick repair?")) deleteMut.mutate(); }}>
                 <Trash2 className="w-3.5 h-3.5 mr-1" />Delete
               </Button>
-            )}
-            {isAdmin && (
-              <div className="flex items-center gap-1 border border-border rounded-md overflow-hidden">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-8 px-2 rounded-none border-r border-border text-muted-foreground hover:text-foreground disabled:opacity-30"
-                  disabled={currentStep <= 0 || statusMut.isPending}
-                  title="Step back (admin only)"
-                  onClick={() => {
-                    const prev = QR_FLOW[currentStep - 1];
-                    setStepAdminTarget({ key: prev.key, label: prev.label, direction: "back" });
-                    setStepAdminDialog(true);
-                  }}
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </Button>
-                <span className="px-2 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground select-none">Steps</span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-8 px-2 rounded-none border-l border-border text-muted-foreground hover:text-foreground disabled:opacity-30"
-                  disabled={currentStep >= QR_FLOW.length - 1 || statusMut.isPending}
-                  title="Step forward (admin only)"
-                  onClick={() => {
-                    const nxt = QR_FLOW[currentStep + 1];
-                    setStepAdminTarget({ key: nxt.key, label: nxt.label, direction: "forward" });
-                    setStepAdminDialog(true);
-                  }}
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </Button>
-              </div>
             )}
           </div>
         </div>
