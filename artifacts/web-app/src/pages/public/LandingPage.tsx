@@ -171,7 +171,7 @@ function HeroSection() {
       className="relative overflow-hidden bg-white"
     >
       {/* ── Two-column hero top: text left, photo right ── */}
-      <div className="relative w-full max-w-[1400px] mx-auto px-8 md:px-20 flex flex-col md:flex-row items-center pt-12 md:pt-28 pb-10 md:pb-16 gap-0">
+      <div className="relative w-full max-w-[1400px] mx-auto px-10 md:px-40 flex flex-col md:flex-row items-center pt-12 md:pt-28 pb-10 md:pb-16 gap-0">
 
         {/* Left: heading + CTAs */}
         <div className="flex-1 z-10 text-left flex flex-col items-start pr-0 md:pr-8">
