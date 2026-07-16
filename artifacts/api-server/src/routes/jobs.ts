@@ -882,6 +882,18 @@ router.post("/:id/status", async (req, res) => {
       changed_by:  changed_by ?? null,
     });
 
+    // When marking as completed with a note, also save it as a report job_note
+    // so it appears in the invoice "Job Report" section.
+    if (status === "completed" && note?.trim()) {
+      await db.insert(jobNotesTable).values({
+        job_id:    job.id,
+        tenant_id: tenant.id,
+        note:      note.trim(),
+        type:      "report",
+        created_by: changed_by ?? null,
+      });
+    }
+
     // Notify customer on meaningful status changes (gated by tenant_settings.notifications.job_status)
     if (NOTIFIABLE_JOB_STATUSES.has(status) && status !== existing.status && job.client_id) {
       const [client] = await db

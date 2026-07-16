@@ -1115,17 +1115,27 @@ export default function QuickRepairDetailPage() {
         <DialogContent className="sm:max-w-[400px]">
           <DialogHeader>
             <DialogTitle>
-              {pendingStatus && (pendingStatus === "completed" ? "Update Work Report" : `Mark as ${QR_FLOW.find(s => s.key === pendingStatus)?.label}`)}
+              {pendingStatus && (pendingStatus === "completed" ? "Work Report" : `Mark as ${QR_FLOW.find(s => s.key === pendingStatus)?.label}`)}
             </DialogTitle>
-            <DialogDescription>Add an optional note for this status change.</DialogDescription>
+            <DialogDescription>
+              {pendingStatus === "completed"
+                ? "Describe what was done. This report will appear on the invoice."
+                : "Add an optional note for this status change."}
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
             <Textarea
-              placeholder="Optional note…"
+              placeholder={pendingStatus === "completed" ? "e.g. Replaced brake pads, topped up oil, test drive completed…" : "Optional note…"}
               value={statusNote}
               onChange={e => setStatusNote(e.target.value)}
-              rows={3}
+              rows={pendingStatus === "completed" ? 4 : 3}
             />
+            {pendingStatus === "completed" && (
+              <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+                <Receipt className="w-3 h-3 shrink-0" />
+                This note will be included in the invoice report section.
+              </p>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setStatusDialog(false)}>Cancel</Button>
