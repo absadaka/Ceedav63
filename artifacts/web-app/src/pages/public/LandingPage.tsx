@@ -168,31 +168,60 @@ function HeroSection() {
 
   return (
     <section
-      className="relative overflow-hidden bg-white flex flex-col items-center pt-12 pb-6 md:pt-28 md:pb-12"
+      className="relative overflow-hidden bg-white"
     >
-      <div className="relative w-full max-w-[1400px] mx-auto px-6 text-center">
-        <h1
-          className="font-bold text-gray-950 tracking-tight leading-[1.05] mb-8 md:mb-24 max-w-6xl mx-auto"
-          style={{ fontSize: "clamp(2rem, 5.5vw, 5rem)" }}
-        >
-          <span className="block text-xs md:text-lg font-medium mb-4 text-[#050505]">The Leading Software for Automotive Shops</span>
-          <span className="block">Run your Garage</span>
-          <span className="block">Smarter.</span>
-        </h1>
-      </div>
+      {/* ── Two-column hero top: text left, photo right ── */}
+      <div className="relative w-full max-w-[1400px] mx-auto px-8 md:px-20 flex flex-col md:flex-row items-center pt-12 md:pt-28 pb-10 md:pb-16 gap-0">
 
-      {/* CTA buttons */}
-      <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-10">
-        <Link href="/register">
-          <button className="inline-flex items-center gap-2 px-6 py-2.5 sm:px-12 sm:py-4 rounded-full bg-emerald-300 text-gray-950 text-[11px] sm:text-sm font-medium hover:bg-emerald-400 transition-colors">
-            Get started <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-          </button>
-        </Link>
-        <Link href="/pricing">
-          <button className="inline-flex items-center gap-2 px-6 py-2.5 sm:px-12 sm:py-4 rounded-full border-2 border-gray-900 text-gray-900 text-[11px] sm:text-sm font-medium hover:bg-gray-900 hover:text-white transition-colors">
-            See pricing <ChevronRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-          </button>
-        </Link>
+        {/* Left: heading + CTAs */}
+        <div className="flex-1 z-10 text-left flex flex-col items-start pr-0 md:pr-8">
+          <h1
+            className="font-bold text-gray-950 tracking-tight leading-[1.05] mb-8"
+            style={{ fontSize: "clamp(2rem, 5.5vw, 5rem)" }}
+          >
+            <span className="block text-xs md:text-lg font-medium mb-4 text-[#050505]">The Leading Software for Automotive Shops</span>
+            <span className="block">Run your Garage</span>
+            <span className="block">Smarter.</span>
+          </h1>
+
+          <div className="flex flex-col sm:flex-row items-start gap-4 mb-0">
+            <Link href="/register">
+              <button className="inline-flex items-center gap-2 px-6 py-2.5 sm:px-12 sm:py-4 rounded-full bg-emerald-300 text-gray-950 text-[11px] sm:text-sm font-medium hover:bg-emerald-400 transition-colors">
+                Get started <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+              </button>
+            </Link>
+            <Link href="/pricing">
+              <button className="inline-flex items-center gap-2 px-6 py-2.5 sm:px-12 sm:py-4 rounded-full border-2 border-gray-900 text-gray-900 text-[11px] sm:text-sm font-medium hover:bg-gray-900 hover:text-white transition-colors">
+                See pricing <ChevronRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+              </button>
+            </Link>
+          </div>
+        </div>
+
+        {/* Right: hero photo — hidden on mobile, visible md+ */}
+        <div className="hidden md:block relative w-[50%] shrink-0 h-[420px] overflow-hidden rounded-2xl">
+          <img
+            src="/hero-garage.jpg"
+            alt="Workshop technicians working on a Porsche"
+            className="w-full h-full object-cover object-center"
+          />
+          {/* Gradient: white on left → transparent on right, blends into page bg */}
+          <div
+            className="absolute inset-0"
+            style={{
+              background: "linear-gradient(to right, white 0%, rgba(255,255,255,0.75) 18%, rgba(255,255,255,0.1) 48%, transparent 68%)",
+            }}
+          />
+          {/* Small caption overlay — bottom-right of the photo */}
+          <div className="absolute bottom-6 right-6 text-right max-w-[220px]">
+            <p className="text-white font-semibold text-sm leading-snug drop-shadow-[0_1px_4px_rgba(0,0,0,0.6)]">
+              Your workshop. Fully managed.
+            </p>
+            <p className="text-white/80 text-[11px] mt-1 leading-relaxed drop-shadow-[0_1px_4px_rgba(0,0,0,0.5)]">
+              Jobs · Bookings · Technicians · Invoices
+            </p>
+          </div>
+        </div>
       </div>
 
       {/* Device mockup showcase */}
