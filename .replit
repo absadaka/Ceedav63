@@ -37,3 +37,4 @@ ADMIN_SESSION_SECRET = "38cc07aee658dbf99bc3987f88abc2d9ef4669d6696e0221a66caf55
 
 [userenv.production]
 APP_URL = "https://www.ceeda.me"
+API_URL = "https://www.ceeda.me"

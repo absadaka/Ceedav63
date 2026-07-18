@@ -2,3 +2,4 @@
 - [Public auth page mode routing](auth-page-mode-routing.md) — /auth/:rest* catch-all renders AuthPage itself; "dead" auth links usually navigate to themselves, and there are two Forgot? links
 - [Fetch interceptor relative URLs](fetch-interceptor-relative-urls.md) — interceptor must accept url.startsWith("/") not just window.location.origin
 - [Production domain is www-only](prod-domain-www-only.md) — bare ceeda.me refuses connections; APP_URL and all email links must use https://www.ceeda.me
+- [Admin cookie vs tenant token auth](admin-cookie-vs-tenant-token-auth.md) — admin console only trusts the HttpOnly admin_session cookie; new login methods must issue it server-side
