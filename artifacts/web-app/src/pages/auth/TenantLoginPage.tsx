@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link, useParams, useLocation } from "wouter";
+
 import {
   Mail, Lock, Eye, EyeOff, ArrowRight, Smartphone,
   Fingerprint, Building2, ChevronRight, AlertCircle,
@@ -50,7 +51,6 @@ function ModeTab({
 
 /* ─── Password form ───────────────────────────────────────────────────────── */
 function PasswordForm({ tenant, onSuccess }: { tenant: TenantInfo; onSuccess: () => void }) {
-  const [, navigate] = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
@@ -86,7 +86,7 @@ function PasswordForm({ tenant, onSuccess }: { tenant: TenantInfo; onSuccess: ()
           <Label htmlFor="password">Password</Label>
           <button
             type="button"
-            onClick={() => navigate(`/${tenant.slug}/forgot-password`)}
+            onClick={() => { window.location.href = `/${tenant.slug}/forgot-password`; }}
             className="text-xs text-primary hover:underline"
           >
             Forgot?
