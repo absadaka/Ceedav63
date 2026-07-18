@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { sql, eq, and, or, asc, desc, ilike, isNull, inArray } from "drizzle-orm";
+import { sql, eq, and, or, not, asc, desc, ilike, isNull, inArray, gte } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
   db, tenantsTable, clientsTable, vehiclesTable, usersTable,
@@ -144,6 +144,15 @@ router.get("/", async (req, res) => {
              on_hold: [...], qc: [...], completed: [...] }
 ─────────────────────────────────────────────────────────────────────────── */
 
+/* Kanban safety caps:
+   - Terminal lanes (completed / invoiced / paid / delivered) only show the last 14 days.
+     They accumulate forever; the kanban board only needs recent history.
+   - Hard cap of 300 rows total across all lanes as a backstop.
+   - Response includes meta.capped=true if the cap was hit so the UI can warn users. */
+const KANBAN_TERMINAL_STATUSES = ["completed", "invoiced", "paid", "delivered"] as const;
+const KANBAN_TERMINAL_DAYS = 14;
+const KANBAN_ROW_LIMIT = 300;
+
 router.get("/kanban", async (req, res) => {
   try {
     const slug   = (req.query.tenant as string) ?? "demo-workshop";
@@ -153,6 +162,8 @@ router.get("/kanban", async (req, res) => {
     const typeFilter = req.query.type as string | undefined;
     const advisorAlias = alias(usersTable, "adv");
     const techAlias    = alias(usersTable, "tech");
+
+    const terminalCutoff = new Date(Date.now() - KANBAN_TERMINAL_DAYS * 24 * 60 * 60 * 1000);
 
     const jobs = await db
       .select({
@@ -181,13 +192,20 @@ router.get("/kanban", async (req, res) => {
       .leftJoin(techAlias, eq(jobsTable.technician_id, techAlias.id))
       .where(and(
         eq(jobsTable.tenant_id, tenant.id),
+        // Terminal lanes: only the last 14 days to keep the result set bounded.
+        // Active lanes: always included regardless of age.
+        or(
+          not(inArray(jobsTable.status, [...KANBAN_TERMINAL_STATUSES])),
+          gte(jobsTable.created_at, terminalCutoff),
+        )!,
         ...(typeFilter
           ? typeFilter === "service_job"
             ? [or(eq(jobsTable.type, "service_job"), isNull(jobsTable.type))!]
             : [eq(jobsTable.type, typeFilter)]
           : []),
       ))
-      .orderBy(jobsTable.seq);
+      .orderBy(jobsTable.seq)
+      .limit(KANBAN_ROW_LIMIT);
 
     const lanes: Record<string, typeof jobs> = {
       new: [], waiting: [], in_progress: [], waiting_parts: [],
@@ -197,7 +215,13 @@ router.get("/kanban", async (req, res) => {
       if (lanes[j.status]) lanes[j.status].push(j);
     }
 
-    return res.json(lanes);
+    return res.json({
+      ...lanes,
+      meta: {
+        capped: jobs.length === KANBAN_ROW_LIMIT,
+        terminal_cutoff_days: KANBAN_TERMINAL_DAYS,
+      },
+    });
   } catch (err) {
     console.error("GET /jobs/kanban", err);
     return res.status(500).json({ error: "Internal server error" });
