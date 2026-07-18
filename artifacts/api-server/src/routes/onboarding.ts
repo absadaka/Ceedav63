@@ -2,6 +2,7 @@ import { Router } from "express";
 import { scryptSync, randomBytes } from "crypto";
 import { db, tenantsTable, usersTable, catalogItemsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
+import { sendEmailVerification } from "./auth.js";
 
 const router = Router();
 
@@ -173,6 +174,10 @@ router.post("/onboarding", async (req, res) => {
 
     await db.insert(catalogItemsTable).values(catalogValues);
   }
+
+  // Send email verification asynchronously — don't block signup response
+  sendEmailVerification(user.id, user.email, user.name, tenant.id, tenant.name, tenant.slug)
+    .catch((err) => console.error("[onboarding] Failed to send verification email:", err));
 
   return res.status(201).json({
     success: true,

@@ -263,9 +263,38 @@ class StubAuthService implements IAuthService {
   async listSessions() { await delay(); return MOCK_SESSIONS; }
   async revokeSession() { await delay(); }
   async revokeAllOtherSessions() { await delay(); }
-  async sendPasswordReset() { await delay(); }
-  async confirmPasswordReset() { await delay(); }
-  async verifyEmail() { await delay(); return { user: storedToUser(readStoredSession()!), session: MOCK_SESSION }; }
+
+  async sendPasswordReset(email: string, tenantSlug?: string): Promise<void> {
+    await fetch("/api/auth/forgot-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, tenantSlug }),
+    });
+    // Always succeeds silently to avoid user enumeration
+  }
+
+  async confirmPasswordReset(token: string, newPassword: string): Promise<void> {
+    const res = await fetch("/api/auth/reset-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token, newPassword }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error ?? "Password reset failed.");
+  }
+
+  async verifyEmail(token: string): Promise<AuthResult> {
+    const res = await fetch("/api/auth/verify-email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error ?? "Email verification failed.");
+    const stored = readStoredSession();
+    return { user: stored ? storedToUser(stored) : ({} as AuthUser), session: { ...MOCK_SESSION } };
+  }
+
   async reAuth() { await delay(); }
 }
 

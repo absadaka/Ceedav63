@@ -31,7 +31,11 @@ export default function VerifyEmailPage() {
   }, [tenantSlug]);
 
   const resend = async () => {
-    await authService.sendMagicLink(email, tenantSlug);
+    await fetch("/api/auth/resend-verification", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, tenantSlug }),
+    });
     setStatus("resent");
   };
 

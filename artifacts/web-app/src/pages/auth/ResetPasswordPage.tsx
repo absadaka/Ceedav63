@@ -40,16 +40,23 @@ export default function ResetPasswordPage() {
     resolveTenant(tenantSlug).then(setTenant);
   }, [tenantSlug]);
 
+  const token = new URLSearchParams(window.location.search).get("token") ?? "";
+
   const handle = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!token) { setError("Invalid or missing reset link. Please request a new one."); return; }
     if (password !== confirm) { setError("Passwords don't match."); return; }
     if (password.length < 8) { setError("Password must be at least 8 characters."); return; }
     setError("");
     setLoading(true);
-    // Token would come from URL params in production: ?token=...
-    await authService.confirmPasswordReset("token_stub", password);
-    setLoading(false);
-    setDone(true);
+    try {
+      await authService.confirmPasswordReset(token, password);
+      setDone(true);
+    } catch (err: any) {
+      setError(err.message ?? "Password reset failed. Please try again.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
