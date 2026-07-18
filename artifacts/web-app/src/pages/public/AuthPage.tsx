@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "wouter";
-import { ArrowRight, Mail, Lock, Eye, EyeOff, ArrowLeft, AlertCircle } from "lucide-react";
+import { ArrowRight, Mail, Lock, Eye, EyeOff, ArrowLeft, AlertCircle, CheckCircle2 } from "lucide-react";
 import { authService } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -46,14 +46,24 @@ function PasswordInput({
   );
 }
 
-type Mode = "signin" | "magic";
+type Mode = "signin" | "magic" | "reset" | "confirm";
 
 export default function AuthPage() {
-  const [mode, setMode] = useState<Mode>("signin");
+  const resetToken = new URLSearchParams(window.location.search).get("token") ?? "";
+  const [mode, setMode] = useState<Mode>(() => {
+    if (window.location.pathname.endsWith("/reset-password")) {
+      return resetToken ? "confirm" : "reset";
+    }
+    return "signin";
+  });
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [magicSent, setMagicSent] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [resetDone, setResetDone] = useState(false);
 
   const googleError = new URLSearchParams(window.location.search).get("google_error");
   const [error, setError] = useState<string | null>(googleError);
@@ -79,6 +89,34 @@ export default function AuthPage() {
     setTimeout(() => { setLoading(false); setMagicSent(true); }, 1500);
   };
 
+  const handleReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      await authService.sendPasswordReset(email);
+      setResetSent(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleConfirmReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetToken) { setError("Invalid or missing reset link. Please request a new one."); return; }
+    if (newPassword !== confirmPassword) { setError("Passwords don't match."); return; }
+    if (newPassword.length < 8) { setError("Password must be at least 8 characters."); return; }
+    setError(null);
+    setLoading(true);
+    try {
+      await authService.confirmPasswordReset(resetToken, newPassword);
+      setResetDone(true);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Password reset failed. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="h-screen flex overflow-hidden">
       {/* Left — Form panel */}
@@ -96,13 +134,17 @@ export default function AuthPage() {
                 <span style={{ fontFamily: "'Dubai', sans-serif", fontSize: 26, fontWeight: 700, lineHeight: 1, color: "#0a0a0a" }}>ceeda<span style={{ fontSize: "1.25em", marginLeft: "0.05em", position: "relative", top: "0.06em" }}>»</span></span>
               </Link>
             </div>
-            <h1 className="text-2xl font-bold text-foreground tracking-tight">Welcome back</h1>
-            <p className="text-sm text-muted-foreground mt-1.5">
-              Don't have an account?{" "}
-              <Link href="/register" className="text-primary font-medium hover:underline">
-                Create your shop
-              </Link>
-            </p>
+            <h1 className="text-2xl font-bold text-foreground tracking-tight">
+              {mode === "reset" ? "Reset your password" : mode === "confirm" ? "Set a new password" : "Welcome back"}
+            </h1>
+            {mode !== "reset" && mode !== "confirm" && (
+              <p className="text-sm text-muted-foreground mt-1.5">
+                Don't have an account?{" "}
+                <Link href="/register" className="text-primary font-medium hover:underline">
+                  Create your shop
+                </Link>
+              </p>
+            )}
           </div>
 
           {mode === "signin" && (
@@ -143,9 +185,13 @@ export default function AuthPage() {
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <Label htmlFor="password">Password</Label>
-                    <Link href="/auth/reset-password" className="text-xs text-primary hover:underline">
+                    <button
+                      type="button"
+                      onClick={() => { setResetSent(false); setError(null); setMode("reset"); }}
+                      className="text-xs text-primary hover:underline"
+                    >
                       Forgot?
-                    </Link>
+                    </button>
                   </div>
                   <PasswordInput
                     id="password" value={password} onChange={setPassword}
@@ -220,6 +266,116 @@ export default function AuthPage() {
                   >
                     Back to sign in
                   </button>
+                </div>
+              )}
+            </>
+          )}
+
+          {mode === "reset" && (
+            <>
+              {!resetSent ? (
+                <>
+                  <div className="mb-5">
+                    <p className="text-sm text-muted-foreground leading-relaxed">
+                      Enter the email address associated with your account and we'll send you a secure reset link.
+                    </p>
+                  </div>
+                  <form onSubmit={handleReset} className="space-y-4">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="reset-email">Email address</Label>
+                      <div className="relative">
+                        <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+                        <Input
+                          id="reset-email" type="email" placeholder="you@workshop.com"
+                          value={email} onChange={(e) => setEmail(e.target.value)}
+                          className="pl-9" autoComplete="email" autoFocus required
+                        />
+                      </div>
+                    </div>
+                    <Button type="submit" className="w-full gap-2 h-10 shadow-sm" disabled={loading}>
+                      {loading ? "Sending…" : "Send reset link"}
+                      {!loading && <ArrowRight className="w-4 h-4" />}
+                    </Button>
+                  </form>
+                  <div className="mt-4 text-center">
+                    <button
+                      type="button"
+                      onClick={() => { setError(null); setMode("signin"); }}
+                      className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5 inline mr-1.5 align-text-top" />
+                      Back to sign in
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="text-center py-6">
+                  <div className="w-12 h-12 rounded-full bg-green-50 border border-green-200 flex items-center justify-center mx-auto mb-4">
+                    <Mail className="w-6 h-6 text-green-600" />
+                  </div>
+                  <p className="text-base font-semibold text-foreground mb-2">Check your email</p>
+                  <p className="text-sm text-muted-foreground leading-relaxed mb-5">
+                    If <span className="font-medium text-foreground">{email}</span> is registered, you'll receive a reset link shortly.
+                  </p>
+                  <button
+                    onClick={() => { setResetSent(false); setError(null); setMode("signin"); }}
+                    className="text-sm text-primary hover:underline"
+                  >
+                    Back to sign in
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+
+          {mode === "confirm" && (
+            <>
+              {!resetDone ? (
+                <>
+                  <div className="mb-5">
+                    <p className="text-sm text-muted-foreground leading-relaxed">
+                      Choose a strong password for your account.
+                    </p>
+                  </div>
+                  {error && (
+                    <div className="flex items-start gap-2 rounded-md bg-red-50 border border-red-200 px-3 py-2.5 mb-4 text-sm text-red-700">
+                      <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                      <span>{error}</span>
+                    </div>
+                  )}
+                  <form onSubmit={handleConfirmReset} className="space-y-4">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="new-password">New password</Label>
+                      <PasswordInput
+                        id="new-password" value={newPassword} onChange={setNewPassword}
+                        placeholder="Min. 8 characters" autoComplete="new-password"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="confirm-password">Confirm password</Label>
+                      <PasswordInput
+                        id="confirm-password" value={confirmPassword} onChange={setConfirmPassword}
+                        placeholder="Repeat new password" autoComplete="new-password"
+                      />
+                    </div>
+                    <Button type="submit" className="w-full gap-2 h-10 shadow-sm" disabled={loading}>
+                      {loading ? "Updating…" : "Set new password"}
+                      {!loading && <ArrowRight className="w-4 h-4" />}
+                    </Button>
+                  </form>
+                </>
+              ) : (
+                <div className="text-center py-6">
+                  <div className="w-12 h-12 rounded-full bg-green-50 border border-green-200 flex items-center justify-center mx-auto mb-4">
+                    <CheckCircle2 className="w-6 h-6 text-green-600" />
+                  </div>
+                  <p className="text-base font-semibold text-foreground mb-2">Password updated</p>
+                  <p className="text-sm text-muted-foreground leading-relaxed mb-5">
+                    You can now sign in with your new password.
+                  </p>
+                  <Button className="gap-2" onClick={() => { window.location.href = "/auth"; }}>
+                    Go to sign in <ArrowRight className="w-4 h-4" />
+                  </Button>
                 </div>
               )}
             </>

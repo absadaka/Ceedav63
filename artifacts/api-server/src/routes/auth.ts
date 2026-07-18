@@ -360,7 +360,9 @@ router.post("/auth/forgot-password", async (req, res) => {
     });
 
     const slug = row.tenant_slug ?? tenantSlug ?? "";
-    const resetUrl = `${SITE_URL}/${slug}/reset-password?token=${rawToken}`;
+    const resetUrl = slug
+      ? `${SITE_URL}/${slug}/reset-password?token=${rawToken}`
+      : `${SITE_URL}/auth/reset-password?token=${rawToken}`;
     const shopName = row.tenant_name ?? "ceeda";
 
     console.log(`[auth/forgot-password] sending reset email to ${row.email} (tenant: ${row.tenant_slug ?? "platform"})`);
