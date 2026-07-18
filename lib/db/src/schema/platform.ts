@@ -361,3 +361,39 @@ export const supportTicketMessagesTable = pgTable("support_ticket_messages", {
 ]);
 
 export type SupportTicketMessage = typeof supportTicketMessagesTable.$inferSelect;
+
+/* ─────────────────────────────────────────────────────────────────────────
+   PASSWORD RESET TOKENS
+───────────────────────────────────────────────────────────────────────── */
+
+export const passwordResetTokensTable = pgTable("password_reset_tokens", {
+  id:           uuid("id").defaultRandom().primaryKey(),
+  user_id:      uuid("user_id").references(() => usersTable.id, { onDelete: "cascade" }).notNull(),
+  token_hash:   text("token_hash").notNull().unique(),
+  used_at:      timestamp("used_at", { withTimezone: true }),
+  expires_at:   timestamp("expires_at", { withTimezone: true }).notNull(),
+  created_at:   timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index("prt_user_idx").on(t.user_id),
+  index("prt_token_idx").on(t.token_hash),
+]);
+
+export type PasswordResetToken = typeof passwordResetTokensTable.$inferSelect;
+
+/* ─────────────────────────────────────────────────────────────────────────
+   EMAIL VERIFICATION TOKENS
+───────────────────────────────────────────────────────────────────────── */
+
+export const emailVerificationTokensTable = pgTable("email_verification_tokens", {
+  id:           uuid("id").defaultRandom().primaryKey(),
+  user_id:      uuid("user_id").references(() => usersTable.id, { onDelete: "cascade" }).notNull(),
+  token_hash:   text("token_hash").notNull().unique(),
+  used_at:      timestamp("used_at", { withTimezone: true }),
+  expires_at:   timestamp("expires_at", { withTimezone: true }).notNull(),
+  created_at:   timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index("evt_user_idx").on(t.user_id),
+  index("evt_token_idx").on(t.token_hash),
+]);
+
+export type EmailVerificationToken = typeof emailVerificationTokensTable.$inferSelect;

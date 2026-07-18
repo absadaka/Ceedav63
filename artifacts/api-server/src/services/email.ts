@@ -160,6 +160,62 @@ export async function sendPlatformEmail({ to, subject, html }: { to: string; sub
   }
 }
 
+export function passwordResetEmailHtml(opts: {
+  shopName: string;
+  userName: string;
+  resetUrl: string;
+}): string {
+  const content = `
+    <h2 style="margin:0 0 8px;font-size:20px;color:#0a0a0a;">Reset your password</h2>
+    <p style="margin:0 0 20px;font-size:15px;color:#71717a;line-height:1.6;">Hi ${opts.userName},</p>
+    <p style="margin:0 0 24px;font-size:15px;color:#3f3f46;line-height:1.6;">
+      We received a request to reset the password for your account. Click the button below to set a new password.
+    </p>
+    <table cellpadding="0" cellspacing="0" style="margin:0 0 32px;">
+      <tr><td style="background:#0a0a0a;border-radius:8px;">
+        <a href="${opts.resetUrl}" style="display:inline-block;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;padding:14px 36px;">
+          Reset password &rarr;
+        </a>
+      </td></tr>
+    </table>
+    <p style="margin:0 0 8px;font-size:13px;color:#71717a;line-height:1.6;">
+      This link expires in <strong>30 minutes</strong>. If you did not request a password reset, you can safely ignore this email.
+    </p>
+    <p style="margin:0;font-size:13px;color:#a1a1aa;line-height:1.6;">
+      If the button doesn't work, copy and paste this link into your browser:<br>
+      <a href="${opts.resetUrl}" style="color:#71717a;word-break:break-all;">${opts.resetUrl}</a>
+    </p>`;
+  return baseTemplate(opts.shopName, content);
+}
+
+export function emailVerificationEmailHtml(opts: {
+  shopName: string;
+  userName: string;
+  verifyUrl: string;
+}): string {
+  const content = `
+    <h2 style="margin:0 0 8px;font-size:20px;color:#0a0a0a;">Verify your email</h2>
+    <p style="margin:0 0 20px;font-size:15px;color:#71717a;line-height:1.6;">Hi ${opts.userName},</p>
+    <p style="margin:0 0 24px;font-size:15px;color:#3f3f46;line-height:1.6;">
+      Please verify your email address to activate your account.
+    </p>
+    <table cellpadding="0" cellspacing="0" style="margin:0 0 32px;">
+      <tr><td style="background:#0a0a0a;border-radius:8px;">
+        <a href="${opts.verifyUrl}" style="display:inline-block;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;padding:14px 36px;">
+          Verify email &rarr;
+        </a>
+      </td></tr>
+    </table>
+    <p style="margin:0 0 8px;font-size:13px;color:#71717a;line-height:1.6;">
+      This link expires in <strong>24 hours</strong>. If you didn't create an account, you can ignore this email.
+    </p>
+    <p style="margin:0;font-size:13px;color:#a1a1aa;line-height:1.6;">
+      If the button doesn't work, copy and paste this link into your browser:<br>
+      <a href="${opts.verifyUrl}" style="color:#71717a;word-break:break-all;">${opts.verifyUrl}</a>
+    </p>`;
+  return baseTemplate(opts.shopName, content);
+}
+
 export function adminInviteEmailHtml(opts: {
   userName: string;
   role: string;
