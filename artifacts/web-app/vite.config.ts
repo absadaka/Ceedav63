@@ -57,6 +57,35 @@ export default defineConfig({
   build: {
     outDir: path.resolve(import.meta.dirname, "dist/public"),
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          // PDF renderer — heavy, only loaded on quotation/invoice pages
+          if (id.includes("@react-pdf") || id.includes("react-pdf")) return "pdf";
+          // Charting — only loaded on dashboard
+          if (id.includes("recharts") || id.includes("d3-") || id.includes("victory")) return "charts";
+          // Core React runtime — tiny, cached forever
+          if (
+            id.includes("node_modules/react/") ||
+            id.includes("node_modules/react-dom/") ||
+            id.includes("node_modules/scheduler/")
+          ) return "react-vendor";
+          // Routing + data fetching
+          if (id.includes("wouter") || id.includes("@tanstack/react-query")) return "router-query";
+          // UI component library (Radix, Lucide, shadcn utilities)
+          if (
+            id.includes("@radix-ui") ||
+            id.includes("lucide-react") ||
+            id.includes("cmdk") ||
+            id.includes("vaul") ||
+            id.includes("sonner") ||
+            id.includes("class-variance-authority") ||
+            id.includes("clsx") ||
+            id.includes("tailwind-merge")
+          ) return "ui-vendor";
+        },
+      },
+    },
   },
   server: {
     port,
