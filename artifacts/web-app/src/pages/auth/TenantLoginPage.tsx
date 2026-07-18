@@ -84,13 +84,12 @@ function PasswordForm({ tenant, onSuccess }: { tenant: TenantInfo; onSuccess: ()
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
           <Label htmlFor="password">Password</Label>
-          <button
-            type="button"
-            onClick={() => { window.location.href = `/${tenant.slug}/forgot-password`; }}
+          <a
+            href={`/${tenant.slug}/forgot-password`}
             className="text-xs text-primary hover:underline"
           >
             Forgot?
-          </button>
+          </a>
         </div>
         <div className="relative">
           <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
