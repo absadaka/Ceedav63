@@ -226,7 +226,12 @@ router.get("/email-action", async (req, res) => {
             : [null];
 
           const stripe = await getUncachableStripeClient();
-          const domain = process.env.REPLIT_DOMAINS?.split(",")[0] ?? "localhost";
+          // APP_URL (https://www.ceeda.me in production) must take priority — the bare
+          // ceeda.me domain is not served, and REPLIT_DOMAINS is unreliable for prod URLs.
+          const stripeReturnBase = process.env.APP_URL
+            ?? (process.env.REPLIT_DEV_DOMAIN
+              ? `https://${process.env.REPLIT_DEV_DOMAIN}`
+              : "https://www.ceeda.me");
           const session = await stripe.checkout.sessions.create({
             payment_method_types: ["card"],
             mode: "payment",
@@ -247,8 +252,8 @@ router.get("/email-action", async (req, res) => {
               type: "advance_payment",
             },
             ...(client?.email ? { customer_email: client.email } : {}),
-            success_url: `https://${domain}/api/advance-success/${existing.id}`,
-            cancel_url: `https://${domain}/api/advance-success/${existing.id}`,
+            success_url: `${stripeReturnBase}/api/advance-success/${existing.id}`,
+            cancel_url: `${stripeReturnBase}/api/advance-success/${existing.id}`,
           });
 
           await db.update(quotationsTable).set({
@@ -1066,12 +1071,12 @@ router.post("/:id/send", async (req, res) => {
       if (v) vehicleInfo = [v.make, v.model, v.plate].filter(Boolean).join(" ");
     }
 
-    const prodDomain = process.env.REPLIT_DOMAINS?.split(",")[0];
-    const baseUrl = prodDomain
-      ? `https://${prodDomain}`
-      : process.env.REPLIT_DEV_DOMAIN
+    // APP_URL (https://www.ceeda.me in production) must take priority — the bare
+    // ceeda.me domain is not served, and REPLIT_DOMAINS is unreliable for prod URLs.
+    const baseUrl = process.env.APP_URL
+      ?? (process.env.REPLIT_DEV_DOMAIN
         ? `https://${process.env.REPLIT_DEV_DOMAIN}`
-        : (process.env.APP_URL ?? "https://ceeda.me");
+        : "https://www.ceeda.me");
     const approveToken = generateQuoteActionToken(quotation.id, "approve");
     const rejectToken = generateQuoteActionToken(quotation.id, "reject");
     const approveUrl = `${baseUrl}/api/quotations/email-action?token=${approveToken}&tenant=${slug}`;
