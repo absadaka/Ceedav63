@@ -69,11 +69,7 @@ interface TenantEmailConfig {
   replyTo?: string;
 }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 async function getTenantEmailConfig(tenantId: string): Promise<TenantEmailConfig> {
-  if (!UUID_RE.test(tenantId)) return {};
-
   const [settings] = await db
     .select({
       email_from_name: tenantSettingsTable.email_from_name,
