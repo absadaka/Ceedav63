@@ -76,6 +76,19 @@ function generateSessionToken(userId: string): string {
   return signToken({ userId, exp: Date.now() + SESSION_TTL_MS });
 }
 
+// Issue the admin session cookie on any response (also used by the Google
+// OAuth callback so platform-staff users get an admin-console session).
+export function issueAdminSessionCookie(res: { cookie: (name: string, value: string, opts: Record<string, unknown>) => void }, userId: string): void {
+  const sessionToken = generateSessionToken(userId);
+  res.cookie(ADMIN_SESSION_COOKIE, sessionToken, {
+    httpOnly: true,
+    secure:   process.env.NODE_ENV === "production",
+    sameSite: "strict",
+    maxAge:   SESSION_TTL_MS,
+    path:     "/",
+  });
+}
+
 // Invite token — issued when creating/resetting a platform user.
 // Bound to the user's current updated_at timestamp so the token is
 // automatically invalidated once the password is set (which bumps updated_at).

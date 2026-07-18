@@ -2,10 +2,13 @@ import { Router } from "express";
 import { randomBytes, createHash } from "crypto";
 import { db, usersTable, tenantsTable, sessionsTable } from "@workspace/db";
 import { eq, and, isNull } from "drizzle-orm";
+import { issueAdminSessionCookie } from "./admin.js";
 
 const router = Router();
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+
+const PLATFORM_ROLES = ["platform_admin", "platform_support", "platform_finance", "platform_readonly"];
 
 /* ─────────────────────────────────────────────────────────────────────────
    Helpers
@@ -86,6 +89,7 @@ router.get("/auth/google", (req, res) => {
   const redirectUri = `${getApiBaseUrl()}/api/auth/google/callback`;
   const url = buildGoogleAuthUrl({ clientId, redirectUri, state });
 
+  console.log(`[google] starting OAuth, redirect_uri=${redirectUri}, tenant=${tenant || "(none)"}`);
   return res.redirect(url);
 });
 
@@ -116,6 +120,7 @@ router.get("/auth/google/callback", async (req, res) => {
   }
 
   if (error || !code || !state) {
+    console.warn(`[google/callback] aborted: error=${error ?? "none"}, code=${code ? "present" : "missing"}, state=${state ? "present" : "missing"}`);
     const appBase = getAppBaseUrl();
     const loginPath = tenant ? `/${tenant}/login` : "/auth";
     const msg = encodeURIComponent("Google sign-in was cancelled or denied. Please try again.");
@@ -201,6 +206,7 @@ router.get("/auth/google/callback", async (req, res) => {
 
     if (!user) {
       // No account found — redirect to login with error
+      console.warn(`[google/callback] no account found for ${email}`);
       const loginPath = tenant ? `/${tenant}/login` : "/auth";
       return res.redirect(`${getAppBaseUrl()}${loginPath}?error=google_no_account`);
     }
@@ -258,6 +264,12 @@ router.get("/auth/google/callback", async (req, res) => {
     // 5. Create a server-side session and build the callback payload
     const sessionToken = await createSession(user.id, req);
 
+    // Platform staff sign into the admin console, which authenticates via an
+    // HttpOnly cookie session — issue it here so they land signed-in.
+    if (!user.tenant_id && PLATFORM_ROLES.includes(user.role)) {
+      issueAdminSessionCookie(res, user.id);
+    }
+
     const sessionPayload = {
       userId:        user.id,
       sessionToken,
@@ -272,6 +284,7 @@ router.get("/auth/google/callback", async (req, res) => {
 
     const encoded = Buffer.from(JSON.stringify(sessionPayload)).toString("base64url");
     const appBase = getAppBaseUrl();
+    console.log(`[google/callback] login OK for ${email}, redirecting to ${appBase}/auth/google/callback`);
     return res.redirect(`${appBase}/auth/google/callback?session=${encoded}`);
   } catch (err) {
     console.error("[google/callback] error:", err);
