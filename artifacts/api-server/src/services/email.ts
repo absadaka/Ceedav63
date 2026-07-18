@@ -103,6 +103,8 @@ interface SendEmailParams {
   shopName: string;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function sendEmail({ to, subject, html, tenantId, shopName }: SendEmailParams) {
   const resend = getResend();
   if (!resend) {
@@ -110,7 +112,15 @@ export async function sendEmail({ to, subject, html, tenantId, shopName }: SendE
     return { success: false, reason: "no_api_key" };
   }
 
-  const config = await getTenantEmailConfig(tenantId);
+  // getTenantEmailConfig requires a valid UUID — guard against platform-user nulls
+  let config: TenantEmailConfig = {};
+  if (UUID_RE.test(tenantId)) {
+    try {
+      config = await getTenantEmailConfig(tenantId);
+    } catch (e: any) {
+      console.warn("[email] getTenantEmailConfig failed, using defaults:", e.message);
+    }
+  }
   const from = buildFrom(shopName, config);
 
   try {

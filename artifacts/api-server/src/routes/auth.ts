@@ -4,6 +4,8 @@ import { db, usersTable, tenantsTable, sessionsTable, passwordResetTokensTable, 
 import { eq, and, isNull, gt } from "drizzle-orm";
 import { sendEmail, passwordResetEmailHtml, emailVerificationEmailHtml } from "../services/email.js";
 
+// APP_URL must be set to https://ceeda.me in production secrets.
+// In dev it falls back to the Replit preview domain so reset links work locally.
 const SITE_URL = process.env.APP_URL ??
   (process.env.REPLIT_DEV_DOMAIN ? `https://${process.env.REPLIT_DEV_DOMAIN}` : "https://ceeda.me");
 
@@ -331,39 +333,50 @@ router.post("/auth/forgot-password", async (req, res) => {
       .limit(1)
       .then((r) => r[0] ?? null);
 
-    // If tenantSlug provided, make sure it matches
-    if (row && tenantSlug && row.tenant_slug && row.tenant_slug !== tenantSlug) {
-      // Silently succeed — don't leak that email belongs to another tenant
+    if (!row) {
+      console.log(`[auth/forgot-password] no user found for email: ${emailNorm}`);
       return res.json({ ok: true });
     }
 
-    if (row) {
-      const rawToken = randomBytes(32).toString("hex");
-      const tokenHash = createHash("sha256").update(rawToken).digest("hex");
-      const expiresAt = new Date(Date.now() + 30 * 60 * 1000); // 30 minutes
+    // If tenantSlug provided, make sure it matches
+    if (tenantSlug && row.tenant_slug && row.tenant_slug !== tenantSlug) {
+      console.log(`[auth/forgot-password] tenant mismatch: user is in "${row.tenant_slug}", request was for "${tenantSlug}"`);
+      return res.json({ ok: true });
+    }
 
-      // Delete any existing unused tokens for this user to keep the table tidy
-      await db
-        .delete(passwordResetTokensTable)
-        .where(and(eq(passwordResetTokensTable.user_id, row.id), isNull(passwordResetTokensTable.used_at)));
+    const rawToken = randomBytes(32).toString("hex");
+    const tokenHash = createHash("sha256").update(rawToken).digest("hex");
+    const expiresAt = new Date(Date.now() + 30 * 60 * 1000); // 30 minutes
 
-      await db.insert(passwordResetTokensTable).values({
-        user_id:    row.id,
-        token_hash: tokenHash,
-        expires_at: expiresAt,
-      });
+    // Delete any existing unused tokens for this user to keep the table tidy
+    await db
+      .delete(passwordResetTokensTable)
+      .where(and(eq(passwordResetTokensTable.user_id, row.id), isNull(passwordResetTokensTable.used_at)));
 
-      const slug = row.tenant_slug ?? tenantSlug ?? "";
-      const resetUrl = `${SITE_URL}/${slug}/reset-password?token=${rawToken}`;
-      const shopName = row.tenant_name ?? "ceeda";
+    await db.insert(passwordResetTokensTable).values({
+      user_id:    row.id,
+      token_hash: tokenHash,
+      expires_at: expiresAt,
+    });
 
-      await sendEmail({
-        to:       row.email,
-        subject:  `Reset your ${shopName} password`,
-        html:     passwordResetEmailHtml({ shopName, userName: row.name, resetUrl }),
-        tenantId: row.tenant_id ?? "platform",
-        shopName,
-      });
+    const slug = row.tenant_slug ?? tenantSlug ?? "";
+    const resetUrl = `${SITE_URL}/${slug}/reset-password?token=${rawToken}`;
+    const shopName = row.tenant_name ?? "ceeda";
+
+    console.log(`[auth/forgot-password] sending reset email to ${row.email} (tenant: ${row.tenant_slug ?? "platform"})`);
+
+    const emailResult = await sendEmail({
+      to:       row.email,
+      subject:  `Reset your ${shopName} password`,
+      html:     passwordResetEmailHtml({ shopName, userName: row.name, resetUrl }),
+      tenantId: row.tenant_id ?? "platform",
+      shopName,
+    });
+
+    if (!emailResult.success) {
+      console.error(`[auth/forgot-password] email send failed: ${emailResult.reason}`);
+    } else {
+      console.log(`[auth/forgot-password] email sent OK, id: ${emailResult.id}`);
     }
 
     return res.json({ ok: true });
