@@ -24,9 +24,12 @@ export default function ForgotPasswordPage() {
   const handle = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    await authService.sendPasswordReset(email, tenantSlug);
-    setLoading(false);
-    setSent(true);
+    try {
+      await authService.sendPasswordReset(email, tenantSlug);
+      setSent(true);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
