@@ -205,6 +205,15 @@ function makeRef(seq: number) {
   return `INV-${year}-${String(seq).padStart(4, "0")}`;
 }
 
+// APP_URL (https://www.ceeda.me in production) must take priority — the bare
+// ceeda.me domain is not served, and REPLIT_DOMAINS is unreliable for prod URLs.
+function stripeReturnBase(): string {
+  return process.env.APP_URL
+    ?? (process.env.REPLIT_DEV_DOMAIN
+      ? `https://${process.env.REPLIT_DEV_DOMAIN}`
+      : "https://www.ceeda.me");
+}
+
 async function createStripePaymentLink(opts: {
   invoiceId: string;
   invoiceRef: string;
@@ -234,8 +243,8 @@ async function createStripePaymentLink(opts: {
         invoice_ref: opts.invoiceRef,
       },
       ...(opts.customerEmail ? { customer_email: opts.customerEmail } : {}),
-      success_url: `https://${process.env.REPLIT_DOMAINS?.split(",")[0] ?? "localhost"}/api/payment-success/${opts.invoiceId}`,
-      cancel_url: `https://${process.env.REPLIT_DOMAINS?.split(",")[0] ?? "localhost"}/api/payment-success/${opts.invoiceId}`,
+      success_url: `${stripeReturnBase()}/api/payment-success/${opts.invoiceId}`,
+      cancel_url: `${stripeReturnBase()}/api/payment-success/${opts.invoiceId}`,
     });
 
     return { url: session.url!, sessionId: session.id };

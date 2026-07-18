@@ -4,10 +4,11 @@ import { db, usersTable, tenantsTable, sessionsTable, passwordResetTokensTable, 
 import { eq, and, isNull, gt } from "drizzle-orm";
 import { sendEmail, passwordResetEmailHtml, emailVerificationEmailHtml } from "../services/email.js";
 
-// APP_URL must be set to https://ceeda.me in production secrets.
+// APP_URL must be set to https://www.ceeda.me in production secrets.
+// The bare domain (ceeda.me) is not served — only www resolves — so email links must use www.
 // In dev it falls back to the Replit preview domain so reset links work locally.
 const SITE_URL = process.env.APP_URL ??
-  (process.env.REPLIT_DEV_DOMAIN ? `https://${process.env.REPLIT_DEV_DOMAIN}` : "https://ceeda.me");
+  (process.env.REPLIT_DEV_DOMAIN ? `https://${process.env.REPLIT_DEV_DOMAIN}` : "https://www.ceeda.me");
 
 const router = Router();
 

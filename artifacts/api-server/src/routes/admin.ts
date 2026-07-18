@@ -887,7 +887,7 @@ router.post("/admin/users", requirePlatformAdmin, requirePlatformAdminOnly, asyn
   }
 
   const inviteToken = generateInviteToken(created.id, created.email, created.updated_at);
-  const baseUrl   = `${req.headers["x-forwarded-proto"] ?? "https"}://${req.headers.host ?? "ceeda.me"}`;
+  const baseUrl   = `${req.headers["x-forwarded-proto"] ?? "https"}://${req.headers.host ?? "www.ceeda.me"}`;
   const setupUrl  = `${baseUrl}/admin-console/auth?setup=${encodeURIComponent(inviteToken)}`;
   const html = adminInviteEmailHtml({
     userName: name,
@@ -932,7 +932,7 @@ router.post("/admin/users/:id/reset-password", requirePlatformAdmin, requirePlat
     .where(eq(usersTable.id, id));
 
   const inviteToken = generateInviteToken(user.id, user.email, resetAt);
-  const baseUrl   = `${req.headers["x-forwarded-proto"] ?? "https"}://${req.headers.host ?? "ceeda.me"}`;
+  const baseUrl   = `${req.headers["x-forwarded-proto"] ?? "https"}://${req.headers.host ?? "www.ceeda.me"}`;
   const setupUrl  = `${baseUrl}/admin-console/auth?setup=${encodeURIComponent(inviteToken)}`;
   const html = adminInviteEmailHtml({
     userName: user.name,
