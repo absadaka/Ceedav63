@@ -50,6 +50,7 @@ function ModeTab({
 
 /* ─── Password form ───────────────────────────────────────────────────────── */
 function PasswordForm({ tenant, onSuccess }: { tenant: TenantInfo; onSuccess: () => void }) {
+  const [, navigate] = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
@@ -83,9 +84,13 @@ function PasswordForm({ tenant, onSuccess }: { tenant: TenantInfo; onSuccess: ()
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
           <Label htmlFor="password">Password</Label>
-          <Link href={`/${tenant.slug}/forgot-password`} className="text-xs text-primary hover:underline">
+          <button
+            type="button"
+            onClick={() => navigate(`/${tenant.slug}/forgot-password`)}
+            className="text-xs text-primary hover:underline"
+          >
             Forgot?
-          </Link>
+          </button>
         </div>
         <div className="relative">
           <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
