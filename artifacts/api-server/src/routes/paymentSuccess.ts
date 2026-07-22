@@ -1,9 +1,10 @@
 import { Router } from "express";
 import {
   db, invoicesTable, invoiceLineItemsTable, tenantsTable,
-  clientsTable, vehiclesTable, jobsTable, jobNotesTable,
+  clientsTable, vehiclesTable,
 } from "@workspace/db";
-import { eq, and, asc } from "drizzle-orm";
+import { eq } from "drizzle-orm";
+import { verifyPaymentReceiptToken } from "../lib/docToken.js";
 
 const router = Router();
 
@@ -24,6 +25,11 @@ router.get("/:invoiceId", async (req, res) => {
 
     if (!inv) {
       return res.status(404).send(notFoundHtml());
+    }
+
+    const docToken = req.query.doc_token as string | undefined;
+    if (!verifyPaymentReceiptToken(docToken, "invoice", invoiceId, inv.tenant_id)) {
+      return res.status(403).send(expiredHtml());
     }
 
     const [tenant] = await db
@@ -58,20 +64,6 @@ router.get("/:invoiceId", async (req, res) => {
       .where(eq(invoiceLineItemsTable.invoice_id, inv.id))
       .orderBy(invoiceLineItemsTable.sort_order);
 
-    let jobReportNotes: string[] = [];
-    if (inv.job_id) {
-      const rNotes = await db
-        .select({ note: jobNotesTable.note })
-        .from(jobNotesTable)
-        .where(and(
-          eq(jobNotesTable.job_id, inv.job_id),
-          eq(jobNotesTable.tenant_id, inv.tenant_id),
-          eq(jobNotesTable.type, "report"),
-        ))
-        .orderBy(asc(jobNotesTable.created_at));
-      jobReportNotes = rNotes.map(n => n.note);
-    }
-
     const html = successPageHtml({
       shopName,
       invoiceRef: inv.ref,
@@ -91,7 +83,6 @@ router.get("/:invoiceId", async (req, res) => {
       taxRate: inv.tax_rate ?? undefined,
       taxAmount: inv.tax_amount ?? undefined,
       notes: inv.notes ?? undefined,
-      jobReport: jobReportNotes,
       isPaid: inv.status === "paid",
     });
 
@@ -106,6 +97,10 @@ router.get("/:invoiceId", async (req, res) => {
 
 function notFoundHtml() {
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Not Found</title></head><body style="font-family:system-ui;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f8f9fa"><div style="text-align:center"><h1 style="font-size:2rem;color:#333">Invoice not found</h1><p style="color:#666">This payment link may have expired.</p></div></body></html>`;
+}
+
+function expiredHtml() {
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Link Expired</title></head><body style="font-family:system-ui;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f8f9fa"><div style="text-align:center"><h1 style="font-size:2rem;color:#333">Link Expired</h1><p style="color:#666">This receipt link has expired or is invalid. Please contact the workshop for a new copy.</p></div></body></html>`;
 }
 
 function esc(s: string | null | undefined): string {
@@ -131,7 +126,6 @@ function successPageHtml(opts: {
   taxRate?: string;
   taxAmount?: string;
   notes?: string;
-  jobReport: string[];
   isPaid: boolean;
 }) {
   const linesHtml = opts.lines.map((l, i) => `
@@ -145,12 +139,6 @@ function successPageHtml(opts: {
     </tr>
   `).join("");
 
-  const reportHtml = opts.jobReport.length > 0 ? `
-    <div id="report-section" style="margin-top:24px;padding:20px;background:#f0fdf4;border-radius:12px;border:1px solid #bbf7d0">
-      <h3 style="margin:0 0 12px;font-size:15px;color:#166534;font-weight:700">Job Report</h3>
-      ${opts.jobReport.map(n => `<p style="margin:4px 0;font-size:13px;color:#333;line-height:1.5">${esc(n)}</p>`).join("")}
-    </div>
-  ` : "";
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -252,8 +240,6 @@ function successPageHtml(opts: {
       </div>
     </div>
     ` : ""}
-
-    ${reportHtml}
 
     ${opts.notes ? `
     <div class="card">

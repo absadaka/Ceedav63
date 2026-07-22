@@ -2341,7 +2341,17 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                             variant="ghost"
                             size="sm"
                             className="h-7 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-                            onClick={() => { const w = window.open(`${API}/api/invoices/${inv.id}/pdf?tenant=${TENANT}`, "_blank"); if (!w) toast.error("Popup blocked — please allow popups for this site"); }}
+                            onClick={async () => {
+                              try {
+                                const r = await fetch(`${API}/api/invoices/${inv.id}/pdf-token?tenant=${TENANT}`);
+                                if (!r.ok) throw new Error();
+                                const { token } = await r.json();
+                                const w = window.open(`${API}/api/invoices/${inv.id}/pdf?tenant=${TENANT}&doc_token=${encodeURIComponent(token)}`, "_blank");
+                                if (!w) toast.error("Popup blocked — please allow popups for this site");
+                              } catch {
+                                toast.error("Failed to generate document link");
+                              }
+                            }}
                           >
                             <Download className="w-3 h-3" />
                             PDF
