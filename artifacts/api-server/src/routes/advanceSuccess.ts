@@ -4,6 +4,7 @@ import {
   clientsTable, vehiclesTable,
 } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
+import { verifyPaymentReceiptToken } from "../lib/docToken.js";
 
 const router = Router();
 
@@ -24,6 +25,11 @@ router.get("/:quotationId", async (req, res) => {
 
     if (!qt) {
       return res.status(404).send(notFoundHtml());
+    }
+
+    const docToken = req.query.doc_token as string | undefined;
+    if (!verifyPaymentReceiptToken(docToken, "quotation", quotationId, qt.tenant_id)) {
+      return res.status(403).send(expiredHtml());
     }
 
     const [tenant] = await db
@@ -95,6 +101,10 @@ router.get("/:quotationId", async (req, res) => {
 
 function notFoundHtml() {
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Not Found</title></head><body style="font-family:system-ui;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f8f9fa"><div style="text-align:center"><h1 style="font-size:2rem;color:#333">Quotation not found</h1><p style="color:#666">This payment link may have expired.</p></div></body></html>`;
+}
+
+function expiredHtml() {
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Link Expired</title></head><body style="font-family:system-ui;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f8f9fa"><div style="text-align:center"><h1 style="font-size:2rem;color:#333">Link Expired</h1><p style="color:#666">This receipt link has expired or is invalid. Please contact the workshop for a new copy.</p></div></body></html>`;
 }
 
 function esc(s: string | null | undefined): string {

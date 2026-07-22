@@ -12,6 +12,8 @@ import { sendEmail, quotationEmailHtml, generateQuoteActionToken, verifyQuoteAct
 import { sendSms, sendWhatsApp, quotationSmsBody } from "../services/sms.js";
 import { quotationPdfHtml } from "../services/pdfTemplates.js";
 import { getUncachableStripeClient } from "../services/stripeClient.js";
+import { createDocToken, verifyDocToken, createPaymentReceiptToken } from "../lib/docToken.js";
+import type { AuthRequest } from "../middleware/requireTenant.js";
 
 const router = Router();
 
@@ -252,8 +254,8 @@ router.get("/email-action", async (req, res) => {
               type: "advance_payment",
             },
             ...(client?.email ? { customer_email: client.email } : {}),
-            success_url: `${stripeReturnBase}/api/advance-success/${existing.id}`,
-            cancel_url: `${stripeReturnBase}/api/advance-success/${existing.id}`,
+            success_url: `${stripeReturnBase}/api/advance-success/${existing.id}?doc_token=${encodeURIComponent(createPaymentReceiptToken("quotation", existing.id, tenant.id))}`,
+            cancel_url: `${stripeReturnBase}/api/advance-success/${existing.id}?doc_token=${encodeURIComponent(createPaymentReceiptToken("quotation", existing.id, tenant.id))}`,
           });
 
           await db.update(quotationsTable).set({
@@ -390,12 +392,37 @@ router.get("/:id", async (req, res) => {
   }
 });
 
+/* ─── GET /quotations/:id/pdf-token — issue a signed token (requires auth) ── */
+router.get("/:id/pdf-token", async (req: AuthRequest, res) => {
+  try {
+    const tenant = req.tenant;
+    if (!tenant) return res.status(401).json({ error: "Not authenticated." });
+
+    const [q] = await db
+      .select({ id: quotationsTable.id })
+      .from(quotationsTable)
+      .where(and(eq(quotationsTable.id, req.params.id), eq(quotationsTable.tenant_id, tenant.id)))
+      .limit(1);
+    if (!q) return res.status(404).json({ error: "Quotation not found." });
+
+    return res.json({ token: createDocToken("quotation", q.id, tenant.id) });
+  } catch (err) {
+    console.error("GET /quotations/:id/pdf-token", err);
+    return res.status(500).json({ error: "Internal server error." });
+  }
+});
+
 /* ─── GET /quotations/:id/pdf ─────────────────────────────────────────────── */
 router.get("/:id/pdf", async (req, res) => {
   try {
-    const slug   = (req.query.tenant as string) ?? "demo-workshop";
+    const slug   = (req.query.tenant as string) ?? "";
     const tenant = await resolveTenant(slug);
     if (!tenant) return res.status(404).send("Tenant not found");
+
+    const rawToken = req.query.doc_token as string | undefined;
+    if (!verifyDocToken(rawToken, "quotation", req.params.id, tenant.id)) {
+      return res.status(403).send("Access denied. This link has expired or is invalid.");
+    }
 
     const [q] = await db
       .select()
@@ -929,12 +956,17 @@ router.delete("/:id/advance/:aid", async (req, res) => {
   }
 });
 
-/* ─── GET /quotations/:id/pdf ─────────────────────────────────────────────── */
+/* ─── GET /quotations/:id/pdf (duplicate — dead code, secured for safety) ─── */
 router.get("/:id/pdf", async (req, res) => {
   try {
-    const slug   = (req.query.tenant as string) ?? "demo-workshop";
+    const slug   = (req.query.tenant as string) ?? "";
     const tenant = await resolveTenant(slug);
     if (!tenant) return res.status(404).json({ error: "Tenant not found" });
+
+    const rawToken = req.query.doc_token as string | undefined;
+    if (!verifyDocToken(rawToken, "quotation", req.params.id, tenant.id)) {
+      return res.status(403).send("Access denied. This link has expired or is invalid.");
+    }
 
     const [quotation] = await db.select().from(quotationsTable)
       .where(and(eq(quotationsTable.id, req.params.id), eq(quotationsTable.tenant_id, tenant.id)))

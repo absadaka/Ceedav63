@@ -11,6 +11,8 @@ import { sendEmail, invoiceEmailHtml } from "../services/email.js";
 import { sendSms, sendWhatsApp, invoiceSmsBody } from "../services/sms.js";
 import { getUncachableStripeClient } from "../services/stripeClient.js";
 import { invoicePdfHtml } from "../services/pdfTemplates.js";
+import { createDocToken, verifyDocToken, createPaymentReceiptToken } from "../lib/docToken.js";
+import type { AuthRequest } from "../middleware/requireTenant.js";
 
 const router = Router();
 
@@ -219,11 +221,14 @@ async function createStripePaymentLink(opts: {
   invoiceRef: string;
   totalCents: number;
   currency: string;
+  tenantId: string;
   customerName?: string;
   customerEmail?: string;
 }): Promise<{ url: string; sessionId: string } | null> {
   try {
     const stripe = await getUncachableStripeClient();
+    const receiptToken = createPaymentReceiptToken("invoice", opts.invoiceId, opts.tenantId);
+    const receiptUrl = `${stripeReturnBase()}/api/payment-success/${opts.invoiceId}?doc_token=${encodeURIComponent(receiptToken)}`;
     const session = await stripe.checkout.sessions.create({
       payment_method_types: ["card"],
       mode: "payment",
@@ -243,8 +248,8 @@ async function createStripePaymentLink(opts: {
         invoice_ref: opts.invoiceRef,
       },
       ...(opts.customerEmail ? { customer_email: opts.customerEmail } : {}),
-      success_url: `${stripeReturnBase()}/api/payment-success/${opts.invoiceId}`,
-      cancel_url: `${stripeReturnBase()}/api/payment-success/${opts.invoiceId}`,
+      success_url: receiptUrl,
+      cancel_url: receiptUrl,
     });
 
     return { url: session.url!, sessionId: session.id };
@@ -487,6 +492,7 @@ router.post("/from-job/:jobId", async (req, res) => {
         invoiceRef: ref,
         totalCents,
         currency: tenantCurrency,
+        tenantId: tenant.id,
         customerName: client?.name ?? undefined,
         customerEmail: client?.email ?? undefined,
       });
@@ -603,13 +609,40 @@ router.get("/:id", async (req, res) => {
 });
 
 /* ──────────────────────────────────────────────────────────────────────────
-   GET /invoices/:id/pdf   — printable invoice page
+   GET /invoices/:id/pdf-token — issue a short-lived signed token (requires auth)
+─────────────────────────────────────────────────────────────────────────── */
+router.get("/:id/pdf-token", async (req: AuthRequest, res) => {
+  try {
+    const tenant = req.tenant;
+    if (!tenant) return res.status(401).json({ error: "Not authenticated." });
+
+    const [inv] = await db
+      .select({ id: invoicesTable.id })
+      .from(invoicesTable)
+      .where(and(eq(invoicesTable.id, req.params.id), eq(invoicesTable.tenant_id, tenant.id)))
+      .limit(1);
+    if (!inv) return res.status(404).json({ error: "Invoice not found." });
+
+    return res.json({ token: createDocToken("invoice", inv.id, tenant.id) });
+  } catch (err) {
+    console.error("GET /invoices/:id/pdf-token", err);
+    return res.status(500).json({ error: "Internal server error." });
+  }
+});
+
+/* ──────────────────────────────────────────────────────────────────────────
+   GET /invoices/:id/pdf   — printable invoice page (requires signed doc token)
 ─────────────────────────────────────────────────────────────────────────── */
 router.get("/:id/pdf", async (req, res) => {
   try {
-    const slug   = (req.query.tenant as string) ?? "demo-workshop";
+    const slug   = (req.query.tenant as string) ?? "";
     const tenant = await resolveTenant(slug);
     if (!tenant) return res.status(404).send("Tenant not found");
+
+    const rawToken = req.query.doc_token as string | undefined;
+    if (!verifyDocToken(rawToken, "invoice", req.params.id, tenant.id)) {
+      return res.status(403).send("Access denied. This link has expired or is invalid.");
+    }
 
     const [inv] = await db
       .select()
@@ -868,6 +901,7 @@ router.post("/:id/send", async (req, res) => {
           invoiceRef: inv.ref,
           totalCents,
           currency: tenant.currency ?? "AED",
+          tenantId: tenant.id,
           customerName: client?.name ?? undefined,
           customerEmail: client?.email ?? undefined,
         });

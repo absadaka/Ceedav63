@@ -467,7 +467,17 @@ export default function InvoiceDetailPage() {
               <Button size="sm" variant="outline" className="px-2"><MoreHorizontal className="w-4 h-4" /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => { const w = window.open(`${API}/api/invoices/${id}/pdf?tenant=${TENANT}`, "_blank"); if (!w) toast.error("Popup blocked — please allow popups for this site"); }}>
+              <DropdownMenuItem onClick={async () => {
+                try {
+                  const r = await fetch(`${API}/api/invoices/${id}/pdf-token?tenant=${TENANT}`);
+                  if (!r.ok) throw new Error();
+                  const { token } = await r.json();
+                  const w = window.open(`${API}/api/invoices/${id}/pdf?tenant=${TENANT}&doc_token=${encodeURIComponent(token)}`, "_blank");
+                  if (!w) toast.error("Popup blocked — please allow popups for this site");
+                } catch {
+                  toast.error("Failed to generate document link");
+                }
+              }}>
                 <Download className="w-3.5 h-3.5 mr-2" />Download PDF
               </DropdownMenuItem>
               {canEdit && <DropdownMenuItem onClick={() => setEditOpen(true)}><Edit className="w-3.5 h-3.5 mr-2" />Edit invoice</DropdownMenuItem>}

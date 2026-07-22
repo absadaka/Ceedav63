@@ -312,10 +312,17 @@ export default function QuotationDetailPage() {
     return lt < 0 ? sum + Math.abs(lt) : sum;
   }, 0);
 
-  function downloadPDF() {
+  async function downloadPDF() {
     if (!qt) return;
-    const w = window.open(`${API}/api/quotations/${id}/pdf?tenant=${TENANT}`, "_blank");
-    if (!w) toast.error("Popup blocked — please allow popups for this site");
+    try {
+      const r = await fetch(`${API}/api/quotations/${id}/pdf-token?tenant=${TENANT}`);
+      if (!r.ok) throw new Error();
+      const { token } = await r.json();
+      const w = window.open(`${API}/api/quotations/${id}/pdf?tenant=${TENANT}&doc_token=${encodeURIComponent(token)}`, "_blank");
+      if (!w) toast.error("Popup blocked — please allow popups for this site");
+    } catch {
+      toast.error("Failed to generate document link");
+    }
   }
 
   const action = useMutation({
