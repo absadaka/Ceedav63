@@ -1081,6 +1081,21 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
     onError: () => toast.error("Failed to update price"),
   });
 
+  const updatePartQtyMutation = useMutation({
+    mutationFn: ({ partId, qty }: { partId: string; qty: string }) =>
+      fetch(`${API}/api/jobs/${id}/parts/${partId}?tenant=${TENANT}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ qty }),
+      }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["job", id] });
+      if (job?.quotation_id) qc.invalidateQueries({ queryKey: ["quotation", job.quotation_id] });
+      toast.success("Quantity updated");
+    },
+    onError: () => toast.error("Failed to update quantity"),
+  });
+
   const removePhotoMutation = useMutation({
     mutationFn: (photoId: string) =>
       fetch(`${API}/api/jobs/${id}/photos/${photoId}?tenant=${TENANT}`, { method: "DELETE" })
@@ -1930,9 +1945,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                     <thead>
                       <tr className="border-b border-border bg-muted/30">
                         <th className="text-left px-4 py-2 text-xs font-medium text-muted-foreground">Item</th>
-                        <th className="text-right px-4 py-2 text-xs font-medium text-muted-foreground w-20">Qty</th>
-                        <th className="text-right px-4 py-2 text-xs font-medium text-muted-foreground w-28">Unit Price</th>
-                        <th className="text-right px-4 py-2 text-xs font-medium text-muted-foreground w-24">Total</th>
+                        <th className="text-right px-4 py-2 text-xs font-medium text-muted-foreground w-28">Qty</th>
                         <th className="w-10 px-2 py-2" />
                       </tr>
                     </thead>
@@ -1940,25 +1953,23 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                       {parts.map(p => (
                         <tr key={p.id} className="border-b border-border last:border-0 hover:bg-muted/20 group/part">
                           <td className="px-4 py-2.5 text-sm font-medium">{p.description}</td>
-                          <td className="px-4 py-2.5 text-right text-sm tabular-nums">{parseFloat(p.qty).toFixed(0)}</td>
                           <td className="px-4 py-2.5 text-right">
                             <input
                               type="number"
-                              min="0"
+                              min="0.01"
                               step="0.01"
-                              defaultValue={parseFloat(p.unit_price).toFixed(2)}
-                              className="w-24 text-right text-sm bg-transparent border border-transparent rounded px-2 py-1 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 tabular-nums"
+                              defaultValue={String(parseFloat(p.qty))}
+                              className="w-20 text-right text-sm bg-transparent border border-transparent rounded px-2 py-1 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 tabular-nums hover:border-border"
                               onBlur={e => {
                                 const val = e.target.value.trim();
-                                if (val === "" || isNaN(Number(val))) { e.target.value = parseFloat(p.unit_price).toFixed(2); return; }
-                                if (parseFloat(val).toFixed(2) !== parseFloat(p.unit_price).toFixed(2)) {
-                                  updatePartPriceMutation.mutate({ partId: p.id, unit_price: val });
+                                if (val === "" || isNaN(Number(val)) || Number(val) <= 0) { e.target.value = String(parseFloat(p.qty)); return; }
+                                if (parseFloat(val) !== parseFloat(p.qty)) {
+                                  updatePartQtyMutation.mutate({ partId: p.id, qty: val });
                                 }
                               }}
                               onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
                             />
                           </td>
-                          <td className="px-4 py-2.5 text-right text-sm tabular-nums font-medium">{parseFloat(p.line_total).toFixed(2)}</td>
                           <td className="px-2 py-2.5">
                             <button onClick={() => removePartMutation.mutate(p.id)}
                               className="opacity-0 group-hover/part:opacity-100 transition-opacity text-muted-foreground hover:text-red-500 p-1">

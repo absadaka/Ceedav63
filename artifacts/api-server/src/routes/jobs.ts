@@ -1219,6 +1219,40 @@ router.patch("/:id/parts/:partId", async (req, res) => {
       ))
       .returning();
 
+    if (updated && patch.qty !== undefined) {
+      const [job] = await db.select({ quotation_id: jobsTable.quotation_id })
+        .from(jobsTable).where(and(eq(jobsTable.id, req.params.id!), eq(jobsTable.tenant_id, tenant.id))).limit(1);
+      if (job?.quotation_id) {
+        const [qt] = await db.select({ id: quotationsTable.id, discount: quotationsTable.discount, tax_rate: quotationsTable.tax_rate })
+          .from(quotationsTable).where(and(eq(quotationsTable.id, job.quotation_id), eq(quotationsTable.tenant_id, tenant.id))).limit(1);
+        if (qt) {
+          const [line] = await db.select().from(quoteLineItemsTable).where(and(
+            eq(quoteLineItemsTable.quotation_id, qt.id),
+            eq(quoteLineItemsTable.description, updated.description),
+          )).limit(1);
+          if (line) {
+            const newQty = parseFloat(updated.qty);
+            const lineTotal = (newQty * parseFloat(line.unit_price)).toFixed(2);
+            await db.update(quoteLineItemsTable)
+              .set({ qty: newQty.toString(), line_total: lineTotal })
+              .where(eq(quoteLineItemsTable.id, line.id));
+
+            const lines = await db.select({ line_total: quoteLineItemsTable.line_total })
+              .from(quoteLineItemsTable).where(eq(quoteLineItemsTable.quotation_id, qt.id));
+            const subtotal = lines.reduce((s, l) => s + parseFloat(l.line_total), 0);
+            const discount = parseFloat(qt.discount ?? "0");
+            const taxRate = parseFloat(qt.tax_rate ?? "5");
+            const taxable = Math.max(0, subtotal - discount);
+            const tax_amount = taxable * taxRate / 100;
+            const qTotal = taxable + tax_amount;
+            await db.update(quotationsTable).set({
+              subtotal: subtotal.toFixed(2), tax_amount: tax_amount.toFixed(2), total: qTotal.toFixed(2), updated_at: new Date(),
+            }).where(eq(quotationsTable.id, qt.id));
+          }
+        }
+      }
+    }
+
     const { syncDraftInvoicesForJob } = await import("./invoices.js");
     await syncDraftInvoicesForJob(req.params.id!, tenant.id).catch(e => console.error("auto-sync invoice", e));
 
