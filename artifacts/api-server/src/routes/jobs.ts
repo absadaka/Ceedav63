@@ -614,6 +614,13 @@ router.post("/", async (req, res) => {
       })
       .returning();
 
+    // Keep the vehicle's master mileage in sync with the newly registered reading
+    if (mileage_in && (vehicle_id || job.vehicle_id)) {
+      await db.update(vehiclesTable)
+        .set({ mileage: String(mileage_in), updated_at: new Date() })
+        .where(and(eq(vehiclesTable.id, (vehicle_id || job.vehicle_id)!), eq(vehiclesTable.tenant_id, tenant.id)));
+    }
+
     const initialStatus = "new";
     await db.insert(jobStatusHistoryTable).values({
       job_id:    job.id,
@@ -707,6 +714,13 @@ router.put("/:id", async (req, res) => {
       })
       .where(and(eq(jobsTable.id, req.params.id), eq(jobsTable.tenant_id, tenant.id)))
       .returning();
+
+    // Keep the vehicle's master mileage in sync with the newly registered reading
+    if (mileage_in && job?.vehicle_id) {
+      await db.update(vehiclesTable)
+        .set({ mileage: String(mileage_in), updated_at: new Date() })
+        .where(and(eq(vehiclesTable.id, job.vehicle_id), eq(vehiclesTable.tenant_id, tenant.id)));
+    }
 
     return res.json({ job });
   } catch (err) {
