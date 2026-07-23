@@ -41,6 +41,10 @@ import { getTenantSlug } from "@/lib/tenant";
 const TENANT = getTenantSlug();
 const API     = import.meta.env.BASE_URL.replace(/\/$/, "");
 
+/* Toggle for the "Add Photo" button in the work-status report section.
+   Temporarily disabled — set to true to bring it back. */
+const ENABLE_REPORT_PHOTO = false;
+
 const PAYMENT_METHODS = [
   { value: "cash",          label: "Cash" },
   { value: "card",          label: "Card" },
@@ -2234,14 +2238,16 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                     className="text-sm resize-none"
                   />
                   <div className="flex justify-end gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="gap-1"
-                      onClick={() => setShowAddPhoto(p => !p)}
-                    >
-                      <Upload className="w-3.5 h-3.5" />{showAddPhoto ? "Cancel Photo" : "Add Photo"}
-                    </Button>
+                    {ENABLE_REPORT_PHOTO && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="gap-1"
+                        onClick={() => setShowAddPhoto(p => !p)}
+                      >
+                        <Upload className="w-3.5 h-3.5" />{showAddPhoto ? "Cancel Photo" : "Add Photo"}
+                      </Button>
+                    )}
                     <Button
                       size="sm"
                       disabled={addReportNoteMutation.isPending || !newReportNote.trim()}
