@@ -650,7 +650,7 @@ router.post("/", async (req, res) => {
           advisor_id: advisor_id || undefined,
           tax_rate:   "5.00",
           status:     "draft",
-          notes:      customer_concern ?? null,
+          notes:      null,
         })
         .returning();
 
@@ -1219,22 +1219,38 @@ router.patch("/:id/parts/:partId", async (req, res) => {
       ))
       .returning();
 
-    if (updated && patch.qty !== undefined) {
+    if (updated && (patch.qty !== undefined || patch.unit_price !== undefined)) {
       const [job] = await db.select({ quotation_id: jobsTable.quotation_id })
         .from(jobsTable).where(and(eq(jobsTable.id, req.params.id!), eq(jobsTable.tenant_id, tenant.id))).limit(1);
       if (job?.quotation_id) {
         const [qt] = await db.select({ id: quotationsTable.id, discount: quotationsTable.discount, tax_rate: quotationsTable.tax_rate })
           .from(quotationsTable).where(and(eq(quotationsTable.id, job.quotation_id), eq(quotationsTable.tenant_id, tenant.id))).limit(1);
         if (qt) {
-          const [line] = await db.select().from(quoteLineItemsTable).where(and(
+          // Match the quote line for this job part. Description alone can be
+          // ambiguous when duplicates exist, so align duplicates by position:
+          // the Nth part with a given description maps to the Nth quote line
+          // with that description (both are inserted in the same order).
+          const candidates = await db.select().from(quoteLineItemsTable).where(and(
             eq(quoteLineItemsTable.quotation_id, qt.id),
             eq(quoteLineItemsTable.description, updated.description),
-          )).limit(1);
+          )).orderBy(asc(quoteLineItemsTable.sort_order));
+          let line = candidates[0];
+          if (candidates.length > 1) {
+            const sameDescParts = await db.select({ id: jobPartsTable.id }).from(jobPartsTable).where(and(
+              eq(jobPartsTable.job_id, req.params.id!),
+              eq(jobPartsTable.tenant_id, tenant.id),
+              eq(jobPartsTable.description, updated.description),
+            )).orderBy(asc(jobPartsTable.sort_order));
+            const idx = sameDescParts.findIndex(p => p.id === updated.id);
+            line = candidates[Math.min(Math.max(idx, 0), candidates.length - 1)];
+          }
           if (line) {
-            const newQty = parseFloat(updated.qty);
-            const lineTotal = (newQty * parseFloat(line.unit_price)).toFixed(2);
+            const newQty   = parseFloat(updated.qty);
+            const newPrice = patch.unit_price !== undefined ? parseFloat(updated.unit_price) : parseFloat(line.unit_price);
+            const lineDisc = parseFloat(line.discount ?? "0");
+            const lineTotal = ((newQty * newPrice) - lineDisc).toFixed(2);
             await db.update(quoteLineItemsTable)
-              .set({ qty: newQty.toString(), line_total: lineTotal })
+              .set({ qty: newQty.toString(), unit_price: newPrice.toFixed(2), line_total: lineTotal })
               .where(eq(quoteLineItemsTable.id, line.id));
 
             const lines = await db.select({ line_total: quoteLineItemsTable.line_total })

@@ -558,7 +558,7 @@ router.post("/from-job/:jobId", async (req, res) => {
         advisor_id: job.advisor_id ?? undefined,
         tax_rate:   "5.00",
         status:     "draft",
-        notes:      job.customer_concern ?? null,
+        notes:      null,
       })
       .returning();
 
