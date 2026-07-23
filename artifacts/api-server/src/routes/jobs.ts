@@ -1138,9 +1138,10 @@ router.post("/:id/parts", async (req, res) => {
     const [job] = await db.select({ quotation_id: jobsTable.quotation_id })
       .from(jobsTable).where(and(eq(jobsTable.id, req.params.id), eq(jobsTable.tenant_id, tenant.id))).limit(1);
     if (job?.quotation_id) {
-      const [qt] = await db.select({ id: quotationsTable.id, discount: quotationsTable.discount, tax_rate: quotationsTable.tax_rate })
+      const [qt] = await db.select({ id: quotationsTable.id, discount: quotationsTable.discount, tax_rate: quotationsTable.tax_rate, status: quotationsTable.status })
         .from(quotationsTable).where(and(eq(quotationsTable.id, job.quotation_id), eq(quotationsTable.tenant_id, tenant.id))).limit(1);
-      if (qt) {
+      // Approved/rejected quotations are frozen — they reflect what the customer signed off on.
+      if (qt && ["draft", "sent", "viewed"].includes(qt.status ?? "draft")) {
         const [{ maxQOrder }] = await db
           .select({ maxQOrder: sql<number>`coalesce(max(sort_order), 0)` })
           .from(quoteLineItemsTable)
@@ -1223,9 +1224,10 @@ router.patch("/:id/parts/:partId", async (req, res) => {
       const [job] = await db.select({ quotation_id: jobsTable.quotation_id })
         .from(jobsTable).where(and(eq(jobsTable.id, req.params.id!), eq(jobsTable.tenant_id, tenant.id))).limit(1);
       if (job?.quotation_id) {
-        const [qt] = await db.select({ id: quotationsTable.id, discount: quotationsTable.discount, tax_rate: quotationsTable.tax_rate })
+        const [qt] = await db.select({ id: quotationsTable.id, discount: quotationsTable.discount, tax_rate: quotationsTable.tax_rate, status: quotationsTable.status })
           .from(quotationsTable).where(and(eq(quotationsTable.id, job.quotation_id), eq(quotationsTable.tenant_id, tenant.id))).limit(1);
-        if (qt) {
+        // Approved/rejected quotations are frozen — they reflect what the customer signed off on.
+        if (qt && ["draft", "sent", "viewed"].includes(qt.status ?? "draft")) {
           // Match the quote line for this job part. Description alone can be
           // ambiguous when duplicates exist, so align duplicates by position:
           // the Nth part with a given description maps to the Nth quote line
@@ -1306,9 +1308,10 @@ router.delete("/:id/parts/:partId", async (req, res) => {
       const [job] = await db.select({ quotation_id: jobsTable.quotation_id })
         .from(jobsTable).where(and(eq(jobsTable.id, req.params.id), eq(jobsTable.tenant_id, tenant.id))).limit(1);
       if (job?.quotation_id) {
-        const [qt] = await db.select({ id: quotationsTable.id, discount: quotationsTable.discount, tax_rate: quotationsTable.tax_rate })
+        const [qt] = await db.select({ id: quotationsTable.id, discount: quotationsTable.discount, tax_rate: quotationsTable.tax_rate, status: quotationsTable.status })
           .from(quotationsTable).where(and(eq(quotationsTable.id, job.quotation_id), eq(quotationsTable.tenant_id, tenant.id))).limit(1);
-        if (qt) {
+        // Approved/rejected quotations are frozen — they reflect what the customer signed off on.
+        if (qt && ["draft", "sent", "viewed"].includes(qt.status ?? "draft")) {
           const matchConditions = [
             eq(quoteLineItemsTable.quotation_id, qt.id),
             eq(quoteLineItemsTable.description, removedPart.description),

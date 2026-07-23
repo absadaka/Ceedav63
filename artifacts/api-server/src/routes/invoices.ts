@@ -193,6 +193,18 @@ export async function syncDraftInvoicesForJob(jobId: string, tenantId: string) {
     ));
 
   for (const inv of syncableInvoices) {
+    // Invoices linked to an approved quotation must mirror the quotation,
+    // not the job-parts list.
+    if (inv.quotation_id) {
+      const [qt] = await db.select({ status: quotationsTable.status })
+        .from(quotationsTable)
+        .where(and(eq(quotationsTable.id, inv.quotation_id), eq(quotationsTable.tenant_id, tenantId)))
+        .limit(1);
+      if (qt?.status === "approved") {
+        await syncInvoiceFromQuotation(inv.id, inv.quotation_id);
+        continue;
+      }
+    }
     await syncInvoiceFromJobParts(inv.id, jobId, tenantId);
   }
 }
@@ -420,14 +432,21 @@ router.post("/from-job/:jobId", async (req, res) => {
       ?? (allNotes.length > 0 ? allNotes.join("\n") : null);
 
     let advanceFromQuotation = "0.00";
+    let approvedQuotation: { discount: string | null; tax_rate: string | null } | null = null;
     if (job.quotation_id) {
       const [qt] = await db.select({
         advance_type: quotationsTable.advance_type,
         advance_amount: quotationsTable.advance_amount,
         advance_paid: quotationsTable.advance_paid,
+        status: quotationsTable.status,
+        discount: quotationsTable.discount,
+        tax_rate: quotationsTable.tax_rate,
       }).from(quotationsTable).where(eq(quotationsTable.id, job.quotation_id)).limit(1);
       if (qt && qt.advance_paid === "true" && qt.advance_amount) {
         advanceFromQuotation = qt.advance_amount;
+      }
+      if (qt?.status === "approved") {
+        approvedQuotation = { discount: qt.discount, tax_rate: qt.tax_rate };
       }
     }
 
@@ -440,16 +459,18 @@ router.post("/from-job/:jobId", async (req, res) => {
       client_id:    job.client_id ?? undefined,
       vehicle_id:   job.vehicle_id ?? undefined,
       status:       "draft",
-      tax_rate:     taxRate.toFixed(2),
+      tax_rate:     approvedQuotation?.tax_rate ?? taxRate.toFixed(2),
+      discount:     approvedQuotation?.discount ?? undefined,
       notes:        notesText,
       due_at:       (req.body as any).due_at ? new Date((req.body as any).due_at) : null,
       advance_from_quotation: advanceFromQuotation,
     }).returning();
 
-    // Priority: job parts first (the user-edited actuals on the job card /
-    // QuickRepair page), falling back to quotation line items only when no
-    // job parts exist (pure-quotation service jobs where nothing was added
-    // to the parts list).
+    // Line-item source priority:
+    // 1. Approved quotation — the invoice must mirror what the customer
+    //    approved (line items, line discounts, header discount, tax rate).
+    // 2. Job parts (Quick Repair / jobs without an approved quotation).
+    // 3. Quotation lines as fallback when no job parts exist.
     let lineOrder = 0;
     const jobParts = await db
       .select()
@@ -457,7 +478,9 @@ router.post("/from-job/:jobId", async (req, res) => {
       .where(and(eq(jobPartsTable.job_id, job.id), eq(jobPartsTable.tenant_id, tenant.id)))
       .orderBy(jobPartsTable.sort_order);
 
-    if (jobParts.length > 0) {
+    if (approvedQuotation && job.quotation_id) {
+      await syncInvoiceFromQuotation(inv.id, job.quotation_id);
+    } else if (jobParts.length > 0) {
       for (const p of jobParts) {
         await db.insert(invoiceLineItemsTable).values({
           invoice_id:  inv.id,
