@@ -234,6 +234,29 @@ export default function BookingDrawer({ open, onClose, booking, defaultClientId 
     onError: (e: any) => toast.error(e.message),
   });
 
+  function validate(): string | null {
+    if (!isEdit && !bookingType) return "Please choose a booking type.";
+    if (!date) return "Please pick a date.";
+    if (!time) return "Please pick a time.";
+    if (isNewCustomer) {
+      if (!newName.trim())  return "Please enter the customer name.";
+      if (!newPhone.trim()) return "Please enter the customer phone number.";
+      if (!newPlate.trim()) return "Please enter the vehicle plate number.";
+      if (!newMake.trim())  return "Please select the vehicle make.";
+      if (!newModel.trim()) return "Please select the vehicle model.";
+    } else {
+      if (!clientId)  return "Please select a customer.";
+      if (!vehicleId) return "Please select a vehicle.";
+    }
+    return null;
+  }
+
+  function handleSave() {
+    const error = validate();
+    if (error) { toast.error(error); return; }
+    save.mutate();
+  }
+
   const showTypeStep = !isEdit && !bookingType;
 
   return (
@@ -361,7 +384,7 @@ export default function BookingDrawer({ open, onClose, booking, defaultClientId 
           {!isNewCustomer ? (
             <>
               <div className="space-y-1.5">
-                <Label>Customer</Label>
+                <Label>Customer *</Label>
                 <SearchableSelect
                   value={clientId}
                   onValueChange={handleClientChange}
@@ -372,7 +395,7 @@ export default function BookingDrawer({ open, onClose, booking, defaultClientId 
               </div>
 
               <div className="space-y-1.5">
-                <Label>Vehicle</Label>
+                <Label>Vehicle *</Label>
                 <SearchableSelect
                   value={vehicleId}
                   onValueChange={setVehicleId}
@@ -403,7 +426,7 @@ export default function BookingDrawer({ open, onClose, booking, defaultClientId 
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <Label>Phone</Label>
+                    <Label>Phone *</Label>
                     <Input
                       placeholder="e.g. +971 50 123 4567"
                       value={newPhone}
@@ -434,7 +457,7 @@ export default function BookingDrawer({ open, onClose, booking, defaultClientId 
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <Label>Make</Label>
+                    <Label>Make *</Label>
                     <SearchableSelect
                       value={newMake}
                       onValueChange={v => { setNewMake(v); setNewModel(""); }}
@@ -444,7 +467,7 @@ export default function BookingDrawer({ open, onClose, booking, defaultClientId 
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label>Model</Label>
+                    <Label>Model *</Label>
                     {newMake && CAR_MODELS[newMake]?.length ? (
                       <SearchableSelect
                         value={newModel}
@@ -505,8 +528,8 @@ export default function BookingDrawer({ open, onClose, booking, defaultClientId 
         <DialogFooter className="px-6 py-4 border-t border-border shrink-0">
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button
-            onClick={() => save.mutate()}
-            disabled={save.isPending || !date || !time || (isNewCustomer && !newName.trim())}
+            onClick={handleSave}
+            disabled={save.isPending}
           >
             {save.isPending ? "Saving…" : isEdit ? "Save changes" : "Create booking"}
           </Button>
