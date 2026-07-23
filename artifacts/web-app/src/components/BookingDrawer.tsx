@@ -67,6 +67,7 @@ export default function BookingDrawer({ open, onClose, booking, defaultClientId 
   const [time,        setTime]        = useState("09:00");
   const [source,      setSource]      = useState("phone");
   const [notes,       setNotes]       = useState("");
+  const [mileage,     setMileage]     = useState("");
 
   const [isNewCustomer, setIsNewCustomer] = useState(false);
   const [newName,       setNewName]       = useState("");
@@ -89,6 +90,7 @@ export default function BookingDrawer({ open, onClose, booking, defaultClientId 
       setTime(dt.toTimeString().slice(0, 5));
       setSource(booking.source ?? "phone");
       setNotes(booking.notes ?? "");
+      setMileage(booking.mileage_in ?? "");
       setIsNewCustomer(false);
     } else {
       setBookingType("");
@@ -98,7 +100,7 @@ export default function BookingDrawer({ open, onClose, booking, defaultClientId 
       setDate(now.toISOString().slice(0, 10));
       setTime(now.toTimeString().slice(0, 5));
       setClientId(defaultClientId ?? ""); setVehicleId("");
-      setSource("phone"); setNotes("");
+      setSource("phone"); setNotes(""); setMileage("");
       setIsNewCustomer(false);
       setNewName(""); setNewPhone(""); setNewEmail("");
       setNewPlate(""); setNewMake(""); setNewModel(""); setNewYear(""); setNewColor("");
@@ -212,7 +214,7 @@ export default function BookingDrawer({ open, onClose, booking, defaultClientId 
         duration_min: null,
         source,
         notes:        notes || null,
-        mileage_in:   null,
+        mileage_in:   mileage.trim() || null,
         booking_type: bookingType || null,
       };
       const url    = isEdit
@@ -338,6 +340,18 @@ export default function BookingDrawer({ open, onClose, booking, defaultClientId 
               <Label>Time *</Label>
               <Input type="time" value={time} onChange={e => setTime(e.target.value)} />
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>Mileage</Label>
+            <Input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              placeholder="e.g. 45000"
+              value={mileage}
+              onChange={e => setMileage(e.target.value)}
+            />
           </div>
 
           <div className="space-y-1.5">
