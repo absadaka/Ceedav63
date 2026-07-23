@@ -1215,7 +1215,8 @@ export default function QuickRepairDetailPage() {
                 const alreadyPaid = parseFloat(inv.paid_amount ?? "0");
                 const balance = Math.max(0, total - advPaid - alreadyPaid);
                 if (balance <= 0) {
-                  toast.error("Invoice already fully paid — no balance remaining");
+                  // Nothing left to collect — just advance the repair to Paid.
+                  statusMut.mutate({ status: "paid", note: "Marked as paid — no balance remaining" });
                   setMarkPaidOpen(false);
                   return;
                 }
