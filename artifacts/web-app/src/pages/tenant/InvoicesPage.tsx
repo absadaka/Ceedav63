@@ -41,7 +41,16 @@ interface InvoiceRow {
   total: string; paid_amount: string;
   discount: string; tax_rate: string; notes: string | null;
   due_at: string | null; created_at: string;
+  payment_methods: string[];
 }
+
+const PM_LABELS: Record<string, string> = {
+  cash:          "Cash",
+  card:          "Credit Card",
+  online_link:   "Paid Online",
+  bank_transfer: "Bank Transfer",
+  insurance:     "Insurance",
+};
 
 interface Stats {
   draft: number; sent: number; partial: number; paid: number; overdue: number; void: number;
@@ -68,7 +77,7 @@ function TableSkeleton() {
   return <>
     {Array.from({ length: 5 }).map((_, i) => (
       <tr key={i} className="border-b border-border last:border-0">
-        {[1,2,3,4,5,6].map(j => <td key={j} className="px-4 py-3"><Skeleton className="h-3 w-full" /></td>)}
+        {[1,2,3,4,5,6,7].map(j => <td key={j} className="px-4 py-3"><Skeleton className="h-3 w-full" /></td>)}
       </tr>
     ))}
   </>;
@@ -168,6 +177,7 @@ export default function InvoicesPage() {
               <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground">Invoice #</th>
               <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground hidden md:table-cell">Customer</th>
               <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground">Status</th>
+              <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground hidden md:table-cell">Payment</th>
               <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground hidden sm:table-cell">Due date</th>
               <th className="text-right px-4 py-2.5 text-xs font-medium text-muted-foreground">Total</th>
               <th className="text-right px-4 py-2.5 text-xs font-medium text-muted-foreground hidden lg:table-cell">Balance</th>
@@ -178,7 +188,7 @@ export default function InvoicesPage() {
               <TableSkeleton />
             ) : invoices.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-20 text-center">
+                <td colSpan={7} className="px-4 py-20 text-center">
                   <div className="flex flex-col items-center gap-3">
                     <Receipt className="w-10 h-10 text-muted-foreground/20" />
                     <p className="text-[15px] font-medium text-muted-foreground">No invoices yet</p>
@@ -201,6 +211,19 @@ export default function InvoicesPage() {
                       <Badge variant="outline" className={cn("text-[11px] border capitalize", statusClass(inv.status))}>
                         {inv.status}
                       </Badge>
+                    </td>
+                    <td className="px-4 py-3 hidden md:table-cell">
+                      {(inv.payment_methods ?? []).length === 0 ? (
+                        <span className="text-muted-foreground/50 text-xs">—</span>
+                      ) : (
+                        <div className="flex flex-wrap gap-1">
+                          {inv.payment_methods.map(m => (
+                            <Badge key={m} variant="outline" className="text-[11px] bg-muted/40 text-foreground/80">
+                              {PM_LABELS[m] ?? m}
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-xs text-muted-foreground hidden sm:table-cell">{fmtDate(inv.due_at)}</td>
                     <td className="px-4 py-3 text-right font-semibold">{fmtAed(inv.total)}</td>
