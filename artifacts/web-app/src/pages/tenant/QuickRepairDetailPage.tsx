@@ -2,7 +2,7 @@ import {
   ArrowLeft, Zap, User, Car, Plus,
   Trash2, Package, CheckCircle2,
   Search, Wrench, Receipt, Send, MessageSquare, Phone, Mail, CreditCard, RefreshCw, Download,
-  AlertTriangle,
+  AlertTriangle, Wallet, Globe,
 } from "lucide-react";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useDistanceUnit } from "@/hooks/useSettings";
@@ -318,6 +318,9 @@ export default function QuickRepairDetailPage() {
   const [stepAdminTarget, setStepAdminTarget] = useState<{ key: string; label: string; direction: "back" | "forward" } | null>(null);
   const [showShareInvoice, setShowShareInvoice] = useState(false);
   const [shareChannels, setShareChannels] = useState({ sms: false, whatsapp: false, email: false });
+  const [markPaidOpen, setMarkPaidOpen] = useState(false);
+  const [markPaidMethod, setMarkPaidMethod] = useState("cash");
+  const [markPaidPending, setMarkPaidPending] = useState(false);
   const isTechnician = getSession()?.role === "technician";
   const isAdmin = ["owner", "admin"].includes(getSession()?.role ?? "");
   const [activeTab, setActiveTab] = useState("parts");
@@ -664,10 +667,10 @@ export default function QuickRepairDetailPage() {
                   <Button
                     size="sm"
                     className="gap-1.5"
-                    onClick={() => handleStatusClick(next!.key)}
-                    disabled={statusMut.isPending}
+                    onClick={() => { setMarkPaidMethod("cash"); setMarkPaidOpen(true); }}
+                    disabled={markPaidPending}
                   >
-                    {statusMut.isPending ? "Updating…" : "Mark as Paid"}
+                    {markPaidPending ? "Recording…" : "Mark as Paid"}
                   </Button>
                 </div>
               );
@@ -1163,6 +1166,84 @@ export default function QuickRepairDetailPage() {
             <Button variant="outline" onClick={() => setStatusDialog(false)}>Cancel</Button>
             <Button onClick={confirmStatus} disabled={statusMut.isPending}>
               {statusMut.isPending ? "Updating…" : "Confirm"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Mark as Paid — payment method dialog */}
+      <Dialog open={markPaidOpen} onOpenChange={v => { if (!markPaidPending) setMarkPaidOpen(v); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Mark as Paid</DialogTitle>
+            <DialogDescription>How did the customer pay?</DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-3 gap-2 py-2">
+            {[
+              { value: "cash",        label: "Cash",        icon: <Wallet className="w-5 h-5" /> },
+              { value: "card",        label: "Credit Card", icon: <CreditCard className="w-5 h-5" /> },
+              { value: "online_link", label: "Paid Online", icon: <Globe className="w-5 h-5" /> },
+            ].map(m => (
+              <button
+                key={m.value}
+                onClick={() => setMarkPaidMethod(m.value)}
+                className={cn(
+                  "flex flex-col items-center justify-center gap-2 p-4 rounded-lg border-2 transition-all text-sm font-medium",
+                  markPaidMethod === m.value
+                    ? "border-[#161aff] bg-[#161aff]/5 text-[#161aff]"
+                    : "border-border bg-background text-muted-foreground hover:border-[#161aff]/40 hover:text-foreground"
+                )}
+              >
+                {m.icon}
+                {m.label}
+              </button>
+            ))}
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setMarkPaidOpen(false)} disabled={markPaidPending}>Cancel</Button>
+            <Button
+              disabled={markPaidPending}
+              onClick={async () => {
+                const inv = invoices[0];
+                if (!inv) {
+                  toast.error("No invoice found — please create an invoice first");
+                  setMarkPaidOpen(false);
+                  return;
+                }
+                const total = parseFloat(inv.total ?? "0");
+                const advPaid = parseFloat(inv.advance_from_quotation ?? "0");
+                const alreadyPaid = parseFloat(inv.paid_amount ?? "0");
+                const balance = Math.max(0, total - advPaid - alreadyPaid);
+                if (balance <= 0) {
+                  toast.error("Invoice already fully paid — no balance remaining");
+                  setMarkPaidOpen(false);
+                  return;
+                }
+                setMarkPaidPending(true);
+                try {
+                  const r = await fetch(`${API}/api/invoices/${inv.id}/payments?tenant=${TENANT}`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      method: markPaidMethod,
+                      amount: balance.toFixed(2),
+                      paid_at: new Date().toISOString().split("T")[0],
+                    }),
+                  });
+                  if (!r.ok) throw new Error();
+                  qc.invalidateQueries({ queryKey: ["quick-repair", id] });
+                  qc.invalidateQueries({ queryKey: ["quick-repairs-kanban"] });
+                  qc.invalidateQueries({ queryKey: ["invoices"] });
+                  toast.success("Payment recorded — repair marked as paid");
+                  setMarkPaidOpen(false);
+                } catch {
+                  toast.error("Failed to record payment");
+                } finally {
+                  setMarkPaidPending(false);
+                }
+              }}
+            >
+              {markPaidPending ? "Recording…" : "Confirm Payment"}
             </Button>
           </DialogFooter>
         </DialogContent>

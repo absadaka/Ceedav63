@@ -88,22 +88,26 @@ async function recalcPaid(invoiceId: string) {
     .where(eq(invoicesTable.id, invoiceId));
 
   if (status === "paid" && inv.job_id) {
-    const [job] = await db.select({ status: jobsTable.status, tenant_id: jobsTable.tenant_id })
+    const [job] = await db.select({ status: jobsTable.status, tenant_id: jobsTable.tenant_id, type: jobsTable.type })
       .from(jobsTable)
       .where(eq(jobsTable.id, inv.job_id))
       .limit(1);
     if (job && (job.status === "invoiced" || job.status === "paid")) {
-      await db.update(jobsTable).set({
-        status: "delivered",
-        updated_at: new Date(),
-      }).where(eq(jobsTable.id, inv.job_id));
-      await db.insert(jobStatusHistoryTable).values({
-        job_id:      inv.job_id,
-        tenant_id:   job.tenant_id,
-        from_status: job.status,
-        to_status:   "delivered",
-        note:        "Auto-advanced after invoice paid",
-      });
+      // Quick repairs end at "paid" (their final step); regular jobs advance to "delivered".
+      const target = job.type === "quick_repair" ? "paid" : "delivered";
+      if (job.status !== target) {
+        await db.update(jobsTable).set({
+          status: target,
+          updated_at: new Date(),
+        }).where(eq(jobsTable.id, inv.job_id));
+        await db.insert(jobStatusHistoryTable).values({
+          job_id:      inv.job_id,
+          tenant_id:   job.tenant_id,
+          from_status: job.status,
+          to_status:   target,
+          note:        "Auto-advanced after invoice paid",
+        });
+      }
     }
   }
 }
@@ -350,7 +354,23 @@ router.get("/", async (req, res) => {
       .limit(limit)
       .offset(offset);
 
-    return res.json({ data: rows });
+    // Attach payment methods used on each invoice (for the "Payment" column)
+    const ids = rows.map(r => r.id);
+    const pmtRows = ids.length
+      ? await db
+          .select({ invoice_id: paymentsTable.invoice_id, method: paymentsTable.method, paid_at: paymentsTable.paid_at })
+          .from(paymentsTable)
+          .where(inArray(paymentsTable.invoice_id, ids))
+          .orderBy(asc(paymentsTable.paid_at))
+      : [];
+    const methodsByInvoice = new Map<string, string[]>();
+    for (const p of pmtRows) {
+      const arr = methodsByInvoice.get(p.invoice_id) ?? [];
+      if (!arr.includes(p.method)) arr.push(p.method);
+      methodsByInvoice.set(p.invoice_id, arr);
+    }
+
+    return res.json({ data: rows.map(r => ({ ...r, payment_methods: methodsByInvoice.get(r.id) ?? [] })) });
   } catch (err) {
     console.error("GET /invoices", err);
     return res.status(500).json({ error: "Internal server error" });
