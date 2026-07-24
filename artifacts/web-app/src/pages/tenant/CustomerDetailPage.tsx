@@ -376,8 +376,8 @@ export default function CustomerDetailPage() {
             <TabsList className="mb-4">
               <TabsTrigger value="vehicles">Vehicles ({vehicles.length})</TabsTrigger>
               <TabsTrigger value="bookings">Bookings ({history.bookings.length})</TabsTrigger>
-              <TabsTrigger value="quotations">Quotes ({history.quotations.length})</TabsTrigger>
               <TabsTrigger value="jobs">Jobs ({history.jobs.length})</TabsTrigger>
+              <TabsTrigger value="quotations">Quotes ({history.quotations.length})</TabsTrigger>
               <TabsTrigger value="invoices">Invoices ({history.invoices.length})</TabsTrigger>
             </TabsList>
 
@@ -452,7 +452,11 @@ export default function CustomerDetailPage() {
                     </thead>
                     <tbody>
                       {history.quotations.map(q => (
-                        <tr key={q.id} className="border-b border-border last:border-0 hover:bg-muted/20">
+                        <tr
+                          key={q.id}
+                          onClick={() => navigate(`/quotations/${q.id}`)}
+                          className="border-b border-border last:border-0 hover:bg-muted/20 cursor-pointer transition-colors"
+                        >
                           <td className="px-3 py-3">
                             <p className="font-mono text-xs">{q.ref}</p>
                             <p className="text-[11px] text-muted-foreground">{fmtDate(q.created_at)}</p>
@@ -523,7 +527,11 @@ export default function CustomerDetailPage() {
                     </thead>
                     <tbody>
                       {history.invoices.map(inv => (
-                        <tr key={inv.id} className="border-b border-border last:border-0 hover:bg-muted/20">
+                        <tr
+                          key={inv.id}
+                          onClick={() => navigate(`/invoices/${inv.id}`)}
+                          className="border-b border-border last:border-0 hover:bg-muted/20 cursor-pointer transition-colors"
+                        >
                           <td className="px-3 py-3">
                             <p className="font-mono text-xs">{inv.ref}</p>
                             <p className="text-[11px] text-muted-foreground">{fmtDate(inv.created_at)}</p>
