@@ -5,6 +5,7 @@ import {
   clientsTable, vehiclesTable, bookingsTable, jobsTable, invoicesTable,
   planCatalogTable, supportTicketsTable,
 } from "@workspace/db";
+import { invalidateAllTenants } from "../lib/authCache.js";
 import {
   eq, ilike, isNull, count, desc, and, or, sql, ne, sum, asc,
 } from "drizzle-orm";
@@ -445,6 +446,8 @@ router.patch("/admin/tenants/:id", async (req, res) => {
     .returning();
 
   if (!updated) return res.status(404).json({ error: "Tenant not found" });
+
+  invalidateAllTenants();
 
   await db.insert(auditLogsTable).values({
     tenant_id:   id,

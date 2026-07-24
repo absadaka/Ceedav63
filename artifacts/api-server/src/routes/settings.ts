@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
+import { getCachedTenantBySlug, invalidateTenantSlug } from "../lib/authCache.js";
 import {
   tenantsTable, tenantSettingsTable, integrationsTable, catalogItemsTable,
   planCatalogTable,
@@ -13,8 +14,7 @@ const router = Router();
 /* ─── helpers ─────────────────────────────────────────────────────────── */
 
 async function getTenant(slug: string) {
-  const [t] = await db.select().from(tenantsTable).where(eq(tenantsTable.slug, slug)).limit(1);
-  return t ?? null;
+  return getCachedTenantBySlug(slug);
 }
 
 async function getOrCreateSettings(tenantId: string) {
@@ -165,6 +165,8 @@ router.patch("/settings/business", async (req: AuthRequest, res) => {
       updated_at: new Date(),
     })
     .where(eq(tenantsTable.id, tenant.id));
+
+  invalidateTenantSlug(slug);
 
   await getOrCreateSettings(tenant.id);
   await db

@@ -6,6 +6,7 @@ import {
   quotationsTable, quoteLineItemsTable, jobsTable, jobPartsTable,
   bookingsTable, catalogItemsTable, jobStatusHistoryTable,
 } from "@workspace/db";
+import { getCachedTenantBySlug } from "../lib/authCache.js";
 import { quoteAdvancePaymentsTable } from "@workspace/db";
 import { syncDraftInvoicesForQuotation } from "./invoices.js";
 import { sendEmail, quotationEmailHtml, generateQuoteActionToken, verifyQuoteActionToken, quoteActionResultHtml } from "../services/email.js";
@@ -18,8 +19,7 @@ import type { AuthRequest } from "../middleware/requireTenant.js";
 const router = Router();
 
 async function resolveTenant(slug: string) {
-  const [t] = await db.select({ id: tenantsTable.id, name: tenantsTable.name, currency: tenantsTable.currency, phone: tenantsTable.phone, email: tenantsTable.email, address: tenantsTable.address, vat_number: tenantsTable.vat_number }).from(tenantsTable).where(eq(tenantsTable.slug, slug)).limit(1);
-  return t ?? null;
+  return getCachedTenantBySlug(slug);
 }
 
 /* ─── Totals recalc helper ────────────────────────────────────────────────── */

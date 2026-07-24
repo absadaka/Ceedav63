@@ -1,7 +1,10 @@
 import { Request, Response, NextFunction } from "express";
 import { createHash } from "crypto";
-import { db, tenantsTable, usersTable, sessionsTable } from "@workspace/db";
-import { eq, and, isNull, gt } from "drizzle-orm";
+import {
+  getCachedSessionUserId,
+  getCachedTenantBySlug,
+  getCachedTenantUser,
+} from "../lib/authCache.js";
 
 export interface TenantContext {
   id: string;
@@ -89,34 +92,20 @@ export async function requireTenant(
     }
 
     const tokenHash = createHash("sha256").update(rawToken).digest("hex");
-    const now = new Date();
 
-    const [session] = await db
-      .select({ user_id: sessionsTable.user_id })
-      .from(sessionsTable)
-      .where(
-        and(
-          eq(sessionsTable.token_hash, tokenHash),
-          gt(sessionsTable.expires_at, now)
-        )
-      )
-      .limit(1);
+    // 2+3. Session and tenant lookups are independent — run them in
+    // parallel (each is cached with a short TTL, see lib/authCache.ts).
+    const [userId, tenant] = await Promise.all([
+      getCachedSessionUserId(tokenHash),
+      getCachedTenantBySlug(tenantSlug),
+    ]);
 
-    if (!session) {
+    if (!userId) {
       res.status(401).json({
         error: "Session expired. Please sign in again.",
       });
       return;
     }
-
-    const userId = session.user_id;
-
-    // 3. Resolve tenant by slug
-    const [tenant] = await db
-      .select()
-      .from(tenantsTable)
-      .where(eq(tenantsTable.slug, tenantSlug))
-      .limit(1);
 
     if (!tenant) {
       res.status(404).json({ error: "Tenant not found." });
@@ -129,18 +118,8 @@ export async function requireTenant(
       return;
     }
 
-    // 4. Verify user belongs to tenant
-    const [user] = await db
-      .select()
-      .from(usersTable)
-      .where(
-        and(
-          eq(usersTable.id, userId),
-          eq(usersTable.tenant_id, tenant.id),
-          isNull(usersTable.deleted_at)
-        )
-      )
-      .limit(1);
+    // 4. Verify user belongs to tenant (cached)
+    const user = await getCachedTenantUser(userId, tenant.id);
 
     if (!user) {
       res.status(403).json({
