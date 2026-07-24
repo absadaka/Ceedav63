@@ -5,16 +5,12 @@ import {
   db, tenantsTable, clientsTable, vehiclesTable,
   bookingsTable, quotationsTable, jobsTable, invoicesTable, usersTable,
 } from "@workspace/db";
+import { getCachedTenantBySlug } from "../lib/authCache.js";
 
 const router = Router();
 
 async function resolveTenant(slug: string) {
-  const [t] = await db
-    .select({ id: tenantsTable.id, currency: tenantsTable.currency })
-    .from(tenantsTable)
-    .where(eq(tenantsTable.slug, slug))
-    .limit(1);
-  return t ?? null;
+  return getCachedTenantBySlug(slug);
 }
 
 /* ─── LIST ───────────────────────────────────────────────────────────────── */

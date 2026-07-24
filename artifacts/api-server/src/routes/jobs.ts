@@ -9,6 +9,7 @@ import {
   catalogItemsTable, quoteAdvancePaymentsTable,
   invoicesTable, invoiceLineItemsTable, paymentsTable,
 } from "@workspace/db";
+import { getCachedTenantBySlug } from "../lib/authCache.js";
 import { sendSms, sendWhatsApp, jobStatusSmsBody, NOTIFIABLE_JOB_STATUSES } from "../services/sms.js";
 import { ObjectStorageService } from "../lib/objectStorage.js";
 import type { AuthRequest } from "../middleware/requireTenant.js";
@@ -19,8 +20,7 @@ const objectStorageService = new ObjectStorageService();
 /* ─── helpers ─────────────────────────────────────────────────────────────── */
 
 async function resolveTenant(slug: string) {
-  const [t] = await db.select().from(tenantsTable).where(eq(tenantsTable.slug, slug)).limit(1);
-  return t ?? null;
+  return getCachedTenantBySlug(slug);
 }
 
 const VALID_STATUSES = ["new", "waiting", "in_progress", "waiting_parts", "on_hold", "qc", "completed", "invoiced", "paid", "delivered", "cancelled"] as const;

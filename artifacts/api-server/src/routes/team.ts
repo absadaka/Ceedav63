@@ -4,6 +4,7 @@ import { scryptSync, randomBytes } from "crypto";
 import {
   db, tenantsTable, usersTable, userInvitesTable,
 } from "@workspace/db";
+import { getCachedTenantBySlug, invalidateUser } from "../lib/authCache.js";
 import { sendEmail, teamInviteEmailHtml } from "../services/email.js";
 import type { AuthRequest } from "../middleware/requireTenant.js";
 import type { Response } from "express";
@@ -11,8 +12,7 @@ import type { Response } from "express";
 const router = Router();
 
 async function resolveTenant(slug: string) {
-  const [t] = await db.select().from(tenantsTable).where(eq(tenantsTable.slug, slug)).limit(1);
-  return t ?? null;
+  return getCachedTenantBySlug(slug);
 }
 
 const TENANT_ROLES = [
@@ -199,6 +199,7 @@ router.post("/invite", async (req: AuthRequest, res) => {
             created_by:    invitedBy ?? null,
           })
           .where(eq(usersTable.id, softDeleted.id));
+        invalidateUser(softDeleted.id);
       } else {
         await db.insert(usersTable).values({
           tenant_id:     tenant.id,
@@ -282,6 +283,8 @@ router.patch("/:userId/role", async (req: AuthRequest, res) => {
       .where(eq(usersTable.id, req.params.userId))
       .returning({ id: usersTable.id, role: usersTable.role });
 
+    invalidateUser(req.params.userId, tenant.id);
+
     return res.json({ user: updated });
   } catch (err) {
     console.error("PATCH /team/:userId/role", err);
@@ -328,6 +331,8 @@ router.patch("/:userId/status", async (req: AuthRequest, res) => {
       .where(eq(usersTable.id, req.params.userId))
       .returning({ id: usersTable.id, is_active: usersTable.is_active });
 
+    invalidateUser(req.params.userId, tenant.id);
+
     return res.json({ user: updated });
   } catch (err) {
     console.error("PATCH /team/:userId/status", err);
@@ -367,6 +372,8 @@ router.delete("/:userId", async (req: AuthRequest, res) => {
       .update(usersTable)
       .set({ deleted_at: new Date(), updated_at: new Date() })
       .where(eq(usersTable.id, req.params.userId));
+
+    invalidateUser(req.params.userId, tenant.id);
 
     return res.json({ ok: true });
   } catch (err) {

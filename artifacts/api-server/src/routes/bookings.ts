@@ -5,14 +5,14 @@ import {
   db, tenantsTable, clientsTable, vehiclesTable, usersTable,
   bookingsTable, bookingActivityTable,
 } from "@workspace/db";
+import { getCachedTenantBySlug } from "../lib/authCache.js";
 import { sendEmail, bookingConfirmationEmailHtml } from "../services/email.js";
 import { sendSms, sendWhatsApp, bookingConfirmationSmsBody } from "../services/sms.js";
 
 const router = Router();
 
 async function resolveTenant(slug: string) {
-  const [t] = await db.select({ id: tenantsTable.id, name: tenantsTable.name, currency: tenantsTable.currency }).from(tenantsTable).where(eq(tenantsTable.slug, slug)).limit(1);
-  return t ?? null;
+  return getCachedTenantBySlug(slug);
 }
 
 const VALID_STATUSES = [

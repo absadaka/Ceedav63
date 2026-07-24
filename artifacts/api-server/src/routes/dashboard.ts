@@ -12,6 +12,7 @@ import {
   quotationsTable,
   invoicesTable,
 } from "@workspace/db";
+import { getCachedTenantBySlug } from "../lib/authCache.js";
 
 const router = Router();
 
@@ -27,12 +28,8 @@ router.get("/dashboard", async (req, res) => {
   try {
     const slug = (req.query["tenant"] as string) || "demo-workshop";
 
-    /* ── Resolve tenant ─────────────────────────────────────────────── */
-    const [tenant] = await db
-      .select({ id: tenantsTable.id, name: tenantsTable.name, currency: tenantsTable.currency })
-      .from(tenantsTable)
-      .where(eq(tenantsTable.slug, slug))
-      .limit(1);
+    /* ── Resolve tenant (cached) ────────────────────────────────────── */
+    const tenant = await getCachedTenantBySlug(slug);
 
     if (!tenant) return res.status(404).json({ error: "Tenant not found" });
 

@@ -7,6 +7,7 @@ import {
   invoicesTable, invoiceLineItemsTable, paymentsTable,
   quotationsTable, quoteLineItemsTable,
 } from "@workspace/db";
+import { getCachedTenantBySlug } from "../lib/authCache.js";
 import { sendEmail, invoiceEmailHtml } from "../services/email.js";
 import { sendSms, sendWhatsApp, invoiceSmsBody } from "../services/sms.js";
 import { getUncachableStripeClient } from "../services/stripeClient.js";
@@ -17,8 +18,7 @@ import type { AuthRequest } from "../middleware/requireTenant.js";
 const router = Router();
 
 async function resolveTenant(slug: string) {
-  const [t] = await db.select().from(tenantsTable).where(eq(tenantsTable.slug, slug)).limit(1);
-  return t ?? null;
+  return getCachedTenantBySlug(slug);
 }
 
 /* ─── recalculate invoice totals ─────────────────────────────────────────── */

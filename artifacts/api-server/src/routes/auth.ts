@@ -3,6 +3,7 @@ import { scrypt, timingSafeEqual, createHash, randomBytes } from "crypto";
 import { db, usersTable, tenantsTable, sessionsTable, passwordResetTokensTable, emailVerificationTokensTable } from "@workspace/db";
 import { eq, and, isNull, gt } from "drizzle-orm";
 import { sendEmail, passwordResetEmailHtml, emailVerificationEmailHtml } from "../services/email.js";
+import { invalidateSession, clearSessionCache } from "../lib/authCache.js";
 
 // APP_URL must be set to https://www.ceeda.me in production secrets.
 // The bare domain (ceeda.me) is not served — only www resolves — so email links must use www.
@@ -257,6 +258,7 @@ router.post("/auth/logout", async (req, res) => {
         .update(sessionsTable)
         .set({ expires_at: new Date() })
         .where(eq(sessionsTable.token_hash, tokenHash));
+      invalidateSession(tokenHash);
     }
     return res.json({ ok: true });
   } catch (err) {
@@ -447,6 +449,10 @@ router.post("/auth/reset-password", async (req, res) => {
       .update(sessionsTable)
       .set({ expires_at: now })
       .where(eq(sessionsTable.user_id, record.user_id));
+
+    // Session cache is keyed by token hash and reset only knows the user id,
+    // so drop the whole cache to make the revocation take effect immediately.
+    clearSessionCache();
 
     return res.json({ ok: true });
   } catch (err) {
