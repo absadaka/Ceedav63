@@ -8,6 +8,7 @@ import {
   quotationsTable, quoteLineItemsTable,
 } from "@workspace/db";
 import { getCachedTenantBySlug } from "../lib/authCache.js";
+import { retryOnSeqConflict, withTenantSeqLock, type SeqTx } from "../lib/seqInsert.js";
 import { sendEmail, invoiceEmailHtml } from "../services/email.js";
 import { sendSms, sendWhatsApp, invoiceSmsBody } from "../services/sms.js";
 import { getUncachableStripeClient } from "../services/stripeClient.js";
@@ -210,8 +211,11 @@ export async function syncDraftInvoicesForJob(jobId: string, tenantId: string) {
 }
 
 /* ─── next sequence ──────────────────────────────────────────────────────── */
-async function nextSeq(tenantId: string) {
-  const [r] = await db
+// NOTE: max(seq)+1 is racy under concurrency. Every insert that assigns seq
+// must go through retryOnSeqConflict(), which retries on the
+// invoices_tenant_seq_uq (tenant_id, seq) unique-constraint violation.
+async function nextSeq(tenantId: string, tx: SeqTx | typeof db = db) {
+  const [r] = await tx
     .select({ max: sql<number>`coalesce(max(${invoicesTable.seq}), 0)` })
     .from(invoicesTable)
     .where(eq(invoicesTable.tenant_id, tenantId));
@@ -405,8 +409,6 @@ router.post("/from-job/:jobId", async (req, res) => {
       .limit(1);
     if (!job) return res.status(404).json({ error: "Job not found" });
 
-    const seq = await nextSeq(tenant.id);
-    const ref = makeRef(seq);
     const taxRate = parseFloat((req.body as any).tax_rate ?? "5");
 
     const techNotes = await db
@@ -450,21 +452,26 @@ router.post("/from-job/:jobId", async (req, res) => {
       }
     }
 
-    const [inv] = await db.insert(invoicesTable).values({
-      tenant_id:    tenant.id,
-      seq,
-      ref,
-      job_id:       job.id,
-      quotation_id: job.quotation_id ?? undefined,
-      client_id:    job.client_id ?? undefined,
-      vehicle_id:   job.vehicle_id ?? undefined,
-      status:       "draft",
-      tax_rate:     approvedQuotation?.tax_rate ?? taxRate.toFixed(2),
-      discount:     approvedQuotation?.discount ?? undefined,
-      notes:        notesText,
-      due_at:       (req.body as any).due_at ? new Date((req.body as any).due_at) : null,
-      advance_from_quotation: advanceFromQuotation,
-    }).returning();
+    const inv = await retryOnSeqConflict(() => withTenantSeqLock(tenant.id, async (tx) => {
+      const seq = await nextSeq(tenant.id, tx);
+      const ref = makeRef(seq);
+      const [row] = await tx.insert(invoicesTable).values({
+        tenant_id:    tenant.id,
+        seq,
+        ref,
+        job_id:       job.id,
+        quotation_id: job.quotation_id ?? undefined,
+        client_id:    job.client_id ?? undefined,
+        vehicle_id:   job.vehicle_id ?? undefined,
+        status:       "draft",
+        tax_rate:     approvedQuotation?.tax_rate ?? taxRate.toFixed(2),
+        discount:     approvedQuotation?.discount ?? undefined,
+        notes:        notesText,
+        due_at:       (req.body as any).due_at ? new Date((req.body as any).due_at) : null,
+        advance_from_quotation: advanceFromQuotation,
+      }).returning();
+      return row;
+    }));
 
     // Line-item source priority:
     // 1. Approved quotation — the invoice must mirror what the customer
@@ -532,7 +539,7 @@ router.post("/from-job/:jobId", async (req, res) => {
     if (totalCents > 0) {
       const paymentResult = await createStripePaymentLink({
         invoiceId: inv.id,
-        invoiceRef: ref,
+        invoiceRef: inv.ref,
         totalCents,
         currency: tenantCurrency,
         tenantId: tenant.id,
@@ -757,22 +764,24 @@ router.post("/", async (req, res) => {
 
     const { client_id, vehicle_id, job_id, quotation_id, tax_rate, due_at, notes } = req.body as Record<string, string>;
 
-    const seq = await nextSeq(tenant.id);
-    const ref = makeRef(seq);
-
-    const [inv] = await db.insert(invoicesTable).values({
-      tenant_id:    tenant.id,
-      seq,
-      ref,
-      client_id:    client_id    ?? null,
-      vehicle_id:   vehicle_id   ?? null,
-      job_id:       job_id       ?? null,
-      quotation_id: quotation_id ?? null,
-      tax_rate:     tax_rate     ?? "5.00",
-      due_at:       due_at ? new Date(due_at) : null,
-      notes:        notes ?? null,
-      status:       "draft",
-    }).returning();
+    const inv = await retryOnSeqConflict(() => withTenantSeqLock(tenant.id, async (tx) => {
+      const seq = await nextSeq(tenant.id, tx);
+      const ref = makeRef(seq);
+      const [row] = await tx.insert(invoicesTable).values({
+        tenant_id:    tenant.id,
+        seq,
+        ref,
+        client_id:    client_id    ?? null,
+        vehicle_id:   vehicle_id   ?? null,
+        job_id:       job_id       ?? null,
+        quotation_id: quotation_id ?? null,
+        tax_rate:     tax_rate     ?? "5.00",
+        due_at:       due_at ? new Date(due_at) : null,
+        notes:        notes ?? null,
+        status:       "draft",
+      }).returning();
+      return row;
+    }));
 
     return res.status(201).json({ invoice: inv });
   } catch (err) {

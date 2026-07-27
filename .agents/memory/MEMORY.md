@@ -4,3 +4,4 @@
 - [Production domain is www-only](prod-domain-www-only.md) — bare ceeda.me refuses connections; APP_URL and all email links must use https://www.ceeda.me
 - [Admin cookie vs tenant token auth](admin-cookie-vs-tenant-token-auth.md) — admin console only trusts the HttpOnly admin_session cookie; new login methods must issue it server-side
 - [API auth cache](api-auth-cache.md) — DB is in eu-west-1 (~165ms/round-trip); tenant/session/user lookups go through 30s TTL caches; mutations must invalidate
+- [Per-tenant seq assignment](tenant-seq-assignment.md) — seq inserts need advisory lock + 23505 retry via seqInsert.ts; retry alone fails with a remote DB

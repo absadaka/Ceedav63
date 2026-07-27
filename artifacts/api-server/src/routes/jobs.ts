@@ -10,6 +10,7 @@ import {
   invoicesTable, invoiceLineItemsTable, paymentsTable,
 } from "@workspace/db";
 import { getCachedTenantBySlug } from "../lib/authCache.js";
+import { retryOnSeqConflict, withTenantSeqLock } from "../lib/seqInsert.js";
 import { sendSms, sendWhatsApp, jobStatusSmsBody, NOTIFIABLE_JOB_STATUSES } from "../services/sms.js";
 import { ObjectStorageService } from "../lib/objectStorage.js";
 import type { AuthRequest } from "../middleware/requireTenant.js";
@@ -639,27 +640,30 @@ router.post("/", async (req, res) => {
     }
 
     if (type === "quick_repair" && !quotation_id) {
-      const [{ qSeq }] = await db
-        .select({ qSeq: sql<number>`cast(coalesce(max(seq), 0) + 1 as int)` })
-        .from(quotationsTable)
-        .where(eq(quotationsTable.tenant_id, tenant.id));
-      const qYear = new Date().getFullYear();
-      const qRef  = `QT-${qYear}-${String(qSeq).padStart(4, "0")}`;
+      const quotation = await retryOnSeqConflict(() => withTenantSeqLock(tenant.id, async (tx) => {
+        const [{ qSeq }] = await tx
+          .select({ qSeq: sql<number>`cast(coalesce(max(seq), 0) + 1 as int)` })
+          .from(quotationsTable)
+          .where(eq(quotationsTable.tenant_id, tenant.id));
+        const qYear = new Date().getFullYear();
+        const qRef  = `QT-${qYear}-${String(qSeq).padStart(4, "0")}`;
 
-      const [quotation] = await db
-        .insert(quotationsTable)
-        .values({
-          tenant_id:  tenant.id,
-          seq:        qSeq,
-          ref:        qRef,
-          client_id:  client_id  || undefined,
-          vehicle_id: vehicle_id || undefined,
-          advisor_id: advisor_id || undefined,
-          tax_rate:   "5.00",
-          status:     "draft",
-          notes:      null,
-        })
-        .returning();
+        const [row] = await tx
+          .insert(quotationsTable)
+          .values({
+            tenant_id:  tenant.id,
+            seq:        qSeq,
+            ref:        qRef,
+            client_id:  client_id  || undefined,
+            vehicle_id: vehicle_id || undefined,
+            advisor_id: advisor_id || undefined,
+            tax_rate:   "5.00",
+            status:     "draft",
+            notes:      null,
+          })
+          .returning();
+        return row;
+      }));
 
       await db.update(jobsTable)
         .set({ quotation_id: quotation.id, updated_at: new Date() })
