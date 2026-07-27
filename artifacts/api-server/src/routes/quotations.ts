@@ -7,6 +7,7 @@ import {
   bookingsTable, catalogItemsTable, jobStatusHistoryTable,
 } from "@workspace/db";
 import { getCachedTenantBySlug } from "../lib/authCache.js";
+import { retryOnSeqConflict, withTenantSeqLock } from "../lib/seqInsert.js";
 import { quoteAdvancePaymentsTable } from "@workspace/db";
 import { syncDraftInvoicesForQuotation } from "./invoices.js";
 import { sendEmail, quotationEmailHtml, generateQuoteActionToken, verifyQuoteActionToken, quoteActionResultHtml } from "../services/email.js";
@@ -480,32 +481,35 @@ router.post("/", async (req, res) => {
       expires_at,
     } = req.body;
 
-    const [{ seq }] = await db
-      .select({ seq: sql<number>`cast(coalesce(max(seq), 0) + 1 as int)` })
-      .from(quotationsTable)
-      .where(eq(quotationsTable.tenant_id, tenant.id));
+    const quotation = await retryOnSeqConflict(() => withTenantSeqLock(tenant.id, async (tx) => {
+      const [{ seq }] = await tx
+        .select({ seq: sql<number>`cast(coalesce(max(seq), 0) + 1 as int)` })
+        .from(quotationsTable)
+        .where(eq(quotationsTable.tenant_id, tenant.id));
 
-    const year = new Date().getFullYear();
-    const ref  = `QT-${year}-${String(seq).padStart(4, "0")}`;
+      const year = new Date().getFullYear();
+      const ref  = `QT-${year}-${String(seq).padStart(4, "0")}`;
 
-    const [quotation] = await db
-      .insert(quotationsTable)
-      .values({
-        tenant_id:       tenant.id,
-        seq,
-        ref,
-        client_id:       client_id      || null,
-        vehicle_id:      vehicle_id     || null,
-        advisor_id:      advisor_id     || null,
-        booking_id:      booking_id     || null,
-        estimated_hours: estimated_hours ? String(estimated_hours) : null,
-        notes:           notes          || null,
-        internal_note:   internal_note  || null,
-        tax_rate:        String(tax_rate),
-        expires_at:      expires_at ? new Date(expires_at) : null,
-        status: "draft",
-      })
-      .returning();
+      const [row] = await tx
+        .insert(quotationsTable)
+        .values({
+          tenant_id:       tenant.id,
+          seq,
+          ref,
+          client_id:       client_id      || null,
+          vehicle_id:      vehicle_id     || null,
+          advisor_id:      advisor_id     || null,
+          booking_id:      booking_id     || null,
+          estimated_hours: estimated_hours ? String(estimated_hours) : null,
+          notes:           notes          || null,
+          internal_note:   internal_note  || null,
+          tax_rate:        String(tax_rate),
+          expires_at:      expires_at ? new Date(expires_at) : null,
+          status: "draft",
+        })
+        .returning();
+      return row;
+    }));
 
     res.status(201).json({ quotation });
   } catch (e: any) {
@@ -539,28 +543,31 @@ router.post("/from-job/:jobId", async (req, res) => {
       }
     }
 
-    const [{ seq }] = await db
-      .select({ seq: sql<number>`cast(coalesce(max(seq), 0) + 1 as int)` })
-      .from(quotationsTable)
-      .where(eq(quotationsTable.tenant_id, tenant.id));
+    const quotation = await retryOnSeqConflict(() => withTenantSeqLock(tenant.id, async (tx) => {
+      const [{ seq }] = await tx
+        .select({ seq: sql<number>`cast(coalesce(max(seq), 0) + 1 as int)` })
+        .from(quotationsTable)
+        .where(eq(quotationsTable.tenant_id, tenant.id));
 
-    const year = new Date().getFullYear();
-    const ref  = `QT-${year}-${String(seq).padStart(4, "0")}`;
+      const year = new Date().getFullYear();
+      const ref  = `QT-${year}-${String(seq).padStart(4, "0")}`;
 
-    const [quotation] = await db
-      .insert(quotationsTable)
-      .values({
-        tenant_id:  tenant.id,
-        seq,
-        ref,
-        client_id:  job.client_id  ?? undefined,
-        vehicle_id: job.vehicle_id ?? undefined,
-        advisor_id: job.advisor_id ?? undefined,
-        tax_rate:   "5.00",
-        status:     "draft",
-        notes:      null,
-      })
-      .returning();
+      const [row] = await tx
+        .insert(quotationsTable)
+        .values({
+          tenant_id:  tenant.id,
+          seq,
+          ref,
+          client_id:  job.client_id  ?? undefined,
+          vehicle_id: job.vehicle_id ?? undefined,
+          advisor_id: job.advisor_id ?? undefined,
+          tax_rate:   "5.00",
+          status:     "draft",
+          notes:      null,
+        })
+        .returning();
+      return row;
+    }));
 
     const jobParts = await db
       .select()

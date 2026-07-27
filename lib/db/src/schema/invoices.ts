@@ -1,5 +1,5 @@
 import {
-  pgTable, text, timestamp, uuid, integer, numeric, index, pgEnum
+  pgTable, text, timestamp, uuid, integer, numeric, index, pgEnum, unique
 } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
@@ -52,6 +52,7 @@ export const invoicesTable = pgTable("invoices", {
   updated_by:   uuid("updated_by").references(() => usersTable.id, { onDelete: "set null" }),
 }, (t) => [
   index("invoices_tenant_idx").on(t.tenant_id),
+  unique("invoices_tenant_seq_uq").on(t.tenant_id, t.seq),
   index("invoices_client_idx").on(t.client_id),
   index("invoices_status_idx").on(t.status),
   index("invoices_job_idx").on(t.job_id),
