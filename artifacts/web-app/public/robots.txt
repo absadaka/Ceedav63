@@ -1,0 +1,34 @@
+User-agent: *
+Allow: /
+
+# Block internal application routes
+Disallow: /api/
+Disallow: /auth
+Disallow: /auth/
+Disallow: /register
+Disallow: /dashboard
+Disallow: /customers
+Disallow: /clients
+Disallow: /vehicles
+Disallow: /bookings
+Disallow: /quotations
+Disallow: /inspections
+Disallow: /jobs
+Disallow: /quick-repairs
+Disallow: /invoices
+Disallow: /team
+Disallow: /settings
+Disallow: /account
+Disallow: /logout
+
+# Block all per-tenant app routes
+Disallow: /*/login
+Disallow: /*/logout
+Disallow: /*/forgot-password
+Disallow: /*/reset-password
+Disallow: /*/verify-email
+Disallow: /*/re-auth
+Disallow: /*/account/
+Disallow: /*/admin/
+
+Sitemap: https://www.ceeda.me/sitemap.xml

@@ -23,9 +23,4 @@ BASE_PATH = "/"
 
 [services.production]
 build = ["pnpm", "--filter", "@workspace/web-app", "run", "build"]
-publicDir = "artifacts/web-app/dist/public"
-serve = "static"
-
-[[services.production.rewrites]]
-from = "/*"
-to = "/index.html"
+run = ["pnpm", "--filter", "@workspace/web-app", "run", "start"]
