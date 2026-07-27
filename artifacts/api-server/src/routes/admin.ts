@@ -145,7 +145,7 @@ async function requirePlatformAdmin(req: any, res: any, next: any) {
   if (!tokenData?.userId) return res.status(401).json({ error: "Session expired." });
 
   const user = await db
-    .select({ id: usersTable.id, role: usersTable.role, is_active: usersTable.is_active })
+    .select({ id: usersTable.id, role: usersTable.role, name: usersTable.name, is_active: usersTable.is_active })
     .from(usersTable)
     .where(
       and(
