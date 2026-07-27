@@ -12,25 +12,16 @@ const REF_OFFSET = 1000;
 
 /* ─── helpers ────────────────────────────────────────────────────────────── */
 
-async function requirePlatformAdmin(req: any, res: any, next: any) {
-  const adminId = req.headers["x-admin-id"] as string | undefined;
-  if (!adminId) return res.status(401).json({ error: "Not authenticated." });
-  const [user] = await db
-    .select({ id: usersTable.id, role: usersTable.role, name: usersTable.name, is_active: usersTable.is_active })
-    .from(usersTable)
-    .where(
-      and(
-        eq(usersTable.id, adminId),
-        isNull(usersTable.tenant_id),
-        isNull(usersTable.deleted_at),
-        sql`${usersTable.role} IN ('platform_admin','platform_support','platform_readonly','platform_finance')`,
-      ),
-    )
-    .limit(1);
-  if (!user || !user.is_active) {
-    return res.status(401).json({ error: "Session expired." });
+/**
+ * Admin requests reach this router only after the admin router's global
+ * guard (routes/admin.ts) has already verified the HttpOnly admin_session
+ * cookie and attached the platform-staff user to req.adminUser.
+ * Never trust client-supplied headers for admin identity.
+ */
+function requirePlatformAdmin(req: any, res: any, next: any) {
+  if (!req.adminUser?.id) {
+    return res.status(401).json({ error: "Not authenticated." });
   }
-  req.adminUser = user;
   next();
 }
 
