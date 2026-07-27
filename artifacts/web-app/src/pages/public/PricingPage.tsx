@@ -1,7 +1,7 @@
 import { Link } from "wouter";
 import { CheckCircle2, Minus, ArrowRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 import { CtaBanner } from "@/components/CtaBanner";
@@ -36,6 +36,27 @@ function planColor(p: Plan) {
 
 export default function PricingPage() {
   const [annual, setAnnual] = useState(false);
+
+  useEffect(() => {
+    const schema = {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": faqs.map(([q, a]) => ({
+        "@type": "Question",
+        "name": q,
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": a,
+        },
+      })),
+    };
+    const el = document.createElement("script");
+    el.type = "application/ld+json";
+    el.id = "ld-faq-page";
+    el.textContent = JSON.stringify(schema);
+    document.head.appendChild(el);
+    return () => { document.getElementById("ld-faq-page")?.remove(); };
+  }, []);
 
   const { data, isLoading } = useQuery<{ plans: Plan[] }>({
     queryKey: ["public-plans"],

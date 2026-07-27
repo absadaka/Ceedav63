@@ -578,6 +578,31 @@ function CtaSection() {
 }
 
 export default function LandingPage() {
+  useEffect(() => {
+    const schema = {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "CEEDA",
+      "url": "https://www.ceeda.me/",
+      "applicationCategory": "BusinessApplication",
+      "operatingSystem": "Web, iOS, Android",
+      "description": "Automotive workshop management software. Manage bookings, job cards, technicians, and invoices in one place.",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD",
+        "description": "14-day free trial on every plan"
+      },
+      "publisher": { "@id": "https://www.ceeda.me/#organization" }
+    };
+    const el = document.createElement("script");
+    el.type = "application/ld+json";
+    el.id = "ld-software-application";
+    el.textContent = JSON.stringify(schema);
+    document.head.appendChild(el);
+    return () => { document.getElementById("ld-software-application")?.remove(); };
+  }, []);
+
   return (
     <div>
       <AnnouncementBanner />

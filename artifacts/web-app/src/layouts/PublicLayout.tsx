@@ -93,6 +93,9 @@ function FeaturesMegaMenu() {
     <div className="relative" ref={ref}>
       <button
         onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-haspopup="true"
+        aria-controls="features-megamenu"
         className={cn(
           "flex items-center gap-1 px-3 py-1.5 text-sm rounded-md transition-colors",
           open
@@ -105,7 +108,7 @@ function FeaturesMegaMenu() {
       </button>
 
       {open && (
-        <div className="absolute top-full left-0 mt-2 z-50">
+        <div id="features-megamenu" role="region" aria-label="Features menu" className="absolute top-full left-0 mt-2 z-50">
           <div className="rounded-2xl border border-border bg-white shadow-xl p-3 flex gap-3">
             <ColumnList items={featuresCol1} />
             <ColumnList items={featuresCol2} />
