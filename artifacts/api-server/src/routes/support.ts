@@ -184,6 +184,30 @@ router.get("/support/tickets", async (req: AuthRequest, res) => {
 });
 
 /* ─────────────────────────────────────────────────────────────────────────
+   GET /support/notifications   — unread platform-reply count (tenant-scoped)
+   Used by the tenant top-bar bell. Requires: tenant middleware.
+───────────────────────────────────────────────────────────────────────── */
+router.get("/support/notifications", async (req: AuthRequest, res) => {
+  const tenant = req.tenant!;
+  const [row] = await db
+    .select({ cnt: sql<number>`count(distinct ${supportTicketsTable.id})` })
+    .from(supportTicketsTable)
+    .innerJoin(
+      supportTicketMessagesTable,
+      eq(supportTicketMessagesTable.ticket_id, supportTicketsTable.id),
+    )
+    .where(and(
+      eq(supportTicketsTable.tenant_id, tenant.id),
+      eq(supportTicketMessagesTable.author_type, "platform"),
+      or(
+        isNull(supportTicketsTable.tenant_last_read_at),
+        sql`${supportTicketMessagesTable.created_at} > ${supportTicketsTable.tenant_last_read_at}`,
+      )!,
+    ));
+  return res.json({ unread: Number(row?.cnt ?? 0) });
+});
+
+/* ─────────────────────────────────────────────────────────────────────────
    GET /support/tickets/:id   — single ticket + thread (tenant-scoped)
    Marks tenant_last_read_at = now.
    Requires: tenant middleware (x-session-token + ?tenant=<slug>)
@@ -232,12 +256,18 @@ router.get("/support/tickets/:id", async (req: AuthRequest, res) => {
   // Mark thread as read for this tenant — but only up to the timestamp of the
   // last message we actually returned. This prevents clearing unread for a
   // platform reply inserted between the fetch above and this update.
-  const lastReturnedAt = messages.length > 0
-    ? messages[messages.length - 1].created_at
-    : ticket.created_at;
+  // NOTE: set the marker via SQL (not a JS Date) — JS Dates only carry
+  // millisecond precision while Postgres timestamps have microseconds, so a
+  // round-tripped value would compare as *earlier* than the message it came
+  // from and the unread flag would never clear.
+  const lastReturnedId = messages.length > 0 ? messages[messages.length - 1].id : null;
   await db
     .update(supportTicketsTable)
-    .set({ tenant_last_read_at: lastReturnedAt as Date })
+    .set({
+      tenant_last_read_at: lastReturnedId
+        ? sql`(select created_at from ${supportTicketMessagesTable} where id = ${lastReturnedId})`
+        : sql`${supportTicketsTable.created_at}`,
+    })
     .where(eq(supportTicketsTable.id, id));
 
   return res.json({ ticket, messages });
