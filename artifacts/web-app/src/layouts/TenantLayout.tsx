@@ -305,7 +305,7 @@ function TopBar({
   onMobileMenuToggle: () => void;
   onSearchOpen: () => void;
 }) {
-  const { user, isManager } = useAuth();
+  const { user } = useAuth();
   const [, navigate] = useLocation();
   const shopName = tenantName ?? user?.tenantName ?? "My Workshop";
   const shopInitials = initials(shopName);
@@ -316,7 +316,7 @@ function TopBar({
   const prefix = tenantSlug ? `/${tenantSlug}` : "";
   const [supportOpen, setSupportOpen] = useState(false);
 
-  // Unread support replies — owners/admins only.
+  // Unread support replies — visible to all authenticated tenant users.
   const API = import.meta.env.BASE_URL.replace(/\/$/, "");
   const { data: notif } = useQuery<{ unread: number }>({
     queryKey: ["tenant-support-notifications", tenantSlug],
@@ -325,8 +325,8 @@ function TopBar({
       if (!r.ok) return { unread: 0 };
       return r.json();
     },
-    enabled: !!user && isManager && !!tenantSlug,
-    refetchInterval: 30_000,
+    enabled: !!user && !!tenantSlug,
+    refetchInterval: 15_000,
   });
   const unread = notif?.unread ?? 0;
 
