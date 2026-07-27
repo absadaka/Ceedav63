@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { SupportDialog } from "@/components/SupportDialog";
 import { LifeBuoy } from "lucide-react";
 import { Link, useLocation } from "wouter";
@@ -304,7 +305,8 @@ function TopBar({
   onMobileMenuToggle: () => void;
   onSearchOpen: () => void;
 }) {
-  const { user } = useAuth();
+  const { user, isManager } = useAuth();
+  const [, navigate] = useLocation();
   const shopName = tenantName ?? user?.tenantName ?? "My Workshop";
   const shopInitials = initials(shopName);
   const logoUrl = tenantLogoUrl ?? user?.tenantLogoUrl;
@@ -313,6 +315,20 @@ function TopBar({
   const userInitials = initials(userName);
   const prefix = tenantSlug ? `/${tenantSlug}` : "";
   const [supportOpen, setSupportOpen] = useState(false);
+
+  // Unread support replies — owners/admins only.
+  const API = import.meta.env.BASE_URL.replace(/\/$/, "");
+  const { data: notif } = useQuery<{ unread: number }>({
+    queryKey: ["tenant-support-notifications", tenantSlug],
+    queryFn: async () => {
+      const r = await fetch(`${API}/api/support/notifications?tenant=${tenantSlug}`);
+      if (!r.ok) return { unread: 0 };
+      return r.json();
+    },
+    enabled: !!user && isManager && !!tenantSlug,
+    refetchInterval: 30_000,
+  });
+  const unread = notif?.unread ?? 0;
 
   return (
     <header className="h-[52px] flex items-center justify-between px-4 bg-background border-b border-border shrink-0 gap-3">
@@ -381,10 +397,15 @@ function TopBar({
           variant="ghost"
           size="icon"
           className="w-8 h-8 relative text-muted-foreground"
-          aria-label="Notifications"
+          aria-label={unread > 0 ? `${unread} new support ${unread === 1 ? "reply" : "replies"}` : "Notifications"}
+          onClick={() => navigate(`/settings/support${tenantSlug ? `?tenant=${tenantSlug}` : ""}`)}
         >
           <Bell className="w-[17px] h-[17px]" />
-          <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-primary rounded-full" />
+          {unread > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-semibold flex items-center justify-center tabular-nums">
+              {unread > 99 ? "99+" : unread}
+            </span>
+          )}
         </Button>
 
         <SupportDialog open={supportOpen} onOpenChange={setSupportOpen} />
