@@ -47,7 +47,7 @@ router.get("/admin/analytics/summary", async (req, res) => {
   const days = Math.min(Number(req.query.days) || 7, 365);
 
   try {
-    const [main, prev, active24h, newVsRet, sessions] = await Promise.all([
+    const [main, prev, activeRes, newVsRet, sessions] = await Promise.all([
       hogql(
         `SELECT count() AS pageviews, count(distinct person_id) AS visitors, count(distinct session_id) AS sessions
          FROM events
@@ -91,7 +91,7 @@ router.get("/admin/analytics/summary", async (req, res) => {
 
     const [pageviews, visitors, sessionCount] = main.results[0] ?? [0, 0, 0];
     const [prevPv, prevVis, prevSess]         = prev.results[0] ?? [0, 0, 0];
-    const active24h                           = active24h.results[0]?.[0] ?? 0;
+    const active24h                           = activeRes.results[0]?.[0] ?? 0;
     const [newUsers, retUsers]                = newVsRet.results[0] ?? [0, 0];
     const avgSessionSecs                      = sessions.results[0]?.[0] ?? 0;
 
