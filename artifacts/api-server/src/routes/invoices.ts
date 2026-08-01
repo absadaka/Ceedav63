@@ -93,22 +93,21 @@ async function recalcPaid(invoiceId: string) {
       .from(jobsTable)
       .where(eq(jobsTable.id, inv.job_id))
       .limit(1);
-    if (job && (job.status === "invoiced" || job.status === "paid")) {
-      // Quick repairs end at "paid" (their final step); regular jobs advance to "delivered".
-      const target = job.type === "quick_repair" ? "paid" : "delivered";
-      if (job.status !== target) {
-        await db.update(jobsTable).set({
-          status: target,
-          updated_at: new Date(),
-        }).where(eq(jobsTable.id, inv.job_id));
-        await db.insert(jobStatusHistoryTable).values({
-          job_id:      inv.job_id,
-          tenant_id:   job.tenant_id,
-          from_status: job.status,
-          to_status:   target,
-          note:        "Auto-advanced after invoice paid",
-        });
-      }
+    // Quick repairs auto-advance to "paid" (their final step) when the invoice is paid.
+    // Regular service jobs require the user to manually press "Deliver the Vehicle" —
+    // paying the invoice only unlocks that button; it does not skip the step.
+    if (job && job.type === "quick_repair" && job.status === "invoiced") {
+      await db.update(jobsTable).set({
+        status: "paid",
+        updated_at: new Date(),
+      }).where(eq(jobsTable.id, inv.job_id));
+      await db.insert(jobStatusHistoryTable).values({
+        job_id:      inv.job_id,
+        tenant_id:   job.tenant_id,
+        from_status: job.status,
+        to_status:   "paid",
+        note:        "Auto-advanced after invoice paid",
+      });
     }
   }
 }
