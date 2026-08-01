@@ -1562,28 +1562,6 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                           {inv && (
                             <button
                               onClick={() => {
-                                if (!invPaid) {
-                                  setMarkPaidInvoiceId(inv.id);
-                                  setMarkPaidMethod("cash");
-                                  setMarkPaidOpen(true);
-                                }
-                              }}
-                              disabled={invPaid}
-                              title={invPaid ? "Payment already recorded" : "Record payment for this invoice"}
-                              className={cn(
-                                "w-full h-10 rounded-xl border-2 transition-colors flex items-center justify-center gap-2",
-                                invPaid
-                                  ? "border-green-200 bg-green-50 text-green-400 cursor-not-allowed opacity-60"
-                                  : "border-green-600 bg-green-600 text-white hover:bg-green-700 hover:border-green-700 hover:shadow-lg hover:scale-[1.03]"
-                              )}
-                            >
-                              <CheckCircle2 className="w-4 h-4" />
-                              <span className="text-xs font-bold">{invPaid ? "Payment Recorded" : "Mark as Paid"}</span>
-                            </button>
-                          )}
-                          {inv && (
-                            <button
-                              onClick={() => {
                                 setShareChannels({ sms: false, whatsapp: false, email: false });
                                 setShowShareInvoice(true);
                               }}
