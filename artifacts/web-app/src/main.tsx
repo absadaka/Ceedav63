@@ -2,6 +2,19 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./index.css";
 import { getSession } from "@/hooks/useAuth";
+import posthog from "posthog-js";
+
+// Initialise PostHog analytics (only when the key is provided)
+const POSTHOG_KEY  = import.meta.env.VITE_POSTHOG_KEY  as string | undefined;
+const POSTHOG_HOST = import.meta.env.VITE_POSTHOG_HOST as string | undefined;
+if (POSTHOG_KEY) {
+  posthog.init(POSTHOG_KEY, {
+    api_host: POSTHOG_HOST ?? "https://us.i.posthog.com",
+    person_profiles: "identified_only",
+    capture_pageview: true,
+    capture_pageleave: true,
+  });
+}
 
 /* ─────────────────────────────────────────────────────────────────────────
    Global fetch interceptor: automatically injects x-session-token header and

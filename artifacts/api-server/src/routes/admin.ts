@@ -1183,4 +1183,8 @@ router.put("/admin/plans/:id", requirePlatformAdmin, async (req: any, res) => {
   return res.json({ plan: { ...updated, features: updated.features as string[] } });
 });
 
+// ─── Analytics (PostHog proxy) ───────────────────────────────────────────────
+import analyticsRouter from "./adminAnalytics.js";
+router.use("/", analyticsRouter);
+
 export default router;

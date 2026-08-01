@@ -25,6 +25,7 @@ import RevenueAnalyticsPage from "@/pages/subscriptions/RevenueAnalyticsPage";
 import ChurnPage from "@/pages/subscriptions/ChurnPage";
 import PlatformSettingsPage from "@/pages/settings/PlatformSettingsPage";
 import AdminUsersPage from "@/pages/settings/AdminUsersPage";
+import TrafficAnalyticsPage from "@/pages/TrafficAnalyticsPage";
 import NotFoundPage from "@/pages/not-found";
 
 const queryClient = new QueryClient({
@@ -106,6 +107,7 @@ function ProtectedRouter() {
         <GuardedRoute path="/subscriptions/addons"   component={AddOnsPage} />
         <GuardedRoute path="/subscriptions/revenue"  component={RevenueAnalyticsPage} />
         <GuardedRoute path="/subscriptions/churn"    component={ChurnPage} />
+        <GuardedRoute path="/analytics/traffic"      component={TrafficAnalyticsPage} />
         <GuardedRoute path="/settings/general"       component={PlatformSettingsPage} />
         <GuardedRoute path="/settings/users"         component={AdminUsersPage} />
         <Route component={NotFoundPage} />
