@@ -1536,23 +1536,40 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                       const hasInvoice = !!inv;
                       const isSent = hasInvoice && inv.status !== "draft";
                       return (
-                        <button
-                          onClick={() => {
-                            if (hasInvoice) {
-                              setShareChannels({ sms: false, whatsapp: false, email: false });
-                              setShowShareInvoice(true);
-                            } else {
-                              createInvoiceMutation.mutate();
-                            }
-                          }}
-                          disabled={createInvoiceMutation.isPending || sendInvoiceMutation.isPending}
-                          className="w-full h-10 rounded-xl border-2 border-[#161aff] bg-[#161aff] text-white transition-colors flex items-center justify-center gap-2 disabled:opacity-50 hover:bg-[#1014cc] hover:border-[#1014cc] hover:shadow-lg hover:scale-[1.03]"
-                        >
-                          {hasInvoice ? <Send className="w-4 h-4" /> : <Receipt className="w-4 h-4" />}
-                          <span className="text-xs font-bold">
-                            {createInvoiceMutation.isPending ? "Creating…" : sendInvoiceMutation.isPending ? "Sending…" : isSent ? "Resend Invoice" : hasInvoice ? "Send Invoice" : "Create Invoice"}
-                          </span>
-                        </button>
+                        <div className="flex flex-col gap-2 w-full">
+                          {isSent && (
+                            <button
+                              onClick={() => moveToNext()}
+                              disabled={moveStatusMutation.isPending}
+                              className="w-full h-10 rounded-xl border-2 border-[#161aff] bg-[#161aff] text-white transition-colors flex items-center justify-center gap-2 disabled:opacity-50 hover:bg-[#1014cc] hover:border-[#1014cc] hover:shadow-lg hover:scale-[1.03]"
+                            >
+                              <CheckCircle2 className="w-4 h-4" />
+                              <span className="text-xs font-bold">{moveStatusMutation.isPending ? "Updating…" : "Invoice Sent"}</span>
+                            </button>
+                          )}
+                          <button
+                            onClick={() => {
+                              if (hasInvoice) {
+                                setShareChannels({ sms: false, whatsapp: false, email: false });
+                                setShowShareInvoice(true);
+                              } else {
+                                createInvoiceMutation.mutate();
+                              }
+                            }}
+                            disabled={createInvoiceMutation.isPending || sendInvoiceMutation.isPending}
+                            className={cn(
+                              "w-full h-10 rounded-xl border-2 transition-colors flex items-center justify-center gap-2 disabled:opacity-50",
+                              isSent
+                                ? "bg-transparent border-[#161aff]/40 text-[#161aff] hover:border-[#161aff] hover:bg-[#161aff]/5"
+                                : "border-[#161aff] bg-[#161aff] text-white hover:bg-[#1014cc] hover:border-[#1014cc] hover:shadow-lg hover:scale-[1.03]"
+                            )}
+                          >
+                            {hasInvoice ? <Send className="w-4 h-4" /> : <Receipt className="w-4 h-4" />}
+                            <span className="text-xs font-bold">
+                              {createInvoiceMutation.isPending ? "Creating…" : sendInvoiceMutation.isPending ? "Sending…" : isSent ? "Resend Invoice" : hasInvoice ? "Send Invoice" : "Create Invoice"}
+                            </span>
+                          </button>
+                        </div>
                       );
                     })() : job.status === "invoiced" ? (() => {
                       const inv = (invoices as any[])[0];
