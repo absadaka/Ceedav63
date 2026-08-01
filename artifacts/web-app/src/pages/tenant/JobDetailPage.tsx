@@ -1535,61 +1535,52 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                       const inv = (invoices as any[])[0];
                       const hasInvoice = !!inv;
                       const isSent = hasInvoice && inv.status !== "draft";
-                      const invPaid = hasInvoice && inv.status === "paid";
                       return (
-                        <div className="flex flex-col gap-2 w-full">
-                          <button
-                            onClick={() => { if (invPaid) moveStatus("invoiced"); }}
-                            disabled={!invPaid || moveStatusMutation.isPending}
-                            title={invPaid ? "Payment recorded — advance to next step" : "Payment not yet recorded on the invoice"}
-                            className={cn(
-                              "w-full h-10 rounded-xl border-2 transition-colors flex items-center justify-center gap-2 disabled:cursor-not-allowed",
-                              invPaid
-                                ? "border-[#161aff] bg-[#161aff] text-white hover:bg-[#1014cc] hover:border-[#1014cc] hover:shadow-lg hover:scale-[1.03]"
-                                : "border-[#161aff]/30 bg-transparent text-[#161aff]/40 opacity-60"
-                            )}
-                          >
-                            <CheckCircle2 className="w-4 h-4" />
-                            <span className="text-xs font-bold">Mark as Paid</span>
-                          </button>
-                          <button
-                            onClick={() => {
-                              if (hasInvoice) {
-                                setShareChannels({ sms: false, whatsapp: false, email: false });
-                                setShowShareInvoice(true);
-                              } else {
-                                createInvoiceMutation.mutate();
-                              }
-                            }}
-                            disabled={createInvoiceMutation.isPending || sendInvoiceMutation.isPending}
-                            className="w-full h-10 rounded-xl border-2 border-[#161aff] bg-[#161aff] text-white transition-colors flex items-center justify-center gap-2 disabled:opacity-50 hover:bg-[#1014cc] hover:border-[#1014cc] hover:shadow-lg hover:scale-[1.03]"
-                          >
-                            {hasInvoice ? <Send className="w-4 h-4" /> : <Receipt className="w-4 h-4" />}
-                            <span className="text-xs font-bold">
-                              {createInvoiceMutation.isPending ? "Creating…" : sendInvoiceMutation.isPending ? "Sending…" : isSent ? "Resend Invoice" : hasInvoice ? "Send Invoice" : "Create Invoice"}
-                            </span>
-                          </button>
-                        </div>
+                        <button
+                          onClick={() => {
+                            if (hasInvoice) {
+                              setShareChannels({ sms: false, whatsapp: false, email: false });
+                              setShowShareInvoice(true);
+                            } else {
+                              createInvoiceMutation.mutate();
+                            }
+                          }}
+                          disabled={createInvoiceMutation.isPending || sendInvoiceMutation.isPending}
+                          className="w-full h-10 rounded-xl border-2 border-[#161aff] bg-[#161aff] text-white transition-colors flex items-center justify-center gap-2 disabled:opacity-50 hover:bg-[#1014cc] hover:border-[#1014cc] hover:shadow-lg hover:scale-[1.03]"
+                        >
+                          {hasInvoice ? <Send className="w-4 h-4" /> : <Receipt className="w-4 h-4" />}
+                          <span className="text-xs font-bold">
+                            {createInvoiceMutation.isPending ? "Creating…" : sendInvoiceMutation.isPending ? "Sending…" : isSent ? "Resend Invoice" : hasInvoice ? "Send Invoice" : "Create Invoice"}
+                          </span>
+                        </button>
                       );
                     })() : job.status === "invoiced" ? (() => {
                       const inv = (invoices as any[])[0];
                       const invPaid = !!inv && inv.status === "paid";
                       return (
                         <div className="flex flex-col gap-2 w-full">
-                          <button
-                              onClick={() => { if (invPaid) moveStatus("delivered"); }}
-                              disabled={!invPaid || moveStatusMutation.isPending}
-                              title={invPaid ? "Payment recorded — advance to next step" : "Payment not yet recorded"}
+                          {inv && (
+                            <button
+                              onClick={() => {
+                                if (!invPaid) {
+                                  setMarkPaidInvoiceId(inv.id);
+                                  setMarkPaidMethod("cash");
+                                  setMarkPaidOpen(true);
+                                }
+                              }}
+                              disabled={invPaid}
+                              title={invPaid ? "Payment already recorded" : "Record payment for this invoice"}
                               className={cn(
-                                "w-full h-10 rounded-xl border-2 transition-colors flex items-center justify-center gap-2 disabled:cursor-not-allowed",
+                                "w-full h-10 rounded-xl border-2 transition-colors flex items-center justify-center gap-2",
                                 invPaid
-                                  ? "border-[#161aff] bg-[#161aff] text-white hover:bg-[#1014cc] hover:border-[#1014cc] hover:shadow-lg hover:scale-[1.03]"
-                                  : "border-[#161aff]/30 bg-transparent text-[#161aff]/40 opacity-60"
+                                  ? "border-green-200 bg-green-50 text-green-400 cursor-not-allowed opacity-60"
+                                  : "border-green-600 bg-green-600 text-white hover:bg-green-700 hover:border-green-700 hover:shadow-lg hover:scale-[1.03]"
                               )}
                             >
                               <CheckCircle2 className="w-4 h-4" />
-                              <span className="text-xs font-bold">Mark as Paid</span>
+                              <span className="text-xs font-bold">{invPaid ? "Payment Recorded" : "Mark as Paid"}</span>
                             </button>
+                          )}
                           {inv && (
                             <button
                               onClick={() => {
