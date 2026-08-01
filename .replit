@@ -34,6 +34,8 @@ channel = "stable-25_05"
 [userenv.shared]
 EMAIL_FROM_DOMAIN = "ceeda.me"
 ADMIN_SESSION_SECRET = "38cc07aee658dbf99bc3987f88abc2d9ef4669d6696e0221a66caf55eb4af4cb"
+POSTHOG_PROJECT_ID = "238238"
+VITE_POSTHOG_KEY = "phc_BK3m8rXkpL75jCLYVT9rfdJiZeKcM6kCYSsTfjsPdM4z"
 
 [userenv.production]
 APP_URL = "https://www.ceeda.me"
