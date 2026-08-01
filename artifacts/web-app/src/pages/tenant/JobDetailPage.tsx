@@ -1534,31 +1534,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                     })() : job.status === "completed" ? (() => {
                       const inv = (invoices as any[])[0];
                       const hasInvoice = !!inv;
-                      const invPaid = hasInvoice && inv.status === "paid";
                       const isSent = hasInvoice && inv.status !== "draft";
-                      // Invoice already paid while job was still in "completed" —
-                      // skip straight to the delivery buttons.
-                      if (invPaid) {
-                        return (
-                          <div className="flex flex-col gap-2 w-full">
-                            <button
-                              disabled
-                              className="w-full h-10 rounded-xl border-2 border-green-200 bg-green-50 text-green-400 cursor-not-allowed opacity-60 flex items-center justify-center gap-2"
-                            >
-                              <CheckCircle2 className="w-4 h-4" />
-                              <span className="text-xs font-bold">Payment Recorded</span>
-                            </button>
-                            <button
-                              onClick={() => moveStatus("delivered")}
-                              disabled={moveStatusMutation.isPending}
-                              className="w-full h-10 rounded-xl border-2 border-[#161aff] bg-[#161aff] text-white transition-colors flex items-center justify-center gap-2 disabled:opacity-50 hover:bg-[#1014cc] hover:border-[#1014cc] hover:shadow-lg hover:scale-[1.03]"
-                            >
-                              <Truck className="w-4 h-4" />
-                              <span className="text-xs font-bold">{moveStatusMutation.isPending ? "Updating…" : "Deliver the Vehicle"}</span>
-                            </button>
-                          </div>
-                        );
-                      }
                       return (
                         <button
                           onClick={() => {
