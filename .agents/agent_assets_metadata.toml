@@ -11,3 +11,10 @@ id = "lbHbgo6Hndod4XzMqfisw"
 uri = "file://attached_assets/extracted/thumbnail.jpeg"
 type = "image"
 title = "Logo reference (extracted from your PPTX)"
+
+[[outputs]]
+id = "Bt-CSIHhFc8iZPcwAWINR"
+uri = "file://docs/qa/CEEDA_QA_Handover.md"
+type = "text"
+title = "CEEDA — QA Handover Documentation"
+description = "Complete QA handover doc: roles, user journeys, feature inventory, forms, test scenarios, known limitations, browser support, and a full QA checklist. Ready to share with an external QA engineer."
