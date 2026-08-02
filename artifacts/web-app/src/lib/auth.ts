@@ -1,6 +1,8 @@
 // Auth service abstraction — swap StubAuthService for a real implementation
 // when backend is live. All callers only reference IAuthService.
 
+import { identifyUser, resetAnalytics, trackEvent } from "@/lib/analytics";
+
 /* ─── Types ─────────────────────────────────────────────────────────────── */
 
 export type AuthMethod =
@@ -231,6 +233,13 @@ class StubAuthService implements IAuthService {
       tenantLogoUrl: data.tenant?.logoUrl,
     });
 
+    identifyUser(user.email, {
+      name: user.name,
+      role: user.role,
+      tenant_slug: user.tenantSlug,
+    });
+    trackEvent("login_success", { method: "password", tenant_slug: user.tenantSlug });
+
     return { user, session: { ...MOCK_SESSION } };
   }
 
@@ -258,6 +267,7 @@ class StubAuthService implements IAuthService {
       } catch { /* ignore network errors on logout */ }
     }
     clearSession();
+    resetAnalytics();
   }
 
   async listSessions() { await delay(); return MOCK_SESSIONS; }
