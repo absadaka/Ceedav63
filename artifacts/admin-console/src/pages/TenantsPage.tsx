@@ -12,10 +12,11 @@ import { cn } from "@/lib/utils";
 const API = "/api";
 
 const STATUS_FILTERS = ["All", "Active", "Trial", "Suspended", "Cancelled"] as const;
-const PLAN_FILTERS   = ["All plans", "Starter", "Professional", "Enterprise"] as const;
 
 type TenantStatus = "trial" | "active" | "suspended" | "cancelled";
-type TenantPlan   = "starter" | "professional" | "enterprise";
+type TenantPlan   = string;
+
+interface CatalogPlan { plan_key: string; name: string }
 
 interface Tenant {
   id: string; slug: string; name: string; plan: TenantPlan; status: TenantStatus;
@@ -41,7 +42,7 @@ function statusBadge(status: TenantStatus) {
 }
 
 function planBadge(plan: TenantPlan) {
-  const map: Record<TenantPlan, string> = {
+  const map: Record<string, string> = {
     starter:      "bg-muted text-muted-foreground",
     professional: "bg-primary/10 text-primary",
     enterprise:   "bg-purple-100 text-purple-700",
@@ -75,6 +76,21 @@ export default function TenantsPage() {
   const [planFilter, setPlanFilter]     = useState("All plans");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch]           = useState("");
+  const [catalogPlans, setCatalogPlans] = useState<CatalogPlan[]>([]);
+
+  useEffect(() => {
+    fetch(`${API}/admin/plans`)
+      .then((r) => r.json())
+      .then((d) => setCatalogPlans(
+        (d.plans ?? []).map((p: any) => ({ plan_key: p.plan_key, name: p.name })),
+      ))
+      .catch(() => setCatalogPlans([]));
+  }, []);
+
+  const planFilters: { key: string; label: string }[] = [
+    { key: "All plans", label: "All plans" },
+    ...catalogPlans.map((p) => ({ key: p.plan_key, label: p.name })),
+  ];
 
   const fetchTenants = useCallback(async () => {
     setLoading(true);
@@ -82,7 +98,7 @@ export default function TenantsPage() {
       const params = new URLSearchParams();
       if (search) params.set("search", search);
       if (statusFilter !== "All") params.set("status", statusFilter.toLowerCase());
-      if (planFilter !== "All plans") params.set("plan", planFilter.toLowerCase());
+      if (planFilter !== "All plans") params.set("plan", planFilter);
       params.set("limit", "100");
       const res  = await fetch(`${API}/admin/tenants?${params}`);
       const data = await res.json();
@@ -153,18 +169,18 @@ export default function TenantsPage() {
 
         {/* Plan filter */}
         <div className="flex items-center gap-1 text-sm ml-auto">
-          {PLAN_FILTERS.map((f) => (
+          {planFilters.map((f) => (
             <button
-              key={f}
-              onClick={() => setPlanFilter(f)}
+              key={f.key}
+              onClick={() => setPlanFilter(f.key)}
               className={cn(
                 "px-2.5 py-1 rounded-md text-xs transition-colors",
-                planFilter === f
+                planFilter === f.key
                   ? "bg-primary/10 text-primary font-medium"
                   : "text-muted-foreground hover:text-foreground hover:bg-muted/60",
               )}
             >
-              {f}
+              {f.label}
             </button>
           ))}
         </div>

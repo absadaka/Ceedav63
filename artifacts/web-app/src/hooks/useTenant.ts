@@ -4,7 +4,7 @@ export interface Tenant {
   id: string;
   slug: string;
   name: string;
-  plan: "starter" | "professional" | "enterprise";
+  plan: string; // plan_key from plan_catalog (dynamic — no hard-coded plan union)
   status: "active" | "trial" | "suspended";
   timezone: string;
   currency: string;

@@ -22,7 +22,9 @@ import { cn } from "@/lib/utils";
 const API = "/api";
 
 type TenantStatus = "active" | "trial" | "suspended" | "cancelled";
-type TenantPlan   = "starter" | "professional" | "enterprise";
+type TenantPlan   = string;
+
+interface CatalogPlan { plan_key: string; name: string }
 
 interface User {
   id: string; name: string; email: string; role: string;
@@ -43,7 +45,7 @@ const STATUS_META: Record<TenantStatus, { label: string; color: string; icon: Re
   cancelled: { label: "Cancelled", color: "text-red-700 bg-red-50 border-red-200",             icon: XCircle },
 };
 
-const PLAN_META: Record<TenantPlan, { label: string; color: string }> = {
+const PLAN_META: Record<string, { label: string; color: string }> = {
   starter:      { label: "Starter",      color: "text-muted-foreground bg-muted" },
   professional: { label: "Professional", color: "text-primary bg-primary/10" },
   enterprise:   { label: "Enterprise",   color: "text-purple-700 bg-purple-100" },
@@ -82,6 +84,14 @@ function EditPlanStatusDialog({ open, onClose, tenant }: {
   const [plan, setPlan]     = useState<TenantPlan>(tenant.plan);
   const [status, setStatus] = useState<TenantStatus>(tenant.status);
 
+  const { data: plansData } = useQuery<{ plans: CatalogPlan[] }>({
+    queryKey: ["admin-plans"],
+    queryFn: () => fetch(`${API}/admin/plans`).then((r) => r.json()),
+    staleTime: 60_000,
+  });
+  const catalogPlans = plansData?.plans ?? [];
+  const planInCatalog = catalogPlans.some((p) => p.plan_key === plan);
+
   const mutation = useMutation({
     mutationFn: () => fetch(`${API}/admin/tenants/${tenant.id}`, {
       method: "PATCH", headers: { "Content-Type": "application/json" },
@@ -107,9 +117,12 @@ function EditPlanStatusDialog({ open, onClose, tenant }: {
             <Select value={plan} onValueChange={(v) => setPlan(v as TenantPlan)}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="starter">Starter</SelectItem>
-                <SelectItem value="professional">Professional</SelectItem>
-                <SelectItem value="enterprise">Enterprise</SelectItem>
+                {catalogPlans.map((p) => (
+                  <SelectItem key={p.plan_key} value={p.plan_key}>{p.name}</SelectItem>
+                ))}
+                {!planInCatalog && plan && (
+                  <SelectItem value={plan} className="capitalize">{plan}</SelectItem>
+                )}
               </SelectContent>
             </Select>
           </div>
@@ -279,7 +292,8 @@ export default function TenantDetailPage() {
   }
 
   const statusMeta = STATUS_META[tenant.status] ?? STATUS_META.active;
-  const planMeta   = PLAN_META[tenant.plan]   ?? PLAN_META.starter;
+  const planMeta   = PLAN_META[tenant.plan]
+    ?? { label: tenant.plan, color: "text-muted-foreground bg-muted" };
   const StatusIcon = statusMeta.icon;
 
   return (
