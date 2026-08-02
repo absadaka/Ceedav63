@@ -5,12 +5,19 @@ import { Link } from "wouter";
 
 const API = "/api";
 
+interface PlanInfo {
+  plan_key:      string;
+  name:          string;
+  monthly_price: number;
+}
+
 interface Stats {
   total_tenants: number;
   active_users:  number;
   mrr_estimate:  number;
   by_plan:   Record<string, number>;
   by_status: Record<string, number>;
+  plans:     PlanInfo[];
 }
 
 interface Tenant {
@@ -18,9 +25,7 @@ interface Tenant {
   email: string | null; created_at: string; trial_ends_at: string | null; user_count: number;
 }
 
-const PLAN_PRICES: Record<string, number> = {
-  starter: 0, professional: 149, enterprise: 499,
-};
+const PLAN_COLORS = ["bg-muted-foreground/20", "bg-primary/20", "bg-purple-100", "bg-emerald-100", "bg-amber-100", "bg-blue-100"];
 
 function StatCard({ label, value, sub, icon: Icon, iconColor }: {
   label: string; value: string; sub?: string;
@@ -59,10 +64,27 @@ export default function BillingPage() {
   const byPlan   = stats?.by_plan   ?? {};
   const byStatus = stats?.by_status ?? {};
   const mrr      = stats?.mrr_estimate ?? 0;
-  const paidSubs = (byPlan.professional ?? 0) + (byPlan.enterprise ?? 0);
+
+  // Every plan present in the catalog, plus any plan_key found among tenants
+  // that isn't in the catalog (priced at 0 so it's still visible).
+  const catalogPlans: PlanInfo[] = stats?.plans ?? [];
+  const knownKeys = new Set(catalogPlans.map((p) => p.plan_key));
+  const allPlans: PlanInfo[] = [
+    ...catalogPlans,
+    ...Object.keys(byPlan)
+      .filter((k) => !knownKeys.has(k))
+      .map((k) => ({ plan_key: k, name: k, monthly_price: 0 })),
+  ];
+  const priceMap = new Map(allPlans.map((p) => [p.plan_key, p.monthly_price]));
+
+  const paidSubs = allPlans.reduce(
+    (acc, p) => acc + (p.monthly_price > 0 ? (byPlan[p.plan_key] ?? 0) : 0), 0);
+  const freeSubs = allPlans.reduce(
+    (acc, p) => acc + (p.monthly_price > 0 ? 0 : (byPlan[p.plan_key] ?? 0)), 0);
   const churnTarget = (byStatus.cancelled ?? 0);
 
-  const tenants = (tenantsData?.tenants ?? []).filter((t) => t.plan !== "starter" || t.status !== "trial");
+  const tenants = (tenantsData?.tenants ?? []).filter(
+    (t) => (priceMap.get(t.plan) ?? 0) > 0 || t.status !== "trial");
 
   return (
     <div className="space-y-6">
@@ -87,18 +109,18 @@ export default function BillingPage() {
             <StatCard
               label="Est. MRR"
               value={`AED ${mrr.toLocaleString()}`}
-              sub="Professional + Enterprise"
+              sub="All paid plans"
               icon={CreditCard} iconColor="text-primary"
             />
             <StatCard
               label="Paid subscriptions"
               value={String(paidSubs)}
-              sub={`${byPlan.professional ?? 0} Pro · ${byPlan.enterprise ?? 0} Enterprise`}
+              sub="Tenants on paid plans"
               icon={TrendingUp} iconColor="text-emerald-500"
             />
             <StatCard
               label="Free / Trial"
-              value={String((byPlan.starter ?? 0) + (byStatus.trial ?? 0))}
+              value={String(freeSubs)}
               sub="May convert to paid"
               icon={Building2} iconColor="text-blue-500"
             />
@@ -114,11 +136,11 @@ export default function BillingPage() {
 
       {/* Plan breakdown */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {[
-          { plan: "starter",      label: "Starter",      price: 0,   color: "bg-muted-foreground/20" },
-          { plan: "professional", label: "Professional",  price: 149, color: "bg-primary/20" },
-          { plan: "enterprise",   label: "Enterprise",    price: 499, color: "bg-purple-100" },
-        ].map(({ plan, label, price, color }) => {
+        {allPlans.map((p, i) => {
+          const plan  = p.plan_key;
+          const label = p.name;
+          const price = p.monthly_price;
+          const color = PLAN_COLORS[i % PLAN_COLORS.length];
           const cnt = byPlan[plan] ?? 0;
           const rev = cnt * price;
           return (
@@ -217,7 +239,7 @@ export default function BillingPage() {
                     </span>
                   </td>
                   <td className="px-4 py-3 text-right hidden md:table-cell font-medium text-foreground">
-                    AED {PLAN_PRICES[t.plan] ?? 0}
+                    AED {priceMap.get(t.plan) ?? 0}
                   </td>
                   <td className="px-4 py-3 hidden lg:table-cell text-xs text-muted-foreground">
                     {fmtDate(t.created_at)}

@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { trackEvent, identifyUser } from "@/lib/analytics";
 
 /* ─── Constants ─────────────────────────────────────────────────────────── */
 
@@ -381,7 +382,7 @@ function Step1Account({
         <button
           type="button"
           className="w-full h-12 rounded-xl border border-gray-200 flex items-center justify-center gap-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors"
-          onClick={() => { window.location.href = "/api/auth/google?mode=register"; }}
+          onClick={() => { trackEvent("signup_google_clicked"); window.location.href = "/api/auth/google?mode=register"; }}
         >
           <GoogleIcon /> Continue with Google
         </button>
@@ -935,6 +936,20 @@ export default function RegisterPage() {
   const [email, setEmail]       = useState("");
   const [password, setPassword] = useState("");
 
+  /* Track registration funnel start (once per page load) */
+  useEffect(() => {
+    trackEvent("registration_started", {
+      plan_param: new URLSearchParams(window.location.search).get("plan") ?? undefined,
+    });
+  }, []);
+
+  const STEP_NAMES = ["account", "shop_type", "business", "locale", "services", "launch"];
+  const trackStepCompleted = (completedStep: number) =>
+    trackEvent("signup_step_completed", {
+      step: completedStep,
+      step_name: STEP_NAMES[completedStep - 1],
+    });
+
   /* Prefill from Google OAuth (signup via "Continue with Google") */
   useEffect(() => {
     const g = new URLSearchParams(window.location.search).get("google");
@@ -985,8 +1000,14 @@ export default function RegisterPage() {
 
   const handleShopTypeNext = useCallback(() => {
     setServices(makeServices(shopType as ShopTypeId));
+    trackEvent("signup_step_completed", { step: 2, step_name: "shop_type", shop_type: shopType });
     setStep(3);
   }, [shopType]);
+
+  const selectPlan = useCallback((key: string) => {
+    setPlan(key);
+    trackEvent("plan_selected", { plan_key: key, context: "signup_wizard" });
+  }, []);
 
   const handleSubmit = async () => {
     setSubmitting(true);
@@ -1022,6 +1043,16 @@ export default function RegisterPage() {
       const data = await res.json();
       if (!res.ok) { toast.error(data.error ?? "Something went wrong."); return; }
 
+      /* Conversion! Identify the new user and record the launch */
+      identifyUser(email, { name, tenant_slug: data.slug, role: "owner" });
+      trackEvent("workshop_launched", {
+        plan_key: plan,
+        shop_type: shopType,
+        country,
+        tenant_slug: data.slug,
+        services_count: services.filter((s) => s.enabled).length,
+      });
+
       /* Sign in with the newly created account so session is written */
       try {
         await authService.signIn(email, password, data.slug);
@@ -1052,7 +1083,7 @@ export default function RegisterPage() {
       <div className={cn("mx-auto px-5 pt-28 pb-16 w-full", maxW)}>
         {step === 1 && (
           <Step1Account
-            onNext={() => setStep(2)}
+            onNext={() => { trackStepCompleted(1); setStep(2); }}
             name={name} setName={setName}
             email={email} setEmail={setEmail}
             password={password} setPassword={setPassword}
@@ -1066,7 +1097,7 @@ export default function RegisterPage() {
         )}
         {step === 3 && (
           <Step3Business
-            onNext={() => setStep(4)} onBack={() => setStep(2)}
+            onNext={() => { trackStepCompleted(3); setStep(4); }} onBack={() => setStep(2)}
             shopName={shopName} setShopName={setShopName}
             phone={phone} setPhone={setPhone}
             address={address} setAddress={setAddress}
@@ -1077,7 +1108,7 @@ export default function RegisterPage() {
         )}
         {step === 4 && (
           <Step4Locale
-            onNext={() => setStep(5)} onBack={() => setStep(3)}
+            onNext={() => { trackStepCompleted(4); setStep(5); }} onBack={() => setStep(3)}
             currency={currency} setCurrency={setCurrency}
             timezone={timezone} setTimezone={setTimezone}
             locale={locale} setLocale={setLocale}
@@ -1085,7 +1116,7 @@ export default function RegisterPage() {
         )}
         {step === 5 && (
           <Step5Services
-            onNext={() => setStep(6)} onBack={() => setStep(4)}
+            onNext={() => { trackStepCompleted(5); setStep(6); }} onBack={() => setStep(4)}
             services={services} setServices={setServices}
             currency={currency}
           />
@@ -1093,7 +1124,7 @@ export default function RegisterPage() {
         {step === 6 && (
           <Step6Launch
             onBack={() => setStep(5)} onSubmit={handleSubmit}
-            plan={plan} setPlan={setPlan}
+            plan={plan} setPlan={selectPlan}
             logoPreview={logoPreview}
             setLogoFile={setLogoFile} setLogoPreview={setLogoPreview}
             loading={submitting} shopName={shopName}

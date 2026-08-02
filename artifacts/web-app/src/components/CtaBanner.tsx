@@ -2,6 +2,7 @@ import { Link } from "wouter";
 import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { trackEvent } from "@/lib/analytics";
 
 interface CtaBannerProps {
   title?: string;
@@ -62,6 +63,7 @@ export function CtaBanner({
             <Button
               size="lg"
               className="rounded-full bg-[#0a0a0a] text-white hover:bg-[#0a0a0a]/90 font-medium px-7 h-12 gap-2"
+              onClick={() => trackEvent("cta_clicked", { label: primaryLabel, href: primaryHref, position: "cta_banner_primary" })}
             >
               {primaryLabel}
               <ArrowRight className="w-4 h-4" />
@@ -72,6 +74,7 @@ export function CtaBanner({
               size="lg"
               variant="outline"
               className="rounded-full bg-transparent border-white/40 text-white hover:bg-white/10 hover:text-white font-medium px-7 h-12"
+              onClick={() => trackEvent("cta_clicked", { label: secondaryLabel, href: secondaryHref, position: "cta_banner_secondary" })}
             >
               {secondaryLabel}
             </Button>

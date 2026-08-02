@@ -5,6 +5,7 @@ import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 import { CtaBanner } from "@/components/CtaBanner";
+import { trackEvent } from "@/lib/analytics";
 
 const API = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -151,6 +152,13 @@ export default function PricingPage() {
 
                   <Link href={plan.plan_key === "enterprise" ? "/auth" : `/register?plan=${plan.plan_key}`}>
                     <Button
+                      onClick={() =>
+                        trackEvent("pricing_cta_clicked", {
+                          plan_key: plan.plan_key,
+                          billing: annual ? "annual" : "monthly",
+                          cta: plan.plan_key === "enterprise" ? "talk_to_sales" : "start_free_trial",
+                        })
+                      }
                       variant={plan.badge ? "default" : "outline"}
                       size="sm"
                       className={cn("w-full gap-2 mb-6", plan.badge && "shadow-md shadow-primary/20")}

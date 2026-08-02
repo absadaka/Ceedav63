@@ -11,6 +11,7 @@ interface Stats {
   mrr_estimate:  number;
   by_plan:   Record<string, number>;
   by_status: Record<string, number>;
+  plans?:    { plan_key: string; name: string; monthly_price: number }[];
   support?: {
     open:        number;
     in_progress: number;
@@ -124,7 +125,7 @@ export default function DashboardPage() {
         <StatCard
           label="Est. MRR"
           value={isLoading ? "—" : `AED ${(data?.mrr_estimate ?? 0).toLocaleString()}`}
-          sub="Professional + Enterprise"
+          sub="All paid plans"
           icon={CreditCard} iconColor="text-primary" loading={false}
         />
         <StatCard
@@ -145,9 +146,26 @@ export default function DashboardPage() {
             </div>
           ) : (
             <div className="space-y-3">
-              <PlanBar label="Starter"      count={byPlan.starter      ?? 0} total={totalTenants} color="bg-muted-foreground/40" />
-              <PlanBar label="Professional" count={byPlan.professional ?? 0} total={totalTenants} color="bg-primary" />
-              <PlanBar label="Enterprise"   count={byPlan.enterprise   ?? 0} total={totalTenants} color="bg-purple-500" />
+              {(() => {
+                const PLAN_BAR_COLORS = ["bg-muted-foreground/40", "bg-primary", "bg-purple-500", "bg-emerald-500", "bg-amber-500", "bg-blue-500"];
+                const catalog = data?.plans ?? [];
+                const knownKeys = new Set(catalog.map((p) => p.plan_key));
+                const allPlans = [
+                  ...catalog,
+                  ...Object.keys(byPlan)
+                    .filter((k) => !knownKeys.has(k))
+                    .map((k) => ({ plan_key: k, name: k, monthly_price: 0 })),
+                ];
+                return allPlans.map((p, i) => (
+                  <PlanBar
+                    key={p.plan_key}
+                    label={p.name}
+                    count={byPlan[p.plan_key] ?? 0}
+                    total={totalTenants}
+                    color={PLAN_BAR_COLORS[i % PLAN_BAR_COLORS.length]}
+                  />
+                ));
+              })()}
             </div>
           )}
         </div>

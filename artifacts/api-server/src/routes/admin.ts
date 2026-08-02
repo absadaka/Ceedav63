@@ -187,7 +187,7 @@ function resolveAdminIp(req: any) {
    Platform-level KPIs (total tenants, active users, per-plan breakdown)
 ───────────────────────────────────────────────────────────────────────── */
 router.get("/admin/stats", async (_req, res) => {
-  const [[tenantStats], [userStats], planRows, statusRows, ticketRows, [{ unread }]] = await Promise.all([
+  const [[tenantStats], [userStats], planRows, statusRows, ticketRows, [{ unread }], catalogRows] = await Promise.all([
     db.select({ total: count() })
       .from(tenantsTable)
       .where(isNull(tenantsTable.deleted_at)),
@@ -216,21 +216,42 @@ router.get("/admin/stats", async (_req, res) => {
         isNull(supportTicketsTable.acknowledged_at),
         sql`${supportTicketsTable.status} IN ('open','in_progress','waiting_on_customer')`,
       )),
+
+    db.select({
+        plan_key:      planCatalogTable.plan_key,
+        name:          planCatalogTable.name,
+        monthly_price: planCatalogTable.monthly_price,
+        sort_order:    planCatalogTable.sort_order,
+      })
+      .from(planCatalogTable)
+      .orderBy(asc(planCatalogTable.sort_order)),
   ]);
 
   const byPlan   = Object.fromEntries(planRows.map((r) => [r.plan, Number(r.cnt)]));
   const byStatus = Object.fromEntries(statusRows.map((r) => [r.status, Number(r.cnt)]));
   const byTicket = Object.fromEntries(ticketRows.map((r) => [r.status, Number(r.cnt)]));
 
+  // Price lookup from plan_catalog — the single source of truth for plans.
+  const plans = catalogRows.map((p) => ({
+    plan_key:      p.plan_key,
+    name:          p.name,
+    monthly_price: p.monthly_price != null ? Number(p.monthly_price) : 0,
+  }));
+  const priceMap = new Map(plans.map((p) => [p.plan_key, p.monthly_price]));
+
+  // MRR = every tenant's plan priced from the catalog (unknown plans count as 0).
+  const mrrEstimate = planRows.reduce(
+    (acc, r) => acc + Number(r.cnt) * (priceMap.get(r.plan) ?? 0),
+    0,
+  );
+
   return res.json({
     total_tenants: Number(tenantStats.total),
     active_users:  Number(userStats.total),
     by_plan:       byPlan,
     by_status:     byStatus,
-    mrr_estimate: (
-      (byPlan.professional ?? 0) * 149 +
-      (byPlan.enterprise    ?? 0) * 499
-    ),
+    plans,
+    mrr_estimate:  mrrEstimate,
     support: {
       open:        Number(byTicket.open ?? 0),
       in_progress: Number(byTicket.in_progress ?? 0),
@@ -267,7 +288,7 @@ router.get("/admin/tenants", async (req, res) => {
     conditions.push(eq(tenantsTable.status, status as "trial" | "active" | "suspended" | "cancelled"));
   }
   if (plan && plan !== "all") {
-    conditions.push(eq(tenantsTable.plan, plan as "starter" | "professional" | "enterprise"));
+    conditions.push(eq(tenantsTable.plan, plan));
   }
 
   const where = and(...conditions);

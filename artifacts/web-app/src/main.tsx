@@ -14,6 +14,17 @@ if (POSTHOG_KEY) {
     capture_pageview: true,
     capture_pageleave: true,
   });
+
+  // Identify returning logged-in users so New vs Returning is accurate
+  const existing = getSession();
+  if (existing?.email) {
+    posthog.identify(existing.email, {
+      email: existing.email,
+      name: existing.name,
+      role: existing.role,
+      tenant_slug: existing.tenantSlug,
+    });
+  }
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
