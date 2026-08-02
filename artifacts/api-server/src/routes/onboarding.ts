@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { scryptSync, randomBytes } from "crypto";
-import { db, tenantsTable, usersTable, catalogItemsTable } from "@workspace/db";
+import { db, tenantsTable, usersTable, catalogItemsTable, planCatalogTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { sendEmailVerification } from "./auth.js";
 
@@ -47,7 +47,8 @@ interface OnboardingPayload {
     locale: string;
   };
   services: ServiceItem[];
-  plan: "starter" | "professional" | "enterprise";
+  plan: string; // plan_key from the plan catalog
+
   logo_base64?: string;
 }
 
@@ -119,6 +120,18 @@ router.post("/onboarding", async (req, res) => {
     return res.status(409).json({ error: "An account with this email already exists" });
   }
 
+  /* ── Validate plan against the plan catalog ───────────────────────── */
+  const requestedPlan = plan || "professional";
+  const [catalogPlan] = await db
+    .select({ plan_key: planCatalogTable.plan_key })
+    .from(planCatalogTable)
+    .where(eq(planCatalogTable.plan_key, requestedPlan))
+    .limit(1);
+  if (!catalogPlan) {
+    return res.status(400).json({ error: `Unknown plan: ${requestedPlan}` });
+  }
+  const planKey = catalogPlan.plan_key;
+
   /* ── Generate unique slug ──────────────────────────────────────────── */
   const slug = await uniqueSlug(shop.name);
 
@@ -128,7 +141,7 @@ router.post("/onboarding", async (req, res) => {
     .values({
       slug,
       name: shop.name,
-      plan: plan ?? "professional",
+      plan: planKey,
       status: "trial",
       timezone: locale?.timezone ?? "Asia/Dubai",
       currency: locale?.currency ?? "AED",

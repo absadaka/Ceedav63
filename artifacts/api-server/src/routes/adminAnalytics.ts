@@ -68,14 +68,14 @@ router.get("/admin/analytics/summary", async (req, res) => {
       ),
       hogql(
         `SELECT
-           countIf(is_new = 1) AS new_users,
-           countIf(is_new = 0) AS returning_users
+           countIf(first_seen >= now() - toIntervalDay(${days})) AS new_users,
+           countIf(first_seen <  now() - toIntervalDay(${days})) AS returning_users
          FROM (
-           SELECT person_id,
-                  if(min(timestamp) >= now() - toIntervalDay(${days}), 1, 0) AS is_new
+           SELECT person_id, min(timestamp) AS first_seen
            FROM events
-           WHERE event = '$pageview' AND timestamp >= now() - toIntervalDay(${days})
+           WHERE event = '$pageview'
            GROUP BY person_id
+           HAVING max(timestamp) >= now() - toIntervalDay(${days})
          )`,
         config,
       ),
