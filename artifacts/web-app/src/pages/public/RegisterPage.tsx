@@ -366,7 +366,7 @@ function Step1Account({
         <button
           type="button"
           className="w-full h-12 rounded-xl border border-gray-200 flex items-center justify-center gap-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors"
-          onClick={() => { window.location.href = "/api/auth/google"; }}
+          onClick={() => { window.location.href = "/api/auth/google?mode=register"; }}
         >
           <GoogleIcon /> Continue with Google
         </button>
@@ -919,6 +919,20 @@ export default function RegisterPage() {
   const [name, setName]         = useState("");
   const [email, setEmail]       = useState("");
   const [password, setPassword] = useState("");
+
+  /* Prefill from Google OAuth (signup via "Continue with Google") */
+  useEffect(() => {
+    const g = new URLSearchParams(window.location.search).get("google");
+    if (!g) return;
+    try {
+      const data = JSON.parse(atob(g.replace(/-/g, "+").replace(/_/g, "/")));
+      if (data.email) setEmail(data.email);
+      if (data.name) setName(data.name);
+      toast.success("Signed in with Google — set a password to secure your account.");
+    } catch { /* ignore malformed param */ }
+    // Clean the param from the URL
+    window.history.replaceState({}, "", window.location.pathname);
+  }, []);
 
   const [shopType, setShopType] = useState<ShopTypeId | "">("");
 

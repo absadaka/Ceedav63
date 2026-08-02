@@ -111,11 +111,13 @@ router.get("/auth/google/callback", async (req, res) => {
 
   // Decode state first so we can redirect back to the correct login page on any error
   let tenant = "";
+  let mode = "login";
   if (state) {
     try {
       const [payloadB64] = state.split(".");
       const payload = JSON.parse(Buffer.from(payloadB64, "base64url").toString());
       tenant = payload.tenant ?? "";
+      mode = payload.mode ?? "login";
     } catch { /* ignore */ }
   }
 
@@ -205,10 +207,18 @@ router.get("/auth/google/callback", async (req, res) => {
     }
 
     if (!user) {
-      // No account found — redirect to login with error
+      // No account found. If this came from the signup flow (or there's no
+      // tenant context), start onboarding prefilled with the Google profile.
+      if (mode === "register" || !tenant) {
+        console.log(`[google/callback] no account for ${email} — starting onboarding`);
+        const prefill = Buffer.from(JSON.stringify({
+          email,
+          name: googleUser.name ?? "",
+        })).toString("base64url");
+        return res.redirect(`${getAppBaseUrl()}/register?google=${prefill}`);
+      }
       console.warn(`[google/callback] no account found for ${email}`);
-      const loginPath = tenant ? `/${tenant}/login` : "/auth";
-      return res.redirect(`${getAppBaseUrl()}${loginPath}?error=google_no_account`);
+      return res.redirect(`${getAppBaseUrl()}/${tenant}/login?error=google_no_account`);
     }
 
     if (!user.is_active) {
