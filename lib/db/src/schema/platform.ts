@@ -46,7 +46,7 @@ export const tenantsTable = pgTable("tenants", {
   id:            uuid("id").defaultRandom().primaryKey(),
   slug:          text("slug").notNull().unique(),
   name:          text("name").notNull(),
-  plan:          planEnum("plan").notNull().default("starter"),
+  plan:          text("plan").notNull().default("starter"),
   status:        tenantStatusEnum("status").notNull().default("trial"),
   timezone:      text("timezone").notNull().default("UTC"),
   currency:      text("currency").notNull().default("AED"),
