@@ -227,8 +227,22 @@ function WizardTopBar({
           </button>
         ) : <div className="w-9 h-9" />}
 
-        {/* Continue */}
-        <button
+        <div className="flex items-center gap-3">
+          {/* Cancel — back to main website */}
+          <button
+            type="button"
+            onClick={() => {
+              if (window.confirm("Cancel setup and return to the website? Your progress will be lost.")) {
+                window.location.href = "/";
+              }
+            }}
+            className="text-sm text-gray-400 hover:text-gray-600 font-medium transition-colors px-2 h-10"
+          >
+            Cancel
+          </button>
+
+          {/* Continue */}
+          <button
           type="submit"
           form={submitFormId}
           disabled={disabled || loading}
@@ -242,7 +256,8 @@ function WizardTopBar({
           ) : (
             <>{submitLabel} <ArrowRight className="w-4 h-4" /></>
           )}
-        </button>
+          </button>
+        </div>
       </div>
     </div>
   );
