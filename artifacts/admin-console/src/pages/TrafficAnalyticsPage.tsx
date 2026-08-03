@@ -156,11 +156,11 @@ function SetupBanner() {
       </div>
       <ol className="ml-8 space-y-1 text-sm text-amber-800 list-decimal">
         <li><strong>POSTHOG_PERSONAL_API_KEY</strong> — your personal PostHog API key (Settings → Personal API keys)</li>
-        <li><strong>POSTHOG_PROJECT_ID</strong> — your PostHog project ID (visible in the URL: app.posthog.com/project/<strong>12345</strong>)</li>
+        <li><strong>POSTHOG_PROJECT_ID</strong> — your PostHog project ID (visible in the URL: eu.posthog.com/project/<strong>12345</strong>)</li>
         <li><strong>VITE_POSTHOG_KEY</strong> — your project API key (Settings → Project → Project API key) — added to the web app for tracking</li>
       </ol>
       <a
-        href="https://app.posthog.com"
+        href="https://eu.posthog.com"
         target="_blank"
         rel="noreferrer"
         className="inline-flex items-center gap-1.5 text-sm font-medium text-amber-700 hover:underline"
