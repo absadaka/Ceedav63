@@ -1,7 +1,7 @@
 import { Router } from "express";
 
 const router = Router();
-const POSTHOG_HOST = "https://app.posthog.com";
+const POSTHOG_HOST = process.env.POSTHOG_HOST || "https://eu.posthog.com";
 
 function getConfig(): { apiKey: string; projectId: string } | null {
   const apiKey  = process.env.POSTHOG_PERSONAL_API_KEY;
