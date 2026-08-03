@@ -18,3 +18,10 @@ uri = "file://docs/qa/CEEDA_QA_Handover.md"
 type = "text"
 title = "CEEDA — QA Handover Documentation"
 description = "Complete QA handover doc: roles, user journeys, feature inventory, forms, test scenarios, known limitations, browser support, and a full QA checklist. Ready to share with an external QA engineer."
+
+[[outputs]]
+id = "yq-cuUMgGcqaCzhIQ5k1k"
+uri = "file://docs/qa/CEEDA_QA_Handover.pdf"
+type = "pdf"
+title = "CEEDA — QA Handover Documentation (PDF)"
+description = "31-page PDF ready to share with an external QA engineer."
