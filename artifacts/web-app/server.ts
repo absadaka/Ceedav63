@@ -40,21 +40,21 @@ const DEFAULT_OG_IMAGE = "https://www.ceeda.me/opengraph.jpg";
 
 const ROUTE_META: Record<string, RouteMeta> = {
   "/": {
-    title: "ceeda — Workshop Management Software",
+    title: "ceeda — Garage Management Software",
     description:
       "Streamline your auto workshop with ceeda — bookings, job cards, inspections, invoices, and team management in one platform. Built for garages in the UAE.",
     canonical: "https://www.ceeda.me/",
     ogImage: DEFAULT_OG_IMAGE,
   },
   "/pricing": {
-    title: "Pricing — ceeda Workshop Management",
+    title: "Pricing — ceeda Garage Management Software",
     description:
       "Simple, transparent pricing for ceeda. From solo technicians to multi-bay workshops — find the plan that fits your garage.",
     canonical: "https://www.ceeda.me/pricing",
     ogImage: DEFAULT_OG_IMAGE,
   },
   "/features": {
-    title: "Features — ceeda Workshop Management",
+    title: "Features — ceeda Garage Management Software",
     description:
       "Digital job cards, vehicle inspections, booking calendar, invoicing, parts inventory, and the ceeda technician app — all in one workshop platform.",
     canonical: "https://www.ceeda.me/features",
@@ -70,30 +70,30 @@ const ROUTE_META: Record<string, RouteMeta> = {
   "/about": {
     title: "About — ceeda",
     description:
-      "Learn about ceeda — the team building the future of workshop management software in the UAE and beyond.",
+      "Learn about ceeda — the team building the future of garage management software in the UAE and beyond.",
     canonical: "https://www.ceeda.me/about",
     ogImage: DEFAULT_OG_IMAGE,
   },
   "/docs": {
     title: "Documentation — ceeda",
     description:
-      "Getting started guides, tutorials, and help articles for ceeda workshop management software.",
+      "Getting started guides, tutorials, and help articles for ceeda garage management software.",
     canonical: "https://www.ceeda.me/docs",
     ogImage: DEFAULT_OG_IMAGE,
   },
   "/legal": {
     title: "Legal — ceeda",
     description:
-      "Terms of service, privacy policy, and legal information for ceeda workshop management software.",
+      "Terms of service, privacy policy, and legal information for ceeda garage management software.",
     canonical: "https://www.ceeda.me/legal",
     ogImage: DEFAULT_OG_IMAGE,
   },
 };
 
 const FALLBACK_META: RouteMeta = {
-  title: "ceeda — Workshop Management",
+  title: "ceeda — Garage Management Software",
   description:
-    "ceeda is a workshop management platform for auto repair shops.",
+    "ceeda is a garage management platform for auto repair shops.",
   canonical: "https://www.ceeda.me",
   ogImage: DEFAULT_OG_IMAGE,
 };
