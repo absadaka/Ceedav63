@@ -1,4 +1,4 @@
-# CEEDA — Automotive Workshop Management
+# CEEDA — Garage Management Software
 
 CEEDA is a multi-tenant SaaS platform for automotive workshops in the UAE and GCC. It covers bookings, job cards, quotations, invoices, team management, and WhatsApp integration.
 

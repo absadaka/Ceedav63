@@ -586,7 +586,7 @@ export default function LandingPage() {
       "url": "https://www.ceeda.me/",
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "Web, iOS, Android",
-      "description": "Automotive workshop management software. Manage bookings, job cards, technicians, and invoices in one place.",
+      "description": "Automotive garage management software. Manage bookings, job cards, technicians, and invoices in one place.",
       "offers": {
         "@type": "Offer",
         "price": "0",
