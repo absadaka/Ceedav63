@@ -44,11 +44,12 @@ const EMPTY_FORM = {
   unit: "each", unit_price: "", cost_price: "", taxable: true,
 };
 
-function ItemDialog({ open, onClose, item }: {
-  open: boolean; onClose: () => void; item?: CatalogItem | null;
+function ItemDialog({ open, onClose, item, defaultType = "labour" }: {
+  open: boolean; onClose: () => void; item?: CatalogItem | null; defaultType?: string;
 }) {
   const qc = useQueryClient();
-  const [form, setForm] = useState({ ...EMPTY_FORM, ...(item ?? {}) });
+  const [form, setForm] = useState({ ...EMPTY_FORM, type: defaultType, ...(item ?? {}) });
+  const isPart = !item && defaultType === "part";
 
   const mutation = useMutation({
     mutationFn: () => {
@@ -65,7 +66,7 @@ function ItemDialog({ open, onClose, item }: {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["catalog", TENANT] });
-      toast.success(item ? "Service updated" : "Service added");
+      toast.success(item ? "Item updated" : isPart ? "Part added" : "Service added");
       onClose();
     },
     onError: (e: Error) => toast.error(e.message),
@@ -78,7 +79,7 @@ function ItemDialog({ open, onClose, item }: {
     <Dialog open={open} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[520px] p-0 gap-0 flex flex-col max-h-[90vh]">
         <DialogHeader className="px-6 pt-5 pb-4 border-b border-border shrink-0">
-          <DialogTitle>{item ? "Edit service" : "Add service"}</DialogTitle>
+          <DialogTitle>{item ? "Edit item" : isPart ? "Add part" : "Add service"}</DialogTitle>
         </DialogHeader>
         <div className="px-6 py-5 space-y-4 overflow-y-auto">
           <div className="grid grid-cols-2 gap-4">
@@ -134,7 +135,7 @@ function ItemDialog({ open, onClose, item }: {
         <DialogFooter className="px-6 py-4 border-t border-border shrink-0">
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button disabled={mutation.isPending || !form.name} onClick={() => mutation.mutate()}>
-            {mutation.isPending ? "Saving…" : item ? "Save changes" : "Add service"}
+            {mutation.isPending ? "Saving…" : item ? "Save changes" : isPart ? "Add part" : "Add service"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -147,6 +148,7 @@ export default function ServicesPage() {
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [editItem, setEditItem] = useState<CatalogItem | null | undefined>(undefined);
+  const [newType, setNewType] = useState("labour");
 
   const { data, isLoading } = useQuery<{ items: CatalogItem[] }>({
     queryKey: ["catalog", TENANT],
@@ -193,14 +195,19 @@ export default function ServicesPage() {
       <div className="space-y-5">
         <div className="flex items-start justify-between">
           <div>
-            <h1 className="page-title">Services & pricing</h1>
+            <h1 className="page-title">Services & parts list</h1>
             <p className="text-sm text-muted-foreground mt-0.5">
               Master catalog of services, labour, parts, and packages.
             </p>
           </div>
-          <Button size="sm" className="gap-1.5" onClick={() => setEditItem(null)}>
-            <Plus className="w-4 h-4" />Add service
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="outline" className="gap-1.5" onClick={() => { setNewType("part"); setEditItem(null); }}>
+              <Plus className="w-4 h-4" />Add Parts
+            </Button>
+            <Button size="sm" className="gap-1.5" onClick={() => { setNewType("labour"); setEditItem(null); }}>
+              <Plus className="w-4 h-4" />Add service
+            </Button>
+          </div>
         </div>
 
         {/* Type filters */}
@@ -280,7 +287,7 @@ export default function ServicesPage() {
                       {search ? "No services match your search" : "No services in catalog yet"}
                     </p>
                     {!search && (
-                      <Button size="sm" className="mt-3 gap-1.5" onClick={() => setEditItem(null)}>
+                      <Button size="sm" className="mt-3 gap-1.5" onClick={() => { setNewType("labour"); setEditItem(null); }}>
                         <Plus className="w-3.5 h-3.5" />Add first service
                       </Button>
                     )}
@@ -359,7 +366,7 @@ export default function ServicesPage() {
       </div>
 
       {editItem !== undefined && (
-        <ItemDialog open={true} onClose={() => setEditItem(undefined)} item={editItem} />
+        <ItemDialog open={true} onClose={() => setEditItem(undefined)} item={editItem} defaultType={newType} />
       )}
     </>
   );
