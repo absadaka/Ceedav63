@@ -42,6 +42,9 @@ function isPublicPath(path: string): boolean {
   if (path === "/stripe/webhook") return true;
   if (path === "/payment-success") return true;
   if (path === "/advance-success") return true;
+  // Customer-facing approve/reject links from quotation emails —
+  // secured by their own signed token (verifyQuoteActionToken), no session needed
+  if (path === "/quotations/email-action") return true;
 
   // Prefix matches
   if (path.startsWith("/auth/")) return true;
