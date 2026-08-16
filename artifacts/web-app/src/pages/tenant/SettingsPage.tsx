@@ -47,7 +47,7 @@ const CARDS: Card[] = [
     iconColor: "text-purple-600",
   },
   {
-    title: "Billing",
+    title: "Ceeda Plan & Billing",
     description: "Manage invoices, messaging balance, add-ons and your subscription plan.",
     href: "/settings/billing",
     icon: CreditCard,
