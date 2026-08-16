@@ -528,9 +528,11 @@ export default function QuotationTabEmbed({ quotationId, jobId }: { quotationId:
               <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => { setAddLineOpen(true); setAddDiscountOpen(false); }}>
                 <Plus className="w-3 h-3" />Add item
               </Button>
-              <Button size="sm" variant="outline" className="h-7 gap-1 text-xs text-orange-600 border-orange-200 hover:bg-orange-50" onClick={() => { setAddDiscountOpen(true); setAddLineOpen(false); }}>
-                <Plus className="w-3 h-3" />Add discount
-              </Button>
+              {lineDiscount === 0 && (
+                <Button size="sm" variant="outline" className="h-7 gap-1 text-xs text-orange-600 border-orange-200 hover:bg-orange-50" onClick={() => { setAddDiscountOpen(true); setAddLineOpen(false); }}>
+                  <Plus className="w-3 h-3" />Add discount
+                </Button>
+              )}
             </div>
           )}
         </div>
