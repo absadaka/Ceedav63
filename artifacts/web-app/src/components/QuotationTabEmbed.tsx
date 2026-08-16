@@ -138,21 +138,28 @@ function AddLineForm({ quotationId, jobId, onDone }: { quotationId: string; jobI
 function AddDiscountLine({ quotationId, jobId, subtotal, onDone }: { quotationId: string; jobId: string; subtotal: number; onDone: () => void }) {
   const qc = useQueryClient();
   const [label,  setLabel]  = useState("Discount");
+  const [mode,   setMode]   = useState<"pct" | "aed">("pct");
   const [pct,    setPct]    = useState("10");
+  const [amount, setAmount] = useState("");
 
-  const discountAed = subtotal * (parseFloat(pct || "0") / 100);
+  const discountAed = mode === "pct"
+    ? subtotal * (parseFloat(pct || "0") / 100)
+    : parseFloat(amount || "0");
 
   const add = useMutation({
     mutationFn: () => fetch(`${API}/api/quotations/${quotationId}/lines?tenant=${TENANT}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ description: label, type: "discount", qty: "1", unit_price: (-discountAed).toFixed(2), discount: "0.00" }),
+      body: JSON.stringify({
+        description: mode === "pct" ? `${label} (${parseFloat(pct)}%)` : label,
+        type: "discount", qty: "1", unit_price: (-discountAed).toFixed(2), discount: "0.00",
+      }),
     }).then(r => r.json()),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["quotation", quotationId] });
       qc.invalidateQueries({ queryKey: ["job", jobId] });
       toast.success("Discount line added");
-      setLabel("Discount"); setPct("10");
+      setLabel("Discount"); setPct("10"); setAmount(""); setMode("pct");
       onDone();
     },
     onError: (e: any) => toast.error(e.message),
@@ -162,13 +169,25 @@ function AddDiscountLine({ quotationId, jobId, subtotal, onDone }: { quotationId
     <div className="px-4 py-3 border-t border-dashed border-orange-300 bg-orange-50/50 flex items-center gap-3 flex-wrap">
       <span className="text-xs font-medium text-orange-700 shrink-0">Discount line</span>
       <Input className="h-7 text-xs w-40" placeholder="Label" value={label} onChange={e => setLabel(e.target.value)} />
-      <div className="relative flex items-center">
-        <Input className="h-7 text-xs w-20 tabular-nums pr-5" type="number" min="0" max="100" step="1" value={pct} onChange={e => setPct(e.target.value)} />
-        <span className="absolute right-2 text-xs text-muted-foreground pointer-events-none">%</span>
+      <div className="flex rounded-md border border-orange-300 overflow-hidden shrink-0">
+        <button type="button"
+          className={`px-2.5 h-7 text-xs font-medium ${mode === "pct" ? "bg-orange-600 text-white" : "bg-white text-orange-700 hover:bg-orange-100"}`}
+          onClick={() => setMode("pct")}>%</button>
+        <button type="button"
+          className={`px-2.5 h-7 text-xs font-medium ${mode === "aed" ? "bg-orange-600 text-white" : "bg-white text-orange-700 hover:bg-orange-100"}`}
+          onClick={() => setMode("aed")}>AED</button>
       </div>
+      {mode === "pct" ? (
+        <div className="relative flex items-center">
+          <Input className="h-7 text-xs w-20 tabular-nums pr-5" type="number" min="0" max="100" step="1" value={pct} onChange={e => setPct(e.target.value)} />
+          <span className="absolute right-2 text-xs text-muted-foreground pointer-events-none">%</span>
+        </div>
+      ) : (
+        <Input className="h-7 text-xs w-24 tabular-nums" type="number" min="0" step="0.01" placeholder="0.00" value={amount} onChange={e => setAmount(e.target.value)} />
+      )}
       <span className="text-xs text-muted-foreground tabular-nums">= − {fmtAed(discountAed)}</span>
       <div className="flex gap-1 ml-auto">
-        <Button size="sm" className="h-7 px-3 text-xs bg-orange-600 hover:bg-orange-700" onClick={() => add.mutate()} disabled={!label || discountAed <= 0 || add.isPending}>
+        <Button size="sm" className="h-7 px-3 text-xs bg-orange-600 hover:bg-orange-700" onClick={() => add.mutate()} disabled={!label || discountAed <= 0 || discountAed > subtotal || add.isPending}>
           {add.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : "Apply"}
         </Button>
         <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={onDone}><X className="w-3 h-3" /></Button>
