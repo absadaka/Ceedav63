@@ -20,6 +20,7 @@ import { statusClass, statusLabel } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
 import { getTenantSlug } from "@/lib/tenant";
+import { getSession } from "@/hooks/useAuth";
 const TENANT = getTenantSlug();
 
 /* ─── API types ──────────────────────────────────────────────────────────── */
@@ -103,6 +104,7 @@ export default function VehicleDetailPage() {
 
   const [editOpen, setEditOpen] = useState(false);
   const [delOpen,  setDelOpen]  = useState(false);
+  const isFinance = getSession()?.role === "cashier";
 
   const { data, isLoading, error } = useQuery<VehicleDetail>({
     queryKey: ["vehicle", id],
@@ -189,9 +191,12 @@ export default function VehicleDetailPage() {
           </div>
 
           <div className="flex items-center gap-2 flex-shrink-0">
+            {!isFinance && (
             <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
               <Pencil className="w-3.5 h-3.5 mr-1.5" />Edit
             </Button>
+            )}
+            {!isFinance && (
             <Button
               variant="outline" size="sm"
               className="text-destructive hover:bg-destructive/5 border-destructive/20"
@@ -199,6 +204,7 @@ export default function VehicleDetailPage() {
             >
               <Trash2 className="w-3.5 h-3.5 mr-1.5" />Remove
             </Button>
+            )}
           </div>
         </div>
       </div>

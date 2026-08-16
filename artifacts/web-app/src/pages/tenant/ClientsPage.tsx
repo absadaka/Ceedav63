@@ -23,6 +23,7 @@ import BookingDrawer from "@/components/BookingDrawer";
 import { cn } from "@/lib/utils";
 
 import { getTenantSlug } from "@/lib/tenant";
+import { getSession } from "@/hooks/useAuth";
 const TENANT = getTenantSlug();
 
 interface ClientListRow extends ClientRow {
@@ -121,6 +122,7 @@ export default function ClientsPage() {
   const openEdit    = useCallback((c: ClientListRow) => { setEditing(c); setDrawer(true); }, []);
   const closeDrawer = useCallback(() => { setDrawer(false); setEditing(null); }, []);
   const totalPages  = data ? Math.ceil(data.total / 25) : 1;
+  const isFinance   = getSession()?.role === "cashier";
 
   return (
     <div>
@@ -135,9 +137,11 @@ export default function ClientsPage() {
               </p>
             )}
           </div>
+          {!isFinance && (
           <Button size="sm" className="gap-1.5" onClick={openCreate}>
             <Plus className="w-4 h-4" />New customer
           </Button>
+          )}
         </div>
 
         {/* Toolbar */}
@@ -207,7 +211,7 @@ export default function ClientsPage() {
                     <p className="text-[15px] font-medium text-muted-foreground">
                       {deb ? "No customers match your search" : "No customers yet"}
                     </p>
-                    {!deb && (
+                    {!deb && !isFinance && (
                       <Button size="sm" className="mt-1 gap-1.5" onClick={openCreate}>
                         <Plus className="w-4 h-4" />Add customer
                       </Button>
@@ -264,19 +268,25 @@ export default function ClientsPage() {
                         <DropdownMenuItem onClick={() => navigate(`/customers/${c.id}`)}>
                           <ExternalLink className="w-3.5 h-3.5 mr-2" />View
                         </DropdownMenuItem>
+                        {!isFinance && (
                         <DropdownMenuItem onClick={() => openEdit(c)}>
                           <Pencil className="w-3.5 h-3.5 mr-2" />Edit
                         </DropdownMenuItem>
+                        )}
+                        {!isFinance && (
                         <DropdownMenuItem onClick={() => { setBookingClientId(c.id); setBookingOpen(true); }}>
                           <CalendarCheck className="w-3.5 h-3.5 mr-2" />New Booking
                         </DropdownMenuItem>
-                        <DropdownMenuSeparator />
+                        )}
+                        {!isFinance && <DropdownMenuSeparator />}
+                        {!isFinance && (
                         <DropdownMenuItem
                           className="text-destructive focus:text-destructive"
                           onClick={() => setDelTarget(c)}
                         >
                           <Trash2 className="w-3.5 h-3.5 mr-2" />Delete
                         </DropdownMenuItem>
+                        )}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </td>

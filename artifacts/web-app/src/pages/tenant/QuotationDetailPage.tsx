@@ -30,6 +30,7 @@ import QuotationDrawer, { type QuotationRow } from "@/components/QuotationDrawer
 import { getTenantSlug } from "@/lib/tenant";
 import { getSession }    from "@/hooks/useAuth";
 const TENANT = getTenantSlug();
+const isFinance = () => getSession()?.role === "cashier";
 const API     = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 const STATUS_META: Record<string, { label: string; color: string }> = {
@@ -449,7 +450,8 @@ export default function QuotationDetailPage() {
   }
 
   const sm  = STATUS_META[qt.status] ?? { label: qt.status, color: "bg-gray-100 text-gray-700 border-gray-200" };
-  const editable = ["draft", "sent", "viewed"].includes(qt.status);
+  const isFinanceUser = isFinance();
+ const editable = ["draft", "sent", "viewed"].includes(qt.status) && !isFinanceUser;
 
   return (
     <div className="space-y-5">
@@ -490,12 +492,12 @@ export default function QuotationDetailPage() {
 
         {/* Right: action buttons */}
         <div className="flex items-center justify-end gap-2">
-          {qt.status === "draft" && (
+          {qt.status === "draft" && !isFinanceUser && (
             <Button size="sm" className="gap-1.5" onClick={() => action.mutate({ act: "send" })} disabled={action.isPending}>
               <Send className="w-3.5 h-3.5" />Send to customer
             </Button>
           )}
-          {(qt.status === "sent" || qt.status === "viewed") && (
+          {(qt.status === "sent" || qt.status === "viewed") && !isFinanceUser && (
             <>
               <Button size="sm" className="gap-1.5 bg-green-600 hover:bg-green-700" onClick={() => action.mutate({ act: "approve" })} disabled={action.isPending}>
                 <CheckCircle2 className="w-3.5 h-3.5" />Approve
@@ -505,7 +507,7 @@ export default function QuotationDetailPage() {
               </Button>
             </>
           )}
-          {qt.status === "approved" && !qt.converted_job_id && (
+          {qt.status === "approved" && !qt.converted_job_id && !isFinanceUser && (
             <Button size="sm" className="gap-1.5 bg-[#161aff] hover:bg-[#0e12cc]" onClick={() => setConvertOpen(true)}>
               <ArrowRight className="w-3.5 h-3.5" />Convert to job
             </Button>
@@ -524,6 +526,7 @@ export default function QuotationDetailPage() {
             <Download className="w-3.5 h-3.5" />
             Download PDF
           </Button>
+          {!isFinanceUser && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="icon" className="h-8 w-8"><MoreHorizontal className="w-4 h-4" /></Button>
@@ -536,6 +539,7 @@ export default function QuotationDetailPage() {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          )}
         </div>
       </div>
 

@@ -323,8 +323,9 @@ export default function QuotationTabEmbed({ quotationId, jobId }: { quotationId:
     );
   }
 
+  const isFinance = getSession()?.role === "cashier";
   const sm  = STATUS_META[qt.status] ?? { label: qt.status, color: "bg-gray-100 text-gray-700 border-gray-200" };
-  const editable = ["draft", "sent", "viewed"].includes(qt.status);
+  const editable = ["draft", "sent", "viewed"].includes(qt.status) && !isFinance;
 
   return (
     <div className="space-y-4">
@@ -347,18 +348,18 @@ export default function QuotationTabEmbed({ quotationId, jobId }: { quotationId:
           <span className="text-xs text-muted-foreground">Created {fmt(qt.created_at)}</span>
         </div>
         <div className="flex items-center gap-2">
-          {qt.status === "draft" && (
+          {qt.status === "draft" && !isFinance && (
             <Button size="sm" className="gap-1.5 h-8 bg-[#161aff] hover:bg-[#1014cc] text-white" onClick={() => action.mutate({ act: "send" })} disabled={action.isPending}>
               {action.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
               Create Quotation
             </Button>
           )}
-          {qt.status !== "draft" && (
+          {qt.status !== "draft" && !isFinance && (
             <Button size="sm" className="gap-1.5 h-8" onClick={() => action.mutate({ act: "send" })} disabled={action.isPending}>
               <Send className="w-3.5 h-3.5" />Send to customer
             </Button>
           )}
-          {(qt.status === "sent" || qt.status === "viewed") && (
+          {(qt.status === "sent" || qt.status === "viewed") && !isFinance && (
             <>
               <Button size="sm" className="gap-1.5 h-8 bg-green-600 hover:bg-green-700" onClick={() => action.mutate({ act: "approve" })} disabled={action.isPending}>
                 <CheckCircle2 className="w-3.5 h-3.5" />Approve

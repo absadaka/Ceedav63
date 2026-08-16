@@ -796,6 +796,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   const [markPaidMethod, setMarkPaidMethod] = useState("cash");
   const [markPaidPending, setMarkPaidPending] = useState(false);
   const isTechnician = getSession()?.role === "technician";
+  const isFinance = getSession()?.role === "cashier";
   const [activeTab, setActiveTab] = useState(isTechnician ? "parts" : "work");
   const tabsRef = useRef<HTMLDivElement>(null);
 
@@ -1373,13 +1374,14 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
         {/* Action bar */}
         <div className="px-6 py-3 border-t border-border bg-muted/30 flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2 flex-wrap">
-            {!quotation && isInspection && (job.status === "completed" || job.status === "delivered") && (
+            {!quotation && isInspection && !isFinance && (job.status === "completed" || job.status === "delivered") && (
               <Button size="sm" variant="outline" className="gap-1.5 h-8 text-xs" disabled={createQuotationMutation.isPending} onClick={() => createQuotationMutation.mutate()}>
                 <FileText className="w-3.5 h-3.5" />
                 {createQuotationMutation.isPending ? "Creating…" : "Create quotation"}
               </Button>
             )}
           </div>
+          {!isFinance && (
           <div className="flex items-center gap-2 ml-auto">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -1396,6 +1398,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
+          )}
         </div>
       </div>
 
@@ -1404,7 +1407,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
         currentStatus={job.status}
         statusHistory={statusHistory}
         isInspection={isInspection}
-        onStepClick={(key) => moveStatus(key)}
+        onStepClick={isFinance ? undefined : (key) => moveStatus(key)}
       />
 
       {/* Cancellation banner */}
@@ -1469,7 +1472,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   </h2>
                   <p className="text-sm text-muted-foreground leading-relaxed">{action.desc}</p>
                 </div>
-                {job.status !== "delivered" && (
+                {job.status !== "delivered" && !isFinance && (
                   <div className="flex flex-col gap-2 shrink-0 w-44">
                     {job.status === "on_hold" ? (
                       <button
@@ -1789,6 +1792,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
               </div>
 
               {/* Add more details */}
+              {!isFinance && (
               <div className="border border-border rounded-lg bg-background overflow-hidden">
                 <button
                   className="w-full px-4 py-3 flex items-center justify-between text-xs font-semibold text-muted-foreground uppercase tracking-wide hover:bg-muted/30 transition-colors"
@@ -1833,11 +1837,13 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   </div>
                 )}
               </div>
+              )}
 
               {/* VIN / Mileage / Bay / Est. Completion / Technician — read-only with Edit button */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Vehicle & Job Details</p>
+                  {!isFinance && (
                   <Button
                     variant="outline"
                     size="sm"
@@ -1855,6 +1861,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   >
                     <Pencil className="w-3 h-3" />Edit
                   </Button>
+                  )}
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                   <div className={cn("border rounded-lg bg-background p-3 space-y-1.5", needsVin && "border-red-300 bg-red-50/50")}>
@@ -1907,7 +1914,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
 
             {/* ── Parts / Diagnosis tab ────────────────────────────────── */}
             <TabsContent value="parts" className="mt-0">
-              {isInspectionStage && (
+              {isInspectionStage && !isFinance && (
                 <div className="grid grid-cols-2 gap-3 mb-4">
                   <button
                     onClick={() => { setShowAddPart(true); setShowAddManualPart(false); }}
@@ -1942,7 +1949,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                 </div>
               )}
 
-              {(showAddPart || showAddManualPart) && isInspectionStage && (
+              {(showAddPart || showAddManualPart) && isInspectionStage && !isFinance && (
                 <div className="mb-4">
                   {showAddPart && (
                     <AddDiagnosisForm jobId={job.id} onAdded={() => {
@@ -1979,8 +1986,10 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                               min="0.01"
                               step="0.01"
                               defaultValue={String(parseFloat(p.qty))}
+                              readOnly={isFinance}
                               className="w-20 text-right text-sm bg-transparent border border-transparent rounded px-2 py-1 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 tabular-nums hover:border-border"
                               onBlur={e => {
+                                if (isFinance) return;
                                 const val = e.target.value.trim();
                                 if (val === "" || isNaN(Number(val)) || Number(val) <= 0) { e.target.value = String(parseFloat(p.qty)); return; }
                                 if (parseFloat(val) !== parseFloat(p.qty)) {
@@ -1991,10 +2000,12 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                             />
                           </td>
                           <td className="px-2 py-2.5">
+                            {!isFinance && (
                             <button onClick={() => removePartMutation.mutate(p.id)}
                               className="opacity-0 group-hover/part:opacity-100 transition-opacity text-muted-foreground hover:text-red-500 p-1">
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
+                            )}
                           </td>
                         </tr>
                       ))}
@@ -2036,11 +2047,13 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                                 min="0"
                                 step="0.01"
                                 defaultValue={parseFloat(p.unit_price).toFixed(2)}
+                                readOnly={isFinance}
                                 className={cn(
                                   "w-24 text-right text-sm bg-transparent border border-transparent rounded px-2 py-1 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500",
                                   needsPrice ? "text-amber-600" : ""
                                 )}
                                 onBlur={e => {
+                                  if (isFinance) return;
                                   const val = e.target.value.trim();
                                   if (val === "" || isNaN(Number(val))) { e.target.value = parseFloat(p.unit_price).toFixed(2); return; }
                                   if (parseFloat(val).toFixed(2) !== parseFloat(p.unit_price).toFixed(2)) {
@@ -2052,10 +2065,12 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                             </td>
                             <td className="px-4 py-2.5 text-right text-sm font-medium">{parseFloat(p.line_total).toFixed(2)}</td>
                             <td className="px-2 py-2">
+                              {!isFinance && (
                               <button onClick={() => removePartMutation.mutate(p.id)}
                                 className="text-muted-foreground/40 hover:text-destructive transition-colors p-1">
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
+                              )}
                             </td>
                           </tr>
                           );
@@ -2070,7 +2085,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                       </tbody>
                     </table>
                   )}
-                  {!isInspection && showAddPart && (
+                  {!isInspection && showAddPart && !isFinance && (
                     <div className="px-4 pb-4">
                       <AddDiagnosisForm jobId={job.id} onAdded={() => {
                         qc.invalidateQueries({ queryKey: ["job", id] });
@@ -2079,7 +2094,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                       }} />
                     </div>
                   )}
-                  {!isInspection && showAddManualPart && (
+                  {!isInspection && showAddManualPart && !isFinance && (
                     <div className="px-4 pb-4">
                       <AddManualPartForm jobId={job.id} onAdded={() => {
                         qc.invalidateQueries({ queryKey: ["job", id] });
@@ -2114,6 +2129,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                       ))}
                     </div>
                   )}
+                  {!isFinance && (
                   <div className="px-4 py-3 space-y-2">
                     <Textarea
                       rows={2}
@@ -2132,6 +2148,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                       </Button>
                     </div>
                   </div>
+                  )}
                 </div>
               )}
             </TabsContent>
@@ -2188,6 +2205,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                 <div className="border border-dashed border-border rounded-lg bg-muted/10 p-6 text-center space-y-3">
                   <DollarSign className="w-8 h-8 mx-auto text-muted-foreground/20 mb-2" />
                   <p className="text-sm text-muted-foreground">No quotation yet. Create one from the inspection findings.</p>
+                  {!isFinance && (
                   <Button
                     className="bg-[#161aff] hover:bg-[#1014cc] text-white gap-1.5"
                     disabled={createQuotationMutation.isPending}
@@ -2196,12 +2214,12 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                     {createQuotationMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
                     {createQuotationMutation.isPending ? "Creating…" : "Create Quotation"}
                   </Button>
+                  )}
                 </div>
               ) : (
                 <QuotationTabEmbed quotationId={quotation.id} jobId={id} />
               )}
             </TabsContent>
-
 
 
             {/* ── Job Report tab ──────────────────────────────────────── */}
@@ -2224,6 +2242,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                             <span className="text-[10px] text-muted-foreground">
                               {new Date(n.created_at).toLocaleString("en-AE", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
                             </span>
+                            {!isFinance && (
                             <button
                               className="opacity-0 group-hover/report:opacity-100 transition-opacity text-muted-foreground hover:text-red-500 p-0.5 rounded"
                               disabled={deleteReportNoteMutation.isPending}
@@ -2231,6 +2250,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
+                            )}
                           </div>
                         </div>
                         <p className="text-sm text-muted-foreground whitespace-pre-wrap">{n.note}</p>
@@ -2245,6 +2265,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                     <p className="text-sm text-muted-foreground/50 italic">No report entries yet</p>
                   </div>
                 )}
+                {!isFinance && (
                 <div className="px-4 py-3 space-y-2 border-t border-border">
                   <Textarea
                     rows={3}
@@ -2273,8 +2294,9 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                     </Button>
                   </div>
                 </div>
+                )}
 
-                {showAddPhoto && (
+                {showAddPhoto && !isFinance && (
                   <div className="px-4 py-3 border-t border-border">
                     <AddPhotoForm jobId={job.id} onAdded={() => {
                       qc.invalidateQueries({ queryKey: ["job", id] });
@@ -2301,6 +2323,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                             <span className="text-[10px] text-white font-medium capitalize">{p.photo_type}</span>
                             {p.caption && <p className="text-[10px] text-white/80 line-clamp-1">{p.caption}</p>}
                           </div>
+                          {!isFinance && (
                           <button
                             onClick={() => removePhotoMutation.mutate(p.id)}
                             className="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-100 transition-opacity
@@ -2308,6 +2331,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                           >
                             <Trash2 className="w-3 h-3" />
                           </button>
+                          )}
                         </div>
                       ))}
                     </div>
