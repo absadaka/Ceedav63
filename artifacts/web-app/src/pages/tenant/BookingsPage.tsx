@@ -211,7 +211,18 @@ function CalendarView({
 }
 
 /* ─── Weekly Calendar View ─────────────────────────────────────────────── */
-const HOURS = Array.from({ length: 13 }, (_, i) => i + 7); // 7am–7pm
+
+/** Compute hour rows dynamically: always show 07:00–19:00 as a floor,
+ *  then expand to include any booking hour that falls outside that range. */
+function getHours(rows: BookingRow[]): number[] {
+  let minH = 7, maxH = 19;
+  for (const r of rows) {
+    const h = new Date(r.scheduled_at).getHours();
+    if (h < minH) minH = h;
+    if (h > maxH) maxH = h;
+  }
+  return Array.from({ length: maxH - minH + 1 }, (_, i) => i + minH);
+}
 
 function WeeklyCalendarView({
   anchorDate, rows, onNavigate, onBookingClick,
@@ -237,6 +248,7 @@ function WeeklyCalendarView({
     byDayHour.get(key)!.push(row);
   }
 
+  const hours = getHours(rows);
   const weekLabel = `${days[0].toLocaleDateString("en-GB", { day: "numeric", month: "short" })} – ${days[6].toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`;
 
   return (
@@ -271,7 +283,7 @@ function WeeklyCalendarView({
             </tr>
           </thead>
           <tbody>
-            {HOURS.map(hour => (
+            {hours.map(hour => (
               <tr key={hour} className="border-b border-border last:border-0">
                 <td className="px-2 py-1 text-[10px] text-muted-foreground font-medium align-top border-r border-border whitespace-nowrap">
                   {String(hour).padStart(2, "0")}:00
@@ -326,6 +338,8 @@ function DailyCalendarView({
     byHour.get(h)!.push(row);
   }
 
+  const hours = getHours(rows);
+
   return (
     <div className="rounded-lg border border-border bg-background overflow-hidden">
       <div className="flex items-center justify-between px-4 py-3 border-b border-border">
@@ -339,7 +353,7 @@ function DailyCalendarView({
       </div>
 
       <div className="divide-y divide-border">
-        {HOURS.map(hour => {
+        {hours.map(hour => {
           const items = byHour.get(hour) ?? [];
           return (
             <div key={hour} className="flex min-h-[48px]">
