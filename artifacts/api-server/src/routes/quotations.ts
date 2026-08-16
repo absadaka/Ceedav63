@@ -5,6 +5,7 @@ import {
   db, tenantsTable, clientsTable, vehiclesTable, usersTable,
   quotationsTable, quoteLineItemsTable, jobsTable, jobPartsTable,
   bookingsTable, catalogItemsTable, jobStatusHistoryTable,
+  tenantSettingsTable,
 } from "@workspace/db";
 import { getCachedTenantBySlug } from "../lib/authCache.js";
 import { retryOnSeqConflict, withTenantSeqLock } from "../lib/seqInsert.js";
@@ -21,6 +22,16 @@ const router = Router();
 
 async function resolveTenant(slug: string) {
   return getCachedTenantBySlug(slug);
+}
+
+/** Default VAT % from the tenant's Sales Settings (falls back to 5.00). */
+async function tenantDefaultTaxRate(tenantId: string): Promise<string> {
+  const [s] = await db
+    .select({ pct: tenantSettingsTable.default_tax_pct })
+    .from(tenantSettingsTable)
+    .where(eq(tenantSettingsTable.tenant_id, tenantId))
+    .limit(1);
+  return s?.pct ?? "5.00";
 }
 
 /* ─── Totals recalc helper ────────────────────────────────────────────────── */
@@ -477,9 +488,13 @@ router.post("/", async (req, res) => {
 
     const {
       client_id, vehicle_id, advisor_id, booking_id,
-      estimated_hours, notes, internal_note, tax_rate = "5.00",
+      estimated_hours, notes, internal_note, tax_rate,
       expires_at,
     } = req.body;
+
+    const effectiveTaxRate = tax_rate !== undefined && tax_rate !== null && tax_rate !== ""
+      ? String(tax_rate)
+      : await tenantDefaultTaxRate(tenant.id);
 
     const quotation = await retryOnSeqConflict(() => withTenantSeqLock(tenant.id, async (tx) => {
       const [{ seq }] = await tx
@@ -503,7 +518,7 @@ router.post("/", async (req, res) => {
           estimated_hours: estimated_hours ? String(estimated_hours) : null,
           notes:           notes          || null,
           internal_note:   internal_note  || null,
-          tax_rate:        String(tax_rate),
+          tax_rate:        effectiveTaxRate,
           expires_at:      expires_at ? new Date(expires_at) : null,
           status: "draft",
         })
@@ -561,7 +576,7 @@ router.post("/from-job/:jobId", async (req, res) => {
           client_id:  job.client_id  ?? undefined,
           vehicle_id: job.vehicle_id ?? undefined,
           advisor_id: job.advisor_id ?? undefined,
-          tax_rate:   "5.00",
+          tax_rate:   await tenantDefaultTaxRate(tenant.id),
           status:     "draft",
           notes:      null,
         })

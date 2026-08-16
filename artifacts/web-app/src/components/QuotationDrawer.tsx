@@ -48,6 +48,14 @@ export default function QuotationDrawer({ open, onClose, quotation }: Props) {
   const qc = useQueryClient();
   const isEdit = !!quotation?.id;
 
+  const { data: settingsData } = useQuery({
+    queryKey: ["settings", TENANT],
+    queryFn: () => fetch(`${API}/api/settings?tenant=${TENANT}`).then((r) => r.json()),
+    staleTime: 60_000,
+    enabled: open,
+  });
+  const defaultTaxRate = parseFloat(settingsData?.settings?.default_tax_pct ?? "5").toFixed(2);
+
   const [clientId,        setClientId]        = useState("");
   const [vehicleId,       setVehicleId]       = useState("");
   const [advisorId,       setAdvisorId]       = useState("");
@@ -72,11 +80,11 @@ export default function QuotationDrawer({ open, onClose, quotation }: Props) {
     } else {
       setClientId(""); setVehicleId(""); setAdvisorId("");
       setEstimatedHours(""); setNotes(""); setInternalNote("");
-      setTaxRate("5.00"); setDiscount("0.00");
+      setTaxRate(defaultTaxRate); setDiscount("0.00");
       const d = new Date(); d.setDate(d.getDate() + 14);
       setExpiresAt(d.toISOString().slice(0, 10));
     }
-  }, [quotation, open]);
+  }, [quotation, open, defaultTaxRate]);
 
   const { data: clients = [] } = useQuery({
     queryKey: ["clients-list"],
@@ -210,6 +218,9 @@ export default function QuotationDrawer({ open, onClose, quotation }: Props) {
                   <SelectItem value="5.00">5% (VAT)</SelectItem>
                   <SelectItem value="10.00">10%</SelectItem>
                   <SelectItem value="15.00">15%</SelectItem>
+                  {!["0.00", "5.00", "10.00", "15.00"].includes(taxRate) && (
+                    <SelectItem value={taxRate}>{parseFloat(taxRate)}% (Workshop default)</SelectItem>
+                  )}
                 </SelectContent>
               </Select>
             </div>

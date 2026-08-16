@@ -47,6 +47,14 @@ export default function InvoiceDrawer({
   const qc      = useQueryClient();
   const isEdit  = !!invoice;
 
+  const { data: settingsData } = useQuery({
+    queryKey: ["settings", TENANT],
+    queryFn: () => fetch(`${API}/api/settings?tenant=${TENANT}`).then((r) => r.json()),
+    staleTime: 60_000,
+    enabled: open,
+  });
+  const defaultTaxRate = parseFloat(settingsData?.settings?.default_tax_pct ?? "5").toFixed(2);
+
   const [clientId,  setClientId]  = useState(defaultClientId ?? "__none__");
   const [vehicleId, setVehicleId] = useState(defaultVehicleId ?? "");
   const [taxRate,   setTaxRate]   = useState("5.00");
@@ -65,12 +73,12 @@ export default function InvoiceDrawer({
     } else {
       setClientId(defaultClientId ?? "__none__");
       setVehicleId(defaultVehicleId ?? "");
-      setTaxRate("5.00");
+      setTaxRate(defaultTaxRate);
       setDiscount("0.00");
       setDueAt("");
       setNotes("");
     }
-  }, [invoice, defaultClientId, defaultVehicleId, open]);
+  }, [invoice, defaultClientId, defaultVehicleId, open, defaultTaxRate]);
 
   const { data: clientData } = useQuery({
     queryKey: ["clients-simple"],
