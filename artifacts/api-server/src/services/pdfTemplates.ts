@@ -157,7 +157,6 @@ function documentHtml(docType: "QUOTATION" | "INVOICE", shop: ShopInfo, doc: Doc
   if (shop.address) shopDetails.push(esc(shop.address));
   if (shop.phone) shopDetails.push(`Tel: ${esc(shop.phone)}`);
   if (shop.email) shopDetails.push(esc(shop.email));
-  if (shop.vatNumber) shopDetails.push(`TRN: ${esc(shop.vatNumber)}`);
 
   const isPaid = doc.status === "paid";
   const totalLabel = docType === "INVOICE" && isPaid ? "Total Paid" : docType === "INVOICE" ? "Total Due" : "Total";
@@ -181,6 +180,7 @@ function documentHtml(docType: "QUOTATION" | "INVOICE", shop: ShopInfo, doc: Doc
       <div class="doc-title">
         <h1>${docType}</h1>
         <div class="ref">${esc(doc.ref)}</div>
+        ${shop.vatNumber ? `<div style="font-size:12px;color:#666;margin:2px 0 6px;">TRN: ${esc(shop.vatNumber)}</div>` : ""}
         <span class="status ${statusCls(doc.status)}">${esc(doc.status)}</span>
       </div>
     </div>

@@ -1088,6 +1088,7 @@ router.get("/:id/pdf", async (req, res) => {
   </div>
   <div style="text-align:right;">
     <div style="font-size:20px;font-weight:700;">QUOTATION</div>
+    ${tenant.vat_number ? `<div class="meta">TRN: ${tenant.vat_number}</div>` : ""}
     ${advisor ? `<div class="meta">Advisor: ${advisor.name}</div>` : ""}
   </div>
 </div>
