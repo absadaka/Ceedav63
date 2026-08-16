@@ -260,9 +260,12 @@ function BulkUploadDialog({ open, onClose }: { open: boolean; onClose: () => voi
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ items: (rows ?? []).map((r) => ({ ...r, type: "part" })) }),
       }).then(async (r) => { const d = await r.json(); if (!r.ok) throw new Error(d.error); return d; }),
-    onSuccess: (d: { created: number; skipped: number; errors?: string[] }) => {
+    onSuccess: (d: { created: number; updated?: number; skipped: number; errors?: string[] }) => {
       qc.invalidateQueries({ queryKey: ["catalog", TENANT] });
-      toast.success(`${d.created} part${d.created === 1 ? "" : "s"} added${d.skipped ? `, ${d.skipped} row${d.skipped === 1 ? "" : "s"} skipped` : ""}`);
+      const parts = [`${d.created} part${d.created === 1 ? "" : "s"} added`];
+      if (d.updated) parts.push(`${d.updated} price${d.updated === 1 ? "" : "s"} updated`);
+      if (d.skipped) parts.push(`${d.skipped} row${d.skipped === 1 ? "" : "s"} skipped`);
+      toast.success(parts.join(", "));
       if (d.errors?.length) toast.info(d.errors.slice(0, 3).join(" · ") + (d.errors.length > 3 ? ` · +${d.errors.length - 3} more` : ""));
       onClose();
     },
@@ -280,6 +283,7 @@ function BulkUploadDialog({ open, onClose }: { open: boolean; onClose: () => voi
             Upload an Excel or CSV file with a header row. Recognised columns: <span className="font-medium text-foreground">Name</span> (required),
             SKU / Part Number, Description, Unit, Unit Price, Cost Price, Taxable, Currency. All rows are saved as <span className="font-medium text-foreground">Parts</span>.
             Prices marked in US dollars ($ / USD) are converted to your shop currency automatically.
+            If a part already exists (same SKU or name), its prices are updated instead of creating a duplicate.
           </p>
           {!rows ? (
             <label className="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-border rounded-lg py-10 cursor-pointer hover:bg-muted/40 transition-colors">
