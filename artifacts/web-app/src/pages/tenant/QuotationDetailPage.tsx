@@ -166,7 +166,7 @@ function AddDiscountLine({ quotationId, subtotal, onDone }: { quotationId: strin
     mutationFn: () => fetch(`${API}/api/quotations/${quotationId}/lines?tenant=${TENANT}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ description: label, type: "labour", qty: "1", unit_price: (-discountAed).toFixed(2), discount: "0.00" }),
+      body: JSON.stringify({ description: label, type: "discount", qty: "1", unit_price: (-discountAed).toFixed(2), discount: "0.00" }),
     }).then(r => r.json()),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["quotation", quotationId] });

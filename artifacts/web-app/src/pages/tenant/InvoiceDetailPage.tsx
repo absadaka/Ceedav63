@@ -675,7 +675,9 @@ export default function InvoiceDetailPage() {
                   <tbody>
                     {lineItems.map(l => (
                       <tr key={l.id} className="border-b border-border last:border-0 hover:bg-muted/20">
-                        <td className="px-3 py-2.5 text-xs text-muted-foreground capitalize">{l.type}</td>
+                        <td className="px-3 py-2.5 text-xs text-muted-foreground capitalize">
+                          {l.type === "discount" || parseFloat(l.unit_price) < 0 ? "Discount" : l.type}
+                        </td>
                         <td className="px-3 py-2.5 text-sm">
                           <div>{l.description}</div>
                           {l.notes && <div className="text-xs text-muted-foreground">{l.notes}</div>}
