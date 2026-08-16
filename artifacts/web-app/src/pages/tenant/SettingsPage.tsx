@@ -24,7 +24,7 @@ const CARDS: Card[] = [
     iconColor: "text-blue-600",
   },
   {
-    title: "Services",
+    title: "Services & parts list",
     description: "Manage your automotive services catalog, pricing, and categories.",
     href: "/settings/services",
     icon: Wrench,
