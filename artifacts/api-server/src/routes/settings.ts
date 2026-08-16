@@ -450,6 +450,68 @@ router.post("/settings/catalog", async (req: AuthRequest, res) => {
   return res.status(201).json({ item });
 });
 
+/* ─── POST /settings/catalog/bulk ────────────────────────────────────────── */
+
+router.post("/settings/catalog/bulk", async (req: AuthRequest, res) => {
+  if (!assertManager(req, res)) return;
+
+  const slug = req.query.tenant as string;
+  if (!slug) return res.status(400).json({ error: "tenant required" });
+
+  const tenant = await getTenant(slug);
+  if (!tenant) return res.status(404).json({ error: "Tenant not found" });
+
+  const items = Array.isArray(req.body?.items) ? req.body.items : [];
+  if (items.length === 0) return res.status(400).json({ error: "items required" });
+  if (items.length > 500) return res.status(400).json({ error: "Maximum 500 items per upload" });
+
+  const VALID_TYPES = ["labour", "part", "consumable", "sublet", "package"];
+  const MAX_PRICE = 99_999_999;
+
+  // Existing SKUs for this tenant (case-insensitive) to skip duplicates
+  const existing = await db
+    .select({ sku: catalogItemsTable.sku })
+    .from(catalogItemsTable)
+    .where(eq(catalogItemsTable.tenant_id, tenant.id));
+  const seenSkus = new Set(existing.map((r) => (r.sku ?? "").toLowerCase()).filter(Boolean));
+
+  const rows = [];
+  const errors: string[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i] ?? {};
+    const name = String(it.name ?? "").trim().slice(0, 200);
+    if (!name) { errors.push(`Row ${i + 1}: name is required`); continue; }
+    const price = Number(it.unit_price ?? 0);
+    const cost = it.cost_price !== undefined && it.cost_price !== null && it.cost_price !== "" ? Number(it.cost_price) : null;
+    if (!Number.isFinite(price) || price < 0 || price > MAX_PRICE) { errors.push(`Row ${i + 1} ("${name}"): invalid unit price`); continue; }
+    if (cost !== null && (!Number.isFinite(cost) || cost < 0 || cost > MAX_PRICE)) { errors.push(`Row ${i + 1} ("${name}"): invalid cost price`); continue; }
+    const skuVal = it.sku ? String(it.sku).trim().slice(0, 100) : null;
+    if (skuVal) {
+      const k = skuVal.toLowerCase();
+      if (seenSkus.has(k)) { errors.push(`Row ${i + 1} ("${name}"): SKU "${skuVal}" already exists — skipped`); continue; }
+      seenSkus.add(k);
+    }
+    rows.push({
+      tenant_id: tenant.id,
+      type: VALID_TYPES.includes(it.type) ? it.type : "part",
+      sku: skuVal,
+      name,
+      description: it.description ? String(it.description).trim().slice(0, 500) : null,
+      unit: it.unit ? String(it.unit).trim().slice(0, 20) : "each",
+      unit_price: price.toFixed(2),
+      cost_price: cost !== null ? cost.toFixed(2) : null,
+      taxable: it.taxable === undefined ? true : Boolean(it.taxable),
+    });
+  }
+
+  if (rows.length === 0) {
+    return res.status(400).json({ error: "No valid rows found", details: errors });
+  }
+
+  const inserted = await db.insert(catalogItemsTable).values(rows).returning({ id: catalogItemsTable.id });
+  return res.status(201).json({ created: inserted.length, skipped: errors.length, errors });
+});
+
 /* ─── PATCH /settings/catalog/:id ────────────────────────────────────────── */
 
 router.patch("/settings/catalog/:id", async (req: AuthRequest, res) => {

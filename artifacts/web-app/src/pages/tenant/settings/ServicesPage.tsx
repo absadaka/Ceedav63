@@ -14,7 +14,8 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
-import { Plus, MoreHorizontal, Search, Tag, Pencil, Trash2, Eye, EyeOff } from "lucide-react";
+import * as XLSX from "xlsx";
+import { Plus, MoreHorizontal, Search, Tag, Pencil, Trash2, Eye, EyeOff, Upload, FileSpreadsheet, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 import { getTenantSlug } from "@/lib/tenant";
@@ -44,8 +45,215 @@ const EMPTY_FORM = {
   unit: "each", unit_price: "", cost_price: "", taxable: true,
 };
 
-function ItemDialog({ open, onClose, item, defaultType = "labour" }: {
-  open: boolean; onClose: () => void; item?: CatalogItem | null; defaultType?: string;
+type ParsedRow = {
+  name: string; sku?: string; description?: string; unit?: string;
+  unit_price: number; cost_price?: number | null; taxable?: boolean;
+};
+
+const HEADER_ALIASES: Record<string, string> = {
+  name: "name", "part name": "name", "item name": "name", part: "name", item: "name", service: "name",
+  sku: "sku", code: "sku", "sku / code": "sku", "part number": "sku", "part no": "sku",
+  description: "description", details: "description",
+  unit: "unit", uom: "unit",
+  "unit price": "unit_price", price: "unit_price", "selling price": "unit_price", "sale price": "unit_price",
+  "cost price": "cost_price", cost: "cost_price", "purchase price": "cost_price",
+  taxable: "taxable", vat: "taxable", tax: "taxable",
+};
+
+const MAX_ROWS = 500;
+const MAX_PRICE = 99_999_999;
+
+/** Parse a price cell. Returns null for blank, NaN for invalid, number for valid. */
+function parsePrice(v: unknown): number | null {
+  const s = String(v ?? "").trim();
+  if (s === "") return null;
+  const n = Number(s.replace(/[,\s]|AED|aed/g, ""));
+  if (!Number.isFinite(n) || n < 0 || n > MAX_PRICE) return NaN;
+  return n;
+}
+
+function parseWorkbook(buf: ArrayBuffer): { rows: ParsedRow[]; issues: string[] } {
+  const wb = XLSX.read(buf, { type: "array" });
+  const sheet = wb.Sheets[wb.SheetNames[0]];
+  const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: "" });
+  const rows: ParsedRow[] = [];
+  const issues: string[] = [];
+  const seenSkus = new Set<string>();
+
+  raw.forEach((r, idx) => {
+    const rowNo = idx + 2; // 1-based + header row
+    const mapped: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(r)) {
+      const target = HEADER_ALIASES[key.trim().toLowerCase()];
+      if (target && mapped[target] === undefined) mapped[target] = val;
+    }
+    const name = String(mapped.name ?? "").trim();
+    if (!name) return; // silently skip fully blank / nameless rows
+
+    if (rows.length >= MAX_ROWS) {
+      if (!issues.includes(`Only the first ${MAX_ROWS} rows were kept`))
+        issues.push(`Only the first ${MAX_ROWS} rows were kept`);
+      return;
+    }
+
+    const unit_price = parsePrice(mapped.unit_price);
+    const cost_price = parsePrice(mapped.cost_price);
+    if (Number.isNaN(unit_price)) { issues.push(`Row ${rowNo} ("${name}"): invalid unit price — skipped`); return; }
+    if (Number.isNaN(cost_price)) { issues.push(`Row ${rowNo} ("${name}"): invalid cost price — skipped`); return; }
+
+    const sku = String(mapped.sku ?? "").trim() || undefined;
+    if (sku) {
+      const k = sku.toLowerCase();
+      if (seenSkus.has(k)) { issues.push(`Row ${rowNo} ("${name}"): duplicate SKU "${sku}" in file — skipped`); return; }
+      seenSkus.add(k);
+    }
+
+    const taxRaw = String(mapped.taxable ?? "").trim().toLowerCase();
+    rows.push({
+      name,
+      sku,
+      description: String(mapped.description ?? "").trim() || undefined,
+      unit: String(mapped.unit ?? "").trim() || "each",
+      unit_price: unit_price ?? 0,
+      cost_price,
+      taxable: taxRaw === "" ? true : ["yes", "y", "true", "1"].includes(taxRaw),
+    });
+  });
+
+  return { rows, issues };
+}
+
+function BulkUploadDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [rows, setRows] = useState<ParsedRow[] | null>(null);
+  const [issues, setIssues] = useState<string[]>([]);
+  const [fileName, setFileName] = useState("");
+  const [parseError, setParseError] = useState("");
+
+  const handleFile = async (file: File) => {
+    setParseError("");
+    setIssues([]);
+    setFileName(file.name);
+    if (file.size > 5 * 1024 * 1024) {
+      setRows(null);
+      setParseError("File is too large (max 5 MB).");
+      return;
+    }
+    try {
+      const { rows: parsed, issues: parsedIssues } = parseWorkbook(await file.arrayBuffer());
+      setIssues(parsedIssues);
+      if (parsed.length === 0) {
+        setRows(null);
+        setParseError(parsedIssues.length
+          ? "No valid rows found — see the issues below."
+          : "No rows with a name found. Make sure the sheet has a header row with at least a \"Name\" (or \"Part Name\") column.");
+        return;
+      }
+      setRows(parsed);
+    } catch {
+      setRows(null);
+      setParseError("Couldn't read that file. Please upload an Excel (.xlsx / .xls) or CSV file.");
+    }
+  };
+
+  const mutation = useMutation({
+    mutationFn: () =>
+      fetch(`${API}/api/settings/catalog/bulk?tenant=${TENANT}`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items: (rows ?? []).map((r) => ({ ...r, type: "part" })) }),
+      }).then(async (r) => { const d = await r.json(); if (!r.ok) throw new Error(d.error); return d; }),
+    onSuccess: (d: { created: number; skipped: number; errors?: string[] }) => {
+      qc.invalidateQueries({ queryKey: ["catalog", TENANT] });
+      toast.success(`${d.created} part${d.created === 1 ? "" : "s"} added${d.skipped ? `, ${d.skipped} row${d.skipped === 1 ? "" : "s"} skipped` : ""}`);
+      if (d.errors?.length) toast.info(d.errors.slice(0, 3).join(" · ") + (d.errors.length > 3 ? ` · +${d.errors.length - 3} more` : ""));
+      onClose();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="sm:max-w-[560px] p-0 gap-0 flex flex-col max-h-[90vh]">
+        <DialogHeader className="px-6 pt-5 pb-4 border-b border-border shrink-0">
+          <DialogTitle>Bulk upload parts</DialogTitle>
+        </DialogHeader>
+        <div className="px-6 py-5 space-y-4 overflow-y-auto">
+          <p className="text-sm text-muted-foreground">
+            Upload an Excel or CSV file with a header row. Recognised columns: <span className="font-medium text-foreground">Name</span> (required),
+            SKU / Part Number, Description, Unit, Unit Price, Cost Price, Taxable. All rows are saved as <span className="font-medium text-foreground">Parts</span>.
+          </p>
+          {!rows ? (
+            <label className="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-border rounded-lg py-10 cursor-pointer hover:bg-muted/40 transition-colors">
+              <Upload className="w-6 h-6 text-muted-foreground" />
+              <span className="text-sm font-medium">Choose Excel or CSV file</span>
+              <span className="text-xs text-muted-foreground">.xlsx, .xls or .csv — up to 500 rows</span>
+              <input
+                type="file" className="hidden" accept=".xlsx,.xls,.csv"
+                onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f); e.target.value = ""; }}
+              />
+            </label>
+          ) : (
+            <>
+              <div className="flex items-center justify-between rounded-md border border-border px-3 py-2">
+                <div className="flex items-center gap-2 text-sm">
+                  <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                  <span className="font-medium">{fileName}</span>
+                  <span className="text-muted-foreground">· {rows.length} row{rows.length === 1 ? "" : "s"}</span>
+                </div>
+                <Button variant="ghost" size="icon" className="w-7 h-7" onClick={() => { setRows(null); setFileName(""); }}>
+                  <X className="w-3.5 h-3.5" />
+                </Button>
+              </div>
+              <div className="rounded-md border border-border overflow-hidden">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b border-border bg-muted/40 text-muted-foreground">
+                      <th className="text-left px-3 py-2 font-medium">Name</th>
+                      <th className="text-left px-3 py-2 font-medium">SKU</th>
+                      <th className="text-right px-3 py-2 font-medium">Price</th>
+                      <th className="text-right px-3 py-2 font-medium">Cost</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.slice(0, 8).map((r, i) => (
+                      <tr key={i} className="border-b border-border last:border-0">
+                        <td className="px-3 py-1.5">{r.name}</td>
+                        <td className="px-3 py-1.5 text-muted-foreground">{r.sku ?? "—"}</td>
+                        <td className="px-3 py-1.5 text-right">{r.unit_price.toFixed(2)}</td>
+                        <td className="px-3 py-1.5 text-right text-muted-foreground">{r.cost_price != null ? r.cost_price.toFixed(2) : "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {rows.length > 8 && (
+                  <p className="text-[11px] text-muted-foreground px-3 py-1.5 bg-muted/30">…and {rows.length - 8} more</p>
+                )}
+              </div>
+            </>
+          )}
+          {parseError && <p className="text-sm text-destructive">{parseError}</p>}
+          {issues.length > 0 && (
+            <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 space-y-0.5">
+              {issues.slice(0, 5).map((msg, i) => (
+                <p key={i} className="text-xs text-amber-800">{msg}</p>
+              ))}
+              {issues.length > 5 && <p className="text-xs text-amber-800">…and {issues.length - 5} more</p>}
+            </div>
+          )}
+        </div>
+        <DialogFooter className="px-6 py-4 border-t border-border shrink-0">
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button disabled={!rows || rows.length === 0 || rows.length > 500 || mutation.isPending} onClick={() => mutation.mutate()}>
+            {mutation.isPending ? "Importing…" : `Import ${rows?.length ?? 0} part${rows?.length === 1 ? "" : "s"}`}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ItemDialog({ open, onClose, item, defaultType = "labour", onBulk }: {
+  open: boolean; onClose: () => void; item?: CatalogItem | null; defaultType?: string; onBulk?: () => void;
 }) {
   const qc = useQueryClient();
   const [form, setForm] = useState({ ...EMPTY_FORM, type: defaultType, ...(item ?? {}) });
@@ -132,11 +340,18 @@ function ItemDialog({ open, onClose, item, defaultType = "labour" }: {
             />
           </div>
         </div>
-        <DialogFooter className="px-6 py-4 border-t border-border shrink-0">
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button disabled={mutation.isPending || !form.name} onClick={() => mutation.mutate()}>
-            {mutation.isPending ? "Saving…" : item ? "Save changes" : isPart ? "Add part" : "Add service"}
-          </Button>
+        <DialogFooter className="px-6 py-4 border-t border-border shrink-0 sm:justify-between">
+          {!item && onBulk ? (
+            <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" onClick={onBulk}>
+              <Upload className="w-3.5 h-3.5" />Upload bulk (Excel)
+            </Button>
+          ) : <span />}
+          <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={onClose}>Cancel</Button>
+            <Button disabled={mutation.isPending || !form.name} onClick={() => mutation.mutate()}>
+              {mutation.isPending ? "Saving…" : item ? "Save changes" : isPart ? "Add part" : "Add service"}
+            </Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -149,6 +364,7 @@ export default function ServicesPage() {
   const [typeFilter, setTypeFilter] = useState("all");
   const [editItem, setEditItem] = useState<CatalogItem | null | undefined>(undefined);
   const [newType, setNewType] = useState("labour");
+  const [bulkOpen, setBulkOpen] = useState(false);
 
   const { data, isLoading } = useQuery<{ items: CatalogItem[] }>({
     queryKey: ["catalog", TENANT],
@@ -366,8 +582,16 @@ export default function ServicesPage() {
       </div>
 
       {editItem !== undefined && (
-        <ItemDialog open={true} onClose={() => setEditItem(undefined)} item={editItem} defaultType={newType} />
+        <ItemDialog
+          open={true}
+          onClose={() => setEditItem(undefined)}
+          item={editItem}
+          defaultType={newType}
+          onBulk={() => { setEditItem(undefined); setBulkOpen(true); }}
+        />
       )}
+
+      {bulkOpen && <BulkUploadDialog open={true} onClose={() => setBulkOpen(false)} />}
     </>
   );
 }
