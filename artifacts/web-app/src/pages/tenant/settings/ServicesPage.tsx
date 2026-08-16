@@ -48,6 +48,7 @@ const EMPTY_FORM = {
 type ParsedRow = {
   name: string; sku?: string; description?: string; unit?: string;
   unit_price: number; cost_price?: number | null; taxable?: boolean;
+  currency?: string; // "USD" when the sheet price is in US dollars
 };
 
 const HEADER_ALIASES: Record<string, string> = {
@@ -58,18 +59,20 @@ const HEADER_ALIASES: Record<string, string> = {
   "unit price": "unit_price", price: "unit_price", "selling price": "unit_price", "sale price": "unit_price",
   "cost price": "cost_price", cost: "cost_price", "purchase price": "cost_price",
   taxable: "taxable", vat: "taxable", tax: "taxable",
+  currency: "currency", "price currency": "currency",
 };
 
 const MAX_ROWS = 500;
 const MAX_PRICE = 99_999_999;
 
-/** Parse a price cell. Returns null for blank, NaN for invalid, number for valid. */
-function parsePrice(v: unknown): number | null {
+/** Parse a price cell. value: null for blank, NaN for invalid. isUsd: true when the cell is marked in US dollars. */
+function parsePrice(v: unknown): { value: number | null; isUsd: boolean } {
   const s = String(v ?? "").trim();
-  if (s === "") return null;
-  const n = Number(s.replace(/[,\s]|AED|aed/g, ""));
-  if (!Number.isFinite(n) || n < 0 || n > MAX_PRICE) return NaN;
-  return n;
+  if (s === "") return { value: null, isUsd: false };
+  const isUsd = /(\$|usd)/i.test(s);
+  const n = Number(s.replace(/\$|US\$|USD|AED|[,\s]/gi, ""));
+  if (!Number.isFinite(n) || n < 0 || n > MAX_PRICE) return { value: NaN, isUsd };
+  return { value: n, isUsd };
 }
 
 function parseWorkbook(buf: ArrayBuffer): { rows: ParsedRow[]; issues: string[] } {
@@ -96,10 +99,14 @@ function parseWorkbook(buf: ArrayBuffer): { rows: ParsedRow[]; issues: string[] 
       return;
     }
 
-    const unit_price = parsePrice(mapped.unit_price);
-    const cost_price = parsePrice(mapped.cost_price);
+    const up = parsePrice(mapped.unit_price);
+    const cp = parsePrice(mapped.cost_price);
+    const unit_price = up.value;
+    const cost_price = cp.value;
     if (Number.isNaN(unit_price)) { issues.push(`Row ${rowNo} ("${name}"): invalid unit price — skipped`); return; }
     if (Number.isNaN(cost_price)) { issues.push(`Row ${rowNo} ("${name}"): invalid cost price — skipped`); return; }
+    const currencyCol = String(mapped.currency ?? "").trim().toUpperCase();
+    const isUsd = up.isUsd || cp.isUsd || currencyCol === "USD" || currencyCol === "US$" || currencyCol === "$";
 
     const sku = String(mapped.sku ?? "").trim() || undefined;
     if (sku) {
@@ -117,6 +124,7 @@ function parseWorkbook(buf: ArrayBuffer): { rows: ParsedRow[]; issues: string[] 
       unit_price: unit_price ?? 0,
       cost_price,
       taxable: taxRaw === "" ? true : ["yes", "y", "true", "1"].includes(taxRaw),
+      currency: isUsd ? "USD" : undefined,
     });
   });
 
@@ -180,7 +188,8 @@ function BulkUploadDialog({ open, onClose }: { open: boolean; onClose: () => voi
         <div className="px-6 py-5 space-y-4 overflow-y-auto">
           <p className="text-sm text-muted-foreground">
             Upload an Excel or CSV file with a header row. Recognised columns: <span className="font-medium text-foreground">Name</span> (required),
-            SKU / Part Number, Description, Unit, Unit Price, Cost Price, Taxable. All rows are saved as <span className="font-medium text-foreground">Parts</span>.
+            SKU / Part Number, Description, Unit, Unit Price, Cost Price, Taxable, Currency. All rows are saved as <span className="font-medium text-foreground">Parts</span>.
+            Prices marked in US dollars ($ / USD) are converted to your shop currency automatically.
           </p>
           {!rows ? (
             <label className="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-border rounded-lg py-10 cursor-pointer hover:bg-muted/40 transition-colors">
@@ -219,7 +228,7 @@ function BulkUploadDialog({ open, onClose }: { open: boolean; onClose: () => voi
                       <tr key={i} className="border-b border-border last:border-0">
                         <td className="px-3 py-1.5">{r.name}</td>
                         <td className="px-3 py-1.5 text-muted-foreground">{r.sku ?? "—"}</td>
-                        <td className="px-3 py-1.5 text-right">{r.unit_price.toFixed(2)}</td>
+                        <td className="px-3 py-1.5 text-right">{r.currency === "USD" ? `$${r.unit_price.toFixed(2)}` : r.unit_price.toFixed(2)}</td>
                         <td className="px-3 py-1.5 text-right text-muted-foreground">{r.cost_price != null ? r.cost_price.toFixed(2) : "—"}</td>
                       </tr>
                     ))}
