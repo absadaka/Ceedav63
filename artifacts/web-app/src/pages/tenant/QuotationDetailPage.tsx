@@ -6,7 +6,7 @@ import {
   ArrowLeft, FileText, Edit, Trash2, Send, CheckCircle2, XCircle,
   ArrowRight, Plus, X, User, Car, Clock, Loader2,
   MoreHorizontal, AlertTriangle, Download,
-  CreditCard, Percent, BadgeDollarSign, Pencil,
+  CreditCard, Percent, BadgeDollarSign, Pencil, RefreshCw,
 } from "lucide-react";
 import { Button }   from "@/components/ui/button";
 import { Input }    from "@/components/ui/input";
@@ -302,7 +302,7 @@ export default function QuotationDetailPage() {
   const [advOpen,     setAdvOpen]     = useState(false);
   const [advType,     setAdvType]     = useState<"value" | "percentage">("percentage");
   const [advValue,    setAdvValue]    = useState("");
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isFetching } = useQuery({
     queryKey: ["quotation", id],
     queryFn: () => fetch(`${API}/api/quotations/${id}?tenant=${TENANT}`).then(r => r.json()),
     enabled: !!id,
@@ -431,6 +431,14 @@ export default function QuotationDetailPage() {
               <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium border ${sm.color}`}>
                 {sm.label}
               </span>
+              <Button
+                variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-primary"
+                title="Refresh status"
+                onClick={() => qc.invalidateQueries({ queryKey: ["quotation", id] })}
+                disabled={isFetching}
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? "animate-spin" : ""}`} />
+              </Button>
             </div>
             <p className="text-sm text-muted-foreground mt-0.5">
               Created {fmt(qt.created_at)}{qt.expires_at ? ` · Valid until ${fmt(qt.expires_at)}` : ""}
