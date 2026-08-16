@@ -6,6 +6,7 @@ import {
   jobsTable, jobPartsTable, jobNotesTable, jobStatusHistoryTable,
   invoicesTable, invoiceLineItemsTable, paymentsTable,
   quotationsTable, quoteLineItemsTable,
+  tenantSettingsTable,
 } from "@workspace/db";
 import { getCachedTenantBySlug } from "../lib/authCache.js";
 import { retryOnSeqConflict, withTenantSeqLock, type SeqTx } from "../lib/seqInsert.js";
@@ -20,6 +21,16 @@ const router = Router();
 
 async function resolveTenant(slug: string) {
   return getCachedTenantBySlug(slug);
+}
+
+/** Default VAT % from the tenant's Sales Settings (falls back to 5.00). */
+async function tenantDefaultTaxRate(tenantId: string): Promise<string> {
+  const [s] = await db
+    .select({ pct: tenantSettingsTable.default_tax_pct })
+    .from(tenantSettingsTable)
+    .where(eq(tenantSettingsTable.tenant_id, tenantId))
+    .limit(1);
+  return s?.pct ?? "5.00";
 }
 
 /* ─── recalculate invoice totals ─────────────────────────────────────────── */
@@ -408,7 +419,9 @@ router.post("/from-job/:jobId", async (req, res) => {
       .limit(1);
     if (!job) return res.status(404).json({ error: "Job not found" });
 
-    const taxRate = parseFloat((req.body as any).tax_rate ?? "5");
+    const taxRate = (req.body as any).tax_rate !== undefined
+      ? parseFloat((req.body as any).tax_rate)
+      : parseFloat(await tenantDefaultTaxRate(tenant.id));
 
     const techNotes = await db
       .select({ note: jobNotesTable.note, created_at: jobNotesTable.created_at })
@@ -782,7 +795,7 @@ router.post("/", async (req, res) => {
         vehicle_id:   vehicle_id   ?? null,
         job_id:       job_id       ?? null,
         quotation_id: quotation_id ?? null,
-        tax_rate:     tax_rate     ?? "5.00",
+        tax_rate:     tax_rate     ?? await tenantDefaultTaxRate(tenant.id),
         due_at:       due_at ? new Date(due_at) : null,
         notes:        notes ?? null,
         status:       "draft",
