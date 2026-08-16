@@ -32,6 +32,8 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import CommandPalette, { useCommandPalette } from "@/components/CommandPalette";
 import { useAuth } from "@/hooks/useAuth";
+import { ROLE_LABELS } from "@/lib/auth";
+import { ROLE_COLORS } from "@/lib/permissions";
 import { resolveTenant } from "@/lib/tenant";
 import type { TenantInfo } from "@/lib/tenant";
 
@@ -431,6 +433,11 @@ function TopBar({
             <DropdownMenuLabel className="font-normal py-2">
               <p className="text-sm font-semibold text-foreground">{userName}</p>
               <p className="text-xs text-muted-foreground mt-0.5">{userEmail}</p>
+              {user?.role && (
+                <span className={`inline-flex items-center mt-1.5 px-1.5 py-0.5 rounded text-[10px] font-semibold border ${ROLE_COLORS[user.role] ?? "bg-muted text-muted-foreground border-border"}`}>
+                  {ROLE_LABELS[user.role] ?? user.role}
+                </span>
+              )}
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>

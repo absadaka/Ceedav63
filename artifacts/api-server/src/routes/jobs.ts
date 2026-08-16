@@ -1131,6 +1131,12 @@ router.post("/:id/parts", async (req, res) => {
 
     const qtyNum   = parseFloat(qty   ?? "1");
     const priceNum = parseFloat(unit_price ?? "0");
+    if (!Number.isFinite(qtyNum) || qtyNum <= 0 || qtyNum > 99_999) {
+      return res.status(400).json({ error: "Invalid quantity" });
+    }
+    if (!Number.isFinite(priceNum) || priceNum < 0 || priceNum > 99_999_999) {
+      return res.status(400).json({ error: "Invalid unit price" });
+    }
     const total    = (qtyNum * priceNum).toFixed(2);
 
     const [{ maxSort }] = await db
@@ -1171,8 +1177,8 @@ router.post("/:id/parts", async (req, res) => {
           description,
           part_number:  part_number ?? null,
           qty:          qtyNum.toString(),
-          unit_price:   "0.00",
-          line_total:   "0.00",
+          unit_price:   priceNum.toFixed(2),
+          line_total:   total,
         });
 
         const lines = await db.select({ line_total: quoteLineItemsTable.line_total })
