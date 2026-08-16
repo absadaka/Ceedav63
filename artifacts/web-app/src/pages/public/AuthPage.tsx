@@ -383,8 +383,8 @@ export default function AuthPage() {
 
           <p className="text-xs text-muted-foreground text-center mt-8 leading-relaxed">
             By continuing you agree to our{" "}
-            <Link href="#terms" className="hover:underline">Terms</Link> and{" "}
-            <Link href="#privacy" className="hover:underline">Privacy Policy</Link>.
+            <Link href="/legal#terms" className="hover:underline">Terms</Link> and{" "}
+            <Link href="/legal#privacy" className="hover:underline">Privacy Policy</Link>.
           </p>
         </div>
       </div>

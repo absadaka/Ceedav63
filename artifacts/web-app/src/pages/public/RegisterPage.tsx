@@ -270,7 +270,7 @@ function StepHeader({ title, desc }: { title: string; desc?: string }) {
   return (
     <div className="mb-8">
       <p className="text-sm text-gray-400 mb-2">Account setup</p>
-      <h1 className="text-3xl font-bold text-gray-900 leading-tight mb-2">{title}</h1>
+      <h2 className="text-3xl font-bold text-gray-900 leading-tight mb-2">{title}</h2>
       {desc && <p className="text-gray-400 text-base leading-relaxed">{desc}</p>}
     </div>
   );
@@ -1079,6 +1079,7 @@ export default function RegisterPage() {
 
   return (
     <div className="min-h-screen bg-white">
+      <h1 className="sr-only">Create your CEEDA account</h1>
       {/* Step content — padded top to clear fixed bar */}
       <div className={cn("mx-auto px-5 pt-28 pb-16 w-full", maxW)}>
         {step === 1 && (
