@@ -6,6 +6,7 @@ import { CreditCard, Check, ArrowRight, Receipt, CalendarClock, Loader2 } from "
 import { cn } from "@/lib/utils";
 
 import { getTenantSlug } from "@/lib/tenant";
+import { useAuth } from "@/hooks/useAuth";
 const TENANT = getTenantSlug();
 const API = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -25,6 +26,21 @@ function fmtDate(d?: string | null) {
 }
 
 export default function BillingPage() {
+  const { user } = useAuth();
+  if (user && user.role !== "owner") {
+    return (
+      <div className="max-w-xl py-16 text-center">
+        <h2 className="text-lg font-semibold text-foreground mb-2">Owner access required</h2>
+        <p className="text-sm text-muted-foreground">
+          Only the workspace owner can view or manage the Ceeda plan and billing.
+        </p>
+      </div>
+    );
+  }
+  return <BillingPageInner />;
+}
+
+function BillingPageInner() {
   const { data, isLoading } = useQuery({
     queryKey: ["settings", TENANT],
     queryFn: () => fetch(`${API}/api/settings?tenant=${TENANT}`).then((r) => r.json()),
