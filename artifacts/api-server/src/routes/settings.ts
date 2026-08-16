@@ -476,14 +476,21 @@ router.post("/settings/catalog/bulk", async (req: AuthRequest, res) => {
   const shopCurrency = String(tenant.currency ?? "AED").toUpperCase();
   const usdRate = USD_RATES[shopCurrency];
 
-  // Existing SKUs for this tenant (case-insensitive) to skip duplicates
+  // Existing items for this tenant — duplicates are updated (prices only), not re-created.
   const existing = await db
-    .select({ sku: catalogItemsTable.sku })
+    .select({ id: catalogItemsTable.id, sku: catalogItemsTable.sku, name: catalogItemsTable.name })
     .from(catalogItemsTable)
     .where(eq(catalogItemsTable.tenant_id, tenant.id));
-  const seenSkus = new Set(existing.map((r) => (r.sku ?? "").toLowerCase()).filter(Boolean));
+  const bySku = new Map<string, string>();
+  const byName = new Map<string, string>();
+  for (const r of existing) {
+    if (r.sku) bySku.set(r.sku.toLowerCase(), r.id);
+    if (r.name) byName.set(r.name.toLowerCase(), r.id);
+  }
+  const seenSkus = new Set<string>(); // in-file duplicate guard
 
   const rows = [];
+  const updates: Array<{ id: string; unit_price: string; cost_price: string | null }> = [];
   const errors: string[] = [];
   for (let i = 0; i < items.length; i++) {
     const it = items[i] ?? {};
@@ -505,9 +512,17 @@ router.post("/settings/catalog/bulk", async (req: AuthRequest, res) => {
     const skuVal = it.sku ? String(it.sku).trim().slice(0, 100) : null;
     if (skuVal) {
       const k = skuVal.toLowerCase();
-      if (seenSkus.has(k)) { errors.push(`Row ${i + 1} ("${name}"): SKU "${skuVal}" already exists — skipped`); continue; }
+      if (seenSkus.has(k)) { errors.push(`Row ${i + 1} ("${name}"): duplicate SKU "${skuVal}" in file — skipped`); continue; }
       seenSkus.add(k);
     }
+
+    // Duplicate of an existing item (by SKU, or by name when no SKU) → update its prices.
+    const existingId = (skuVal && bySku.get(skuVal.toLowerCase())) || (!skuVal && byName.get(name.toLowerCase())) || null;
+    if (existingId) {
+      updates.push({ id: existingId, unit_price: price.toFixed(2), cost_price: cost !== null ? cost.toFixed(2) : null });
+      continue;
+    }
+
     rows.push({
       tenant_id: tenant.id,
       type: VALID_TYPES.includes(it.type) ? it.type : "part",
@@ -521,12 +536,20 @@ router.post("/settings/catalog/bulk", async (req: AuthRequest, res) => {
     });
   }
 
-  if (rows.length === 0) {
+  if (rows.length === 0 && updates.length === 0) {
     return res.status(400).json({ error: "No valid rows found", details: errors });
   }
 
-  const inserted = await db.insert(catalogItemsTable).values(rows).returning({ id: catalogItemsTable.id });
-  return res.status(201).json({ created: inserted.length, skipped: errors.length, errors });
+  const inserted = rows.length > 0
+    ? await db.insert(catalogItemsTable).values(rows).returning({ id: catalogItemsTable.id })
+    : [];
+  for (const u of updates) {
+    await db
+      .update(catalogItemsTable)
+      .set({ unit_price: u.unit_price, ...(u.cost_price !== null && { cost_price: u.cost_price }), updated_at: new Date() })
+      .where(and(eq(catalogItemsTable.id, u.id), eq(catalogItemsTable.tenant_id, tenant.id)));
+  }
+  return res.status(201).json({ created: inserted.length, updated: updates.length, skipped: errors.length, errors });
 });
 
 /* ─── PATCH /settings/catalog/:id ────────────────────────────────────────── */
