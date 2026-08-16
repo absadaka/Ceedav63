@@ -105,7 +105,12 @@ function SettingsCard({ card }: { card: Card }) {
   );
 }
 
+const ACCOUNT_GROUP = ["/settings/billing", "/settings/team", "/settings/reporting", "/settings/support"];
+
 export default function SettingsPage() {
+  const workshopCards = CARDS.filter((c) => !ACCOUNT_GROUP.includes(c.href));
+  const accountCards  = CARDS.filter((c) => ACCOUNT_GROUP.includes(c.href));
+
   return (
     <div className="max-w-4xl">
       <div className="mb-8">
@@ -113,8 +118,16 @@ export default function SettingsPage() {
         <p className="text-sm text-muted-foreground mt-1">Manage settings for your workshop.</p>
       </div>
 
+      <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-3">Workshop</h2>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {CARDS.map((card) => (
+        {workshopCards.map((card) => (
+          <SettingsCard key={card.href} card={card} />
+        ))}
+      </div>
+
+      <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mt-10 mb-3">Account &amp; administration</h2>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        {accountCards.map((card) => (
           <SettingsCard key={card.href} card={card} />
         ))}
       </div>
