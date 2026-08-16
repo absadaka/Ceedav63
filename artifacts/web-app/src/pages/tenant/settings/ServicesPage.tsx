@@ -51,16 +51,38 @@ type ParsedRow = {
   currency?: string; // "USD" when the sheet price is in US dollars
 };
 
-const HEADER_ALIASES: Record<string, string> = {
-  name: "name", "part name": "name", "item name": "name", part: "name", item: "name", service: "name",
-  sku: "sku", code: "sku", "sku / code": "sku", "part number": "sku", "part no": "sku",
-  description: "description", details: "description",
-  unit: "unit", uom: "unit",
-  "unit price": "unit_price", price: "unit_price", "selling price": "unit_price", "sale price": "unit_price",
-  "cost price": "cost_price", cost: "cost_price", "purchase price": "cost_price",
-  taxable: "taxable", vat: "taxable", tax: "taxable",
-  currency: "currency", "price currency": "currency",
-};
+/**
+ * Fuzzy header matching. Headers are normalized (lowercase, non-alphanumerics
+ * stripped) and matched against keyword patterns, most specific first.
+ */
+const HEADER_PATTERNS: Array<{ field: string; test: (h: string) => boolean }> = [
+  { field: "sku",        test: (h) => /^(sku|skucode|code|partnumber|partno|partcode|itemcode|itemno|productcode|productno|ref|reference)$/.test(h) },
+  { field: "cost_price", test: (h) => /cost|purchase|buying|buyprice/.test(h) },
+  { field: "unit_price", test: (h) => /(unitprice|sellingprice|saleprice|salesprice|retailprice|listprice|^price(usd|aed)?$|priceperunit|^rate$|^amount$|^mrp$)/.test(h) },
+  { field: "currency",   test: (h) => /^(currency|pricecurrency|curr)$/.test(h) },
+  { field: "taxable",    test: (h) => /^(taxable|vat|tax|vatapplicable|taxapplicable)$/.test(h) },
+  { field: "unit",       test: (h) => /^(unit|uom|unitofmeasure|units)$/.test(h) },
+  { field: "description", test: (h) => /^(description|details|category|group|type|notes|remarks|productdescription|itemdescription)$/.test(h) },
+  { field: "name",       test: (h) => /name|^(part|item|product|service|title|article)$/.test(h) },
+];
+
+function normalizeHeader(s: unknown): string {
+  return String(s ?? "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function matchHeader(raw: unknown): string | null {
+  const h = normalizeHeader(raw);
+  if (!h) return null;
+  for (const p of HEADER_PATTERNS) if (p.test(h)) return p.field;
+  return null;
+}
+
+/** Does this cell look like a price value? */
+function looksLikePrice(v: unknown): boolean {
+  const s = String(v ?? "").trim();
+  if (s === "") return false;
+  return /^[$€£]?\s*(usd|aed|us\$)?\s*[\d,]+(\.\d+)?\s*(usd|aed)?$/i.test(s);
+}
 
 const MAX_ROWS = 500;
 const MAX_PRICE = 99_999_999;
@@ -78,17 +100,60 @@ function parsePrice(v: unknown): { value: number | null; isUsd: boolean } {
 function parseWorkbook(buf: ArrayBuffer): { rows: ParsedRow[]; issues: string[] } {
   const wb = XLSX.read(buf, { type: "array" });
   const sheet = wb.Sheets[wb.SheetNames[0]];
-  const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: "" });
+  // header:1 gives raw arrays, so empty leading rows/columns don't break anything
+  const grid = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: "" });
   const rows: ParsedRow[] = [];
   const issues: string[] = [];
   const seenSkus = new Set<string>();
 
-  raw.forEach((r, idx) => {
-    const rowNo = idx + 2; // 1-based + header row
+  // 1. Find the header row: scan the first 10 non-empty rows for the row with
+  //    the most recognizable headers (needs at least a name-like column).
+  let headerIdx = -1;
+  let colMap: Record<number, string> = {};
+  let bestScore = 0;
+  for (let i = 0; i < Math.min(grid.length, 10); i++) {
+    const row = grid[i] ?? [];
+    const map: Record<number, string> = {};
+    const used = new Set<string>();
+    row.forEach((cell, c) => {
+      const field = matchHeader(cell);
+      if (field && !used.has(field)) { map[c] = field; used.add(field); }
+    });
+    const score = used.size + (used.has("name") ? 2 : 0);
+    if (used.has("name") && score > bestScore) { bestScore = score; headerIdx = i; colMap = map; }
+  }
+
+  // 2. Fallback: no header row found — infer columns from the data itself.
+  //    First mostly-text column = name, first mostly-price column = price.
+  if (headerIdx === -1) {
+    const sample = grid.filter((r) => (r ?? []).some((c) => String(c ?? "").trim() !== "")).slice(0, 20);
+    if (sample.length === 0) return { rows, issues };
+    const width = Math.max(...sample.map((r) => r.length));
+    let nameCol = -1, priceCol = -1;
+    for (let c = 0; c < width; c++) {
+      const vals = sample.map((r) => r[c]).filter((v) => String(v ?? "").trim() !== "");
+      if (vals.length === 0) continue;
+      const priceish = vals.filter(looksLikePrice).length / vals.length;
+      if (priceCol === -1 && priceish >= 0.7) { priceCol = c; continue; }
+      if (nameCol === -1 && priceish < 0.3) nameCol = c;
+    }
+    if (nameCol === -1) {
+      issues.push("Couldn't find a name column. Add a header row (e.g. Name, Price) to the sheet.");
+      return { rows, issues };
+    }
+    headerIdx = -1; // no header row; data starts at row 0
+    colMap = { [nameCol]: "name" };
+    if (priceCol !== -1) colMap[priceCol] = "unit_price";
+    issues.push("No header row detected — used the first text column as Name" + (priceCol !== -1 ? " and the first number column as Unit Price." : "."));
+  }
+
+  grid.forEach((r, idx) => {
+    if (idx <= headerIdx) return; // skip everything up to and including the header row
+    const rowNo = idx + 1; // 1-based sheet row
     const mapped: Record<string, unknown> = {};
-    for (const [key, val] of Object.entries(r)) {
-      const target = HEADER_ALIASES[key.trim().toLowerCase()];
-      if (target && mapped[target] === undefined) mapped[target] = val;
+    for (const [col, field] of Object.entries(colMap)) {
+      const v = (r ?? [])[Number(col)];
+      if (mapped[field] === undefined) mapped[field] = v;
     }
     const name = String(mapped.name ?? "").trim();
     if (!name) return; // silently skip fully blank / nameless rows
