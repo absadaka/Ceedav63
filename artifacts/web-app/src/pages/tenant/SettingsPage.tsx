@@ -1,4 +1,5 @@
 import { Link } from "wouter";
+import { useAuth } from "@/hooks/useAuth";
 import {
   Building2, Wrench, CalendarClock, Tag, CreditCard,
   MessageSquare, BarChart2,
@@ -92,8 +93,13 @@ function SettingsCard({ card }: { card: Card }) {
 const ACCOUNT_GROUP = ["/settings/billing", "/settings/team", "/settings/reporting"];
 
 export default function SettingsPage() {
+  const { user } = useAuth();
+  const isOwner = user?.role === "owner";
   const workshopCards = CARDS.filter((c) => !ACCOUNT_GROUP.includes(c.href));
-  const accountCards  = CARDS.filter((c) => ACCOUNT_GROUP.includes(c.href));
+  const accountCards  = CARDS
+    .filter((c) => ACCOUNT_GROUP.includes(c.href))
+    // Billing & subscription management is owner-only
+    .filter((c) => isOwner || c.href !== "/settings/billing");
 
   return (
     <div className="max-w-4xl">
