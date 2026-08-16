@@ -231,6 +231,9 @@ export default function BookingDrawer({ open, onClose, booking, defaultClientId 
       toast.success(isEdit ? "Booking updated" : "Booking created");
       qc.invalidateQueries({ queryKey: ["bookings"] });
       qc.invalidateQueries({ queryKey: ["clients-list"] });
+      if (isEdit && booking?.id) {
+        qc.invalidateQueries({ queryKey: ["booking", booking.id] });
+      }
       onClose();
     },
     onError: (e: any) => toast.error(e.message),
