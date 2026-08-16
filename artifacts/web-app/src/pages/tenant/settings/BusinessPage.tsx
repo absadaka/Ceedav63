@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useState, useEffect, useRef } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -77,6 +77,9 @@ function Field({ label, required, hint, children }: {
 }
 
 export default function BusinessPage() {
+  const qc = useQueryClient();
+  const logoInputRef = useRef<HTMLInputElement>(null);
+  const [logoUploading, setLogoUploading] = useState(false);
   const { data, isLoading } = useQuery({
     queryKey: ["settings", TENANT],
     queryFn: () => fetch(`${API}/api/settings?tenant=${TENANT}`).then((r) => r.json()),
@@ -130,6 +133,50 @@ export default function BusinessPage() {
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm((p) => ({ ...p, [k]: e.target.value }));
 
+  async function handleLogoFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // allow re-selecting the same file
+    if (!file) return;
+    if (!file.type.startsWith("image/")) { toast.error("Please choose an image file"); return; }
+    if (file.size > 2 * 1024 * 1024)     { toast.error("Logo must be under 2 MB"); return; }
+
+    setLogoUploading(true);
+    try {
+      // 1. Get a signed upload URL
+      const r1 = await fetch(`${API}/api/storage/uploads/request-url?tenant=${TENANT}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: file.name, size: file.size, contentType: file.type }),
+      });
+      if (!r1.ok) throw new Error("Failed to prepare upload");
+      const { uploadURL } = await r1.json();
+
+      // 2. Upload the file directly
+      const r2 = await fetch(uploadURL, {
+        method: "PUT",
+        headers: { "Content-Type": file.type },
+        body: file,
+      });
+      if (!r2.ok) throw new Error("Upload failed");
+
+      // 3. Finalize: claim the object + save it as the tenant logo
+      const r3 = await fetch(`${API}/api/settings/logo?tenant=${TENANT}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ logoPath: uploadURL }),
+      });
+      const d3 = await r3.json();
+      if (!r3.ok) throw new Error(d3.error ?? "Failed to save logo");
+
+      qc.invalidateQueries({ queryKey: ["settings", TENANT] });
+      toast.success("Logo uploaded");
+    } catch (err: any) {
+      toast.error(err.message ?? "Logo upload failed");
+    } finally {
+      setLogoUploading(false);
+    }
+  }
+
   if (isLoading) {
     return (
 
@@ -177,8 +224,20 @@ export default function BusinessPage() {
               }
             </div>
             <div>
-              <Button variant="outline" size="sm" className="gap-1.5">
-                <Upload className="w-3.5 h-3.5" />Upload logo
+              <input
+                ref={logoInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handleLogoFile}
+              />
+              <Button
+                variant="outline" size="sm" className="gap-1.5"
+                onClick={() => logoInputRef.current?.click()}
+                disabled={logoUploading}
+              >
+                <Upload className="w-3.5 h-3.5" />
+                {logoUploading ? "Uploading…" : data?.tenant?.logo_url ? "Change logo" : "Upload logo"}
               </Button>
               <p className="text-xs text-muted-foreground mt-1.5">PNG or SVG, max 2 MB. Recommended 512×512 px.</p>
             </div>

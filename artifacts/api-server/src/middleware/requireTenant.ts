@@ -55,6 +55,11 @@ function isPublicPath(path: string): boolean {
   // Printable PDF views — opened in a new browser tab (no custom headers possible)
   if (path.endsWith("/pdf")) return true;
 
+  // Object storage reads — loaded via <img> tags (no custom headers possible).
+  // Access control is enforced per-object by its ACL policy (public/owner).
+  if (path.startsWith("/storage/objects/")) return true;
+  if (path.startsWith("/storage/public-objects/")) return true;
+
   return false;
 }
 
