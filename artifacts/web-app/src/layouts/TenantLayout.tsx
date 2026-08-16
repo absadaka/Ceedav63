@@ -69,6 +69,7 @@ function buildNav(tenantSlug?: string): {
     workspace: [
       { label: "Team",     href: `/team${q}`,     icon: UsersRound, module: "team" },
       { label: "Settings", href: `/settings${q}`, icon: Settings,   module: "settings" },
+      { label: "Support",  href: `/settings/support${q}`, icon: LifeBuoy, module: "settings" },
     ],
     admin: [],
   };
@@ -153,6 +154,10 @@ function Sidebar({
     // Strip query string from both sides for comparison
     const hrefPath = href.split("?")[0];
     if (hrefPath === "/dashboard") return location === hrefPath;
+    if (hrefPath === "/settings") {
+      // Don't highlight Settings for the Support pages (separate nav item)
+      return (location === hrefPath || location.startsWith(hrefPath + "/")) && !location.startsWith("/settings/support");
+    }
     return location === hrefPath || location.startsWith(hrefPath + "/");
   }
 
