@@ -317,7 +317,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   admin: "Admin",
   service_advisor: "Service Advisor",
   technician: "Technician",
-  cashier: "Cashier",
+  cashier: "Finance",
   parts_manager: "Parts Manager",
   receptionist: "Receptionist",
   platform_admin: "Platform Admin",

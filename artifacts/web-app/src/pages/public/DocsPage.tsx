@@ -415,7 +415,7 @@ export default function DocsPage() {
                     ["Manager",    "Bookings, jobs, quotes, invoices, customers and reporting."],
                     ["Advisor",    "Bookings, customers, quotes and invoices."],
                     ["Technician", "Jobs and account only — no pricing, no customers, no settings."],
-                    ["Cashier",    "Invoices and billing."],
+                    ["Finance",    "Invoices and billing."],
                   ]}
                 />
 
@@ -615,7 +615,7 @@ export default function DocsPage() {
 
                 <SubHeading id="team-permissions" title="Permission matrix" />
                 <Table
-                  header={["Module", "Owner", "Admin", "Manager", "Advisor", "Technician", "Cashier"]}
+                  header={["Module", "Owner", "Admin", "Manager", "Advisor", "Technician", "Finance"]}
                   rows={[
                     ["Bookings",   "Yes", "Yes", "Yes", "Yes", "—",  "—"],
                     ["Jobs",       "Yes", "Yes", "Yes", "Yes", "Yes", "—"],
