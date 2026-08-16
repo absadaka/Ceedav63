@@ -11,7 +11,7 @@ import { getCachedTenantBySlug } from "../lib/authCache.js";
 import { retryOnSeqConflict, withTenantSeqLock } from "../lib/seqInsert.js";
 import { quoteAdvancePaymentsTable } from "@workspace/db";
 import { syncDraftInvoicesForQuotation } from "./invoices.js";
-import { sendEmail, quotationEmailHtml, generateQuoteActionToken, verifyQuoteActionToken, quoteActionResultHtml } from "../services/email.js";
+import { sendEmail, quotationEmailHtml, generateQuoteActionToken, verifyQuoteActionToken, quoteActionResultHtml, absoluteAssetUrl } from "../services/email.js";
 import { sendSms, sendWhatsApp, quotationSmsBody } from "../services/sms.js";
 import { quotationPdfHtml } from "../services/pdfTemplates.js";
 import { getUncachableStripeClient } from "../services/stripeClient.js";
@@ -458,7 +458,7 @@ router.get("/:id/pdf", async (req, res) => {
       .orderBy(quoteLineItemsTable.sort_order);
 
     const html = quotationPdfHtml(
-      { name: tenant.name ?? "Workshop", phone: tenant.phone, email: tenant.email, address: tenant.address, vatNumber: tenant.vat_number, currency: tenant.currency ?? "AED" },
+      { name: tenant.name ?? "Workshop", logoUrl: absoluteAssetUrl(tenant.logo_url), phone: tenant.phone, email: tenant.email, address: tenant.address, vatNumber: tenant.vat_number, currency: tenant.currency ?? "AED" },
       {
         ref: q.ref, status: q.status ?? "draft", date: q.created_at,
         clientName: client?.name, clientPhone: client?.phone, clientEmail: client?.email,
@@ -1054,6 +1054,7 @@ router.get("/:id/pdf", async (req, res) => {
 <button class="print-btn" onclick="window.print()">Print / Save PDF</button>
 <div class="header">
   <div>
+    ${tenant.logo_url ? `<img src="${absoluteAssetUrl(tenant.logo_url)}" alt="${tenant.name ?? ""}" style="max-height:52px;max-width:180px;object-fit:contain;display:block;margin-bottom:10px;" />` : ""}
     <div class="ref">${quotation.ref}</div>
     <div class="meta">Date: ${new Date(quotation.created_at ?? Date.now()).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</div>
     <div class="meta">Status: <strong style="text-transform:capitalize;">${quotation.status}</strong></div>
@@ -1143,6 +1144,7 @@ router.post("/:id/send", async (req, res) => {
     if (client?.email) {
       const html = quotationEmailHtml({
         shopName: tenant.name ?? "Workshop",
+        logoUrl: absoluteAssetUrl(tenant.logo_url),
         quoteRef: quotation.ref,
         clientName: client.name ?? "Customer",
         total: quotation.total ?? "0",

@@ -10,7 +10,7 @@ import {
 } from "@workspace/db";
 import { getCachedTenantBySlug } from "../lib/authCache.js";
 import { retryOnSeqConflict, withTenantSeqLock, type SeqTx } from "../lib/seqInsert.js";
-import { sendEmail, invoiceEmailHtml } from "../services/email.js";
+import { sendEmail, invoiceEmailHtml, absoluteAssetUrl } from "../services/email.js";
 import { sendSms, sendWhatsApp, invoiceSmsBody } from "../services/sms.js";
 import { getUncachableStripeClient } from "../services/stripeClient.js";
 import { invoicePdfHtml } from "../services/pdfTemplates.js";
@@ -750,7 +750,7 @@ router.get("/:id/pdf", async (req, res) => {
     }
 
     const html = invoicePdfHtml(
-      { name: tenant.name ?? "Workshop", phone: tenant.phone, email: tenant.email, address: tenant.address, vatNumber: tenant.vat_number, currency: tenant.currency ?? "AED" },
+      { name: tenant.name ?? "Workshop", logoUrl: absoluteAssetUrl(tenant.logo_url), phone: tenant.phone, email: tenant.email, address: tenant.address, vatNumber: tenant.vat_number, currency: tenant.currency ?? "AED" },
       {
         ref: inv.ref, status: inv.status ?? "draft", date: inv.created_at, dueDate: inv.due_at,
         clientName: client?.name, clientPhone: client?.phone, clientEmail: client?.email,
@@ -1002,6 +1002,7 @@ router.post("/:id/send", async (req, res) => {
     if (client?.email) {
       const html = invoiceEmailHtml({
         shopName: tenant.name,
+        logoUrl: absoluteAssetUrl(tenant.logo_url),
         invoiceRef: inv.ref,
         clientName: client.name ?? "Customer",
         total: inv.total ?? "0",

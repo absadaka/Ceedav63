@@ -12,6 +12,18 @@ if (!TOKEN_SECRET) {
 
 const QUOTE_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
+/**
+ * Converts a stored root-relative asset path (e.g. /api/storage/objects/<id>)
+ * into an absolute URL usable from email clients and external viewers.
+ */
+export function absoluteAssetUrl(path: string | null | undefined): string | undefined {
+  if (!path) return undefined;
+  if (/^https?:\/\//i.test(path)) return path;
+  const base = process.env.APP_URL
+    ?? (process.env.REPLIT_DEV_DOMAIN ? `https://${process.env.REPLIT_DEV_DOMAIN}` : "https://www.ceeda.me");
+  return `${base}${path.startsWith("/") ? "" : "/"}${path}`;
+}
+
 export function generateQuoteActionToken(quotationId: string, action: "approve" | "reject"): string {
   const exp = Date.now() + QUOTE_TOKEN_TTL_MS;
   const payload = `${quotationId}:${action}:${exp}`;
@@ -417,7 +429,17 @@ function formatDate(date: string | Date): string {
   });
 }
 
-function baseTemplate(shopName: string, content: string): string {
+function baseTemplate(shopName: string, content: string, logoUrl?: string | null): string {
+  const headerBrand = logoUrl
+    ? `<table cellpadding="0" cellspacing="0"><tr>
+        <td style="padding-right:12px;"><img src="${logoUrl}" alt="${shopName}" height="36" style="display:block;max-height:36px;border-radius:6px;background:#ffffff;padding:2px;" /></td>
+        <td><span style="color:#ffffff;font-size:18px;font-weight:700;">${shopName}</span></td>
+      </tr></table>`
+    : `<span style="color:#ffffff;font-size:18px;font-weight:700;">${shopName}</span>`;
+  return baseTemplateInner(headerBrand, shopName, content);
+}
+
+function baseTemplateInner(headerBrand: string, shopName: string, content: string): string {
   return `<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
@@ -426,7 +448,7 @@ function baseTemplate(shopName: string, content: string): string {
 <tr><td align="center">
 <table width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.1);">
 <tr><td style="background:#0a0a0a;padding:20px 32px;">
-  <span style="color:#ffffff;font-size:18px;font-weight:700;">${shopName}</span>
+  ${headerBrand}
 </td></tr>
 <tr><td style="padding:32px;">
   ${content}
@@ -495,6 +517,7 @@ function renderSummaryRows(opts: { subtotal?: string; discount?: string; taxRate
 
 export function invoiceEmailHtml(opts: {
   shopName: string;
+  logoUrl?: string | null;
   invoiceRef: string;
   clientName: string;
   total: string;
@@ -578,11 +601,12 @@ export function invoiceEmailHtml(opts: {
     <p style="margin:0;font-size:14px;color:#3f3f46;">
       If you have any questions, please don't hesitate to reach out.
     </p>`;
-  return baseTemplate(opts.shopName, content);
+  return baseTemplate(opts.shopName, content, opts.logoUrl);
 }
 
 export function quotationEmailHtml(opts: {
   shopName: string;
+  logoUrl?: string | null;
   quoteRef: string;
   clientName: string;
   total: string;
@@ -669,7 +693,7 @@ export function quotationEmailHtml(opts: {
     <p style="margin:${actionButtons ? "16px" : "0"} 0 0;font-size:13px;color:#a1a1aa;text-align:center;">
       If you have any questions, please don't hesitate to reach out.
     </p>`;
-  return baseTemplate(opts.shopName, content);
+  return baseTemplate(opts.shopName, content, opts.logoUrl);
 }
 
 export function bookingConfirmationEmailHtml(opts: {
