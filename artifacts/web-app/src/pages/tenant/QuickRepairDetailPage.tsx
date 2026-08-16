@@ -142,7 +142,7 @@ function CatalogDropdown({
   );
 }
 
-function AddServiceForm({ jobId, onAdded }: { jobId: string; onAdded: () => void }) {
+function AddServiceForm({ jobId, existingParts, onAdded }: { jobId: string; existingParts: any[]; onAdded: () => void }) {
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<{ name: string; sku?: string; unit_price?: string } | null>(null);
   const [qty, setQty] = useState("1");
@@ -169,16 +169,28 @@ function AddServiceForm({ jobId, onAdded }: { jobId: string; onAdded: () => void
   const closeDropdown = useCallback(() => setOpen(false), []);
 
   const mutation = useMutation({
-    mutationFn: () => fetch(`${API}/api/jobs/${jobId}/parts?tenant=${TENANT}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        description: selected?.name ?? search,
-        part_number: selected?.sku ?? "",
-        qty,
-        unit_price: selected?.unit_price ?? "0",
-      }),
-    }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
+    mutationFn: () => {
+      const desc = (selected?.name ?? search).trim();
+      const existing = existingParts.find(p => p.description.toLowerCase() === desc.toLowerCase());
+      if (existing) {
+        const newQty = (parseFloat(existing.qty) + parseFloat(qty || "1")).toFixed(2);
+        return fetch(`${API}/api/jobs/${jobId}/parts/${existing.id}?tenant=${TENANT}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ qty: newQty }),
+        }).then(r => { if (!r.ok) throw new Error(); return r.json(); });
+      }
+      return fetch(`${API}/api/jobs/${jobId}/parts?tenant=${TENANT}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          description: desc,
+          part_number: selected?.sku ?? "",
+          qty,
+          unit_price: selected?.unit_price ?? "0",
+        }),
+      }).then(r => { if (!r.ok) throw new Error(); return r.json(); });
+    },
     onSuccess: () => {
       onAdded();
       setSearch(""); setSelected(null); setQty("1");
@@ -221,17 +233,29 @@ function AddServiceForm({ jobId, onAdded }: { jobId: string; onAdded: () => void
   );
 }
 
-function AddManualPartForm({ jobId, onAdded }: { jobId: string; onAdded: () => void }) {
+function AddManualPartForm({ jobId, existingParts, onAdded }: { jobId: string; existingParts: any[]; onAdded: () => void }) {
   const [description, setDescription] = useState("");
   const [qty, setQty] = useState("1");
   const [price, setPrice] = useState("0");
 
   const mutation = useMutation({
-    mutationFn: () => fetch(`${API}/api/jobs/${jobId}/parts?tenant=${TENANT}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ description, qty, unit_price: price, part_number: "" }),
-    }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
+    mutationFn: () => {
+      const desc = description.trim();
+      const existing = existingParts.find(p => p.description.toLowerCase() === desc.toLowerCase());
+      if (existing) {
+        const newQty = (parseFloat(existing.qty) + parseFloat(qty || "1")).toFixed(2);
+        return fetch(`${API}/api/jobs/${jobId}/parts/${existing.id}?tenant=${TENANT}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ qty: newQty }),
+        }).then(r => { if (!r.ok) throw new Error(); return r.json(); });
+      }
+      return fetch(`${API}/api/jobs/${jobId}/parts?tenant=${TENANT}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ description: desc, qty, unit_price: price, part_number: "" }),
+      }).then(r => { if (!r.ok) throw new Error(); return r.json(); });
+    },
     onSuccess: () => {
       onAdded();
       setDescription(""); setQty("1"); setPrice("0");
@@ -353,6 +377,17 @@ export default function QuickRepairDetailPage() {
       }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["quick-repair", id] }); toast.success("Price updated"); },
     onError: () => toast.error("Failed to update price"),
+  });
+
+  const updatePartQtyMut = useMutation({
+    mutationFn: ({ partId, qty }: { partId: string; qty: string }) =>
+      fetch(`${API}/api/jobs/${id}/parts/${partId}?tenant=${TENANT}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ qty }),
+      }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["quick-repair", id] }); toast.success("Qty updated"); },
+    onError: () => toast.error("Failed to update qty"),
   });
 
   const noteMut = useMutation({
@@ -794,13 +829,13 @@ export default function QuickRepairDetailPage() {
           {(showAddService || showAddManualPart) && (
             <div>
               {showAddService && (
-                <AddServiceForm jobId={id!} onAdded={() => {
+                <AddServiceForm jobId={id!} existingParts={parts} onAdded={() => {
                   qc.invalidateQueries({ queryKey: ["quick-repair", id] });
                   setShowAddService(false);
                 }} />
               )}
               {showAddManualPart && (
-                <AddManualPartForm jobId={id!} onAdded={() => {
+                <AddManualPartForm jobId={id!} existingParts={parts} onAdded={() => {
                   qc.invalidateQueries({ queryKey: ["quick-repair", id] });
                   setShowAddManualPart(false);
                 }} />
@@ -826,7 +861,23 @@ export default function QuickRepairDetailPage() {
                       <td className="px-4 py-3">
                         <span className="font-medium">{p.description}</span>
                       </td>
-                      <td className="text-right px-4 py-3 tabular-nums">{parseFloat(p.qty)}</td>
+                      <td className="text-right px-4 py-3">
+                        <input
+                          type="number"
+                          min="0.01"
+                          step="0.01"
+                          defaultValue={parseFloat(p.qty).toFixed(2)}
+                          className="w-16 text-right text-sm bg-transparent border border-transparent rounded px-2 py-1 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 tabular-nums"
+                          onBlur={e => {
+                            const val = e.target.value.trim();
+                            if (val === "" || isNaN(Number(val)) || parseFloat(val) <= 0) { e.target.value = parseFloat(p.qty).toFixed(2); return; }
+                            if (parseFloat(val).toFixed(2) !== parseFloat(p.qty).toFixed(2)) {
+                              updatePartQtyMut.mutate({ partId: p.id, qty: val });
+                            }
+                          }}
+                          onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+                        />
+                      </td>
                       <td className="text-right px-4 py-3">
                         <input
                           type="number"
