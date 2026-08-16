@@ -1213,11 +1213,53 @@ router.patch("/:id/parts/:partId", async (req, res) => {
     const tenant = await resolveTenant(slug);
     if (!tenant) return res.status(404).json({ error: "Tenant not found" });
 
-    const { unit_price, qty, description } = req.body as Record<string, string | undefined>;
+    // Read as unknown so we can enforce types ourselves — the declared type is
+    // only a TypeScript hint and does not stop JSON sending numbers, null, etc.
+    const rawBody = req.body as Record<string, unknown>;
+    const { unit_price, qty, description } = rawBody;
+
+    // Strict numeric coercion: accepts a finite JSON number or a non-empty,
+    // non-whitespace string whose entire value is a finite number. Rejects
+    // empty strings, whitespace, junk suffixes ("2xyz"), null, booleans, etc.
+    function strictParseNumber(val: unknown): number | null {
+      if (typeof val === "number") return Number.isFinite(val) ? val : null;
+      if (typeof val === "string") {
+        const t = val.trim();
+        if (t === "") return null;
+        const n = Number(t);           // "2xyz" → NaN; "2" → 2
+        return Number.isFinite(n) ? n : null;
+      }
+      return null;                     // null / boolean / array / object
+    }
+
+    let validatedQty: number | undefined;
+    let validatedPrice: number | undefined;
+    if (qty !== undefined) {
+      const raw = strictParseNumber(qty);
+      if (raw === null) return res.status(400).json({ error: "Invalid quantity" });
+      // Validate the normalized (stored) value, not the raw float, so that
+      // e.g. 99999.999 → toFixed(2) → "100000.00" is caught before any write.
+      validatedQty = parseFloat(raw.toFixed(2));
+      if (validatedQty <= 0 || validatedQty > 99_999) {
+        return res.status(400).json({ error: "Invalid quantity" });
+      }
+    }
+    if (unit_price !== undefined) {
+      const raw = strictParseNumber(unit_price);
+      if (raw === null) return res.status(400).json({ error: "Invalid unit price" });
+      // Reject negative raw values before rounding so that sub-cent negatives
+      // (e.g. -0.004 → "0.00") cannot slip through as zero.
+      if (raw < 0) return res.status(400).json({ error: "Invalid unit price" });
+      validatedPrice = parseFloat(raw.toFixed(2));
+      if (validatedPrice > 99_999_999) {
+        return res.status(400).json({ error: "Invalid unit price" });
+      }
+    }
+
     const patch: Record<string, unknown> = {};
-    if (unit_price !== undefined) patch.unit_price = parseFloat(unit_price).toFixed(2);
-    if (qty !== undefined)        patch.qty        = parseFloat(qty).toFixed(2);
-    if (description !== undefined) patch.description = description;
+    if (validatedPrice !== undefined) patch.unit_price = validatedPrice.toFixed(2);
+    if (validatedQty   !== undefined) patch.qty        = validatedQty.toFixed(2);
+    if (description !== undefined) patch.description = typeof description === "string" ? description : undefined;
 
     if (patch.unit_price !== undefined || patch.qty !== undefined) {
       const qVal = patch.qty !== undefined ? parseFloat(patch.qty as string) : undefined;
