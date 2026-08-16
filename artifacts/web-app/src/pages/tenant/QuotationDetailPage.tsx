@@ -6,7 +6,7 @@ import {
   ArrowLeft, FileText, Edit, Trash2, Send, CheckCircle2, XCircle,
   ArrowRight, Plus, X, User, Car, Clock, Loader2,
   MoreHorizontal, AlertTriangle, Download,
-  CreditCard, Percent, BadgeDollarSign,
+  CreditCard, Percent, BadgeDollarSign, Pencil,
 } from "lucide-react";
 import { Button }   from "@/components/ui/button";
 import { Input }    from "@/components/ui/input";
@@ -294,6 +294,9 @@ export default function QuotationDetailPage() {
   const [editOpen,       setEditOpen]       = useState(false);
   const [addLineOpen,    setAddLineOpen]    = useState(false);
   const [addDiscountOpen,setAddDiscountOpen]= useState(false);
+  const [editingDiscountId, setEditingDiscountId] = useState<string | null>(null);
+  const [editDiscLabel, setEditDiscLabel] = useState("Discount");
+  const [editDiscAmt,   setEditDiscAmt]   = useState("");
   const [convertOpen, setConvertOpen] = useState(false);
   const [deleteOpen,  setDeleteOpen]  = useState(false);
   const [advOpen,     setAdvOpen]     = useState(false);
@@ -344,6 +347,27 @@ export default function QuotationDetailPage() {
     mutationFn: (lid: string) =>
       fetch(`${API}/api/quotations/${id}/lines/${lid}?tenant=${TENANT}`, { method: "DELETE" }).then(r => r.json()),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["quotation", id] }); toast.success("Line removed"); },
+  });
+
+  const updateDiscount = useMutation({
+    mutationFn: (lid: string) =>
+      fetch(`${API}/api/quotations/${id}/lines/${lid}?tenant=${TENANT}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          description: editDiscLabel,
+          type: "discount",
+          qty: "1",
+          unit_price: (-Math.abs(parseFloat(editDiscAmt || "0"))).toFixed(2),
+          discount: "0.00",
+        }),
+      }).then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error); return d; }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["quotation", id] });
+      setEditingDiscountId(null);
+      toast.success("Discount updated");
+    },
+    onError: (e: any) => toast.error(e.message),
   });
 
   const deleteQt = useMutation({
@@ -661,7 +685,7 @@ export default function QuotationDetailPage() {
                     <Plus className="w-3 h-3" />Add item
                   </Button>
                 )}
-                {!addDiscountOpen && (
+                {!addDiscountOpen && lineDiscount === 0 && (
                   <Button size="sm" variant="outline" className="h-7 gap-1 text-xs text-orange-600 border-orange-200 hover:bg-orange-50" onClick={() => { setAddDiscountOpen(true); setAddLineOpen(false); }}>
                     <Plus className="w-3 h-3" />Add discount
                   </Button>
@@ -680,23 +704,84 @@ export default function QuotationDetailPage() {
                 </tr>
               </thead>
               <tbody>
-                {lines.map((l: any) => (
-                  <tr key={l.id} className="border-b border-border last:border-0 hover:bg-muted/20">
-                    <td className="px-3 py-2.5 font-medium">{l.description}</td>
-                    <td className="px-3 py-2.5 tabular-nums">{parseFloat(l.qty)}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums font-medium">{fmtAed(l.line_total)}</td>
-                    {editable && (
-                      <td className="px-3 py-2.5">
-                        <Button
-                          variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-destructive"
-                          onClick={() => deleteLine.mutate(l.id)}
-                        >
-                          <X className="w-3 h-3" />
-                        </Button>
-                      </td>
-                    )}
-                  </tr>
-                ))}
+                {lines.map((l: any) => {
+                  const isDiscount = l.type === "discount" || parseFloat(l.unit_price ?? "0") < 0;
+                  const isEditing  = editingDiscountId === l.id;
+
+                  if (isDiscount && isEditing && editable) {
+                    return (
+                      <tr key={l.id} className="border-b border-border bg-orange-50/40">
+                        <td colSpan={editable ? 4 : 3} className="px-3 py-2">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <Input
+                              value={editDiscLabel}
+                              onChange={e => setEditDiscLabel(e.target.value)}
+                              placeholder="Label"
+                              className="h-7 text-xs flex-1 min-w-[100px]"
+                            />
+                            <div className="flex items-center gap-1">
+                              <span className="text-xs text-muted-foreground shrink-0">AED</span>
+                              <Input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={editDiscAmt}
+                                onChange={e => setEditDiscAmt(e.target.value)}
+                                className="h-7 text-xs w-24 tabular-nums"
+                              />
+                            </div>
+                            <Button
+                              size="sm"
+                              className="h-7 px-3 text-xs bg-orange-600 hover:bg-orange-700"
+                              disabled={!editDiscLabel || parseFloat(editDiscAmt || "0") <= 0 || updateDiscount.isPending}
+                              onClick={() => updateDiscount.mutate(l.id)}
+                            >
+                              {updateDiscount.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : "Save"}
+                            </Button>
+                            <Button
+                              size="sm" variant="ghost" className="h-7 w-7 p-0"
+                              onClick={() => setEditingDiscountId(null)}
+                            >
+                              <X className="w-3 h-3" />
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  }
+
+                  return (
+                    <tr key={l.id} className="border-b border-border last:border-0 hover:bg-muted/20">
+                      <td className="px-3 py-2.5 font-medium">{l.description}</td>
+                      <td className="px-3 py-2.5 tabular-nums">{parseFloat(l.qty)}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums font-medium">{fmtAed(l.line_total)}</td>
+                      {editable && (
+                        <td className="px-3 py-2.5">
+                          <div className="flex items-center gap-0.5">
+                            {isDiscount && (
+                              <Button
+                                variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-orange-600"
+                                onClick={() => {
+                                  setEditingDiscountId(l.id);
+                                  setEditDiscLabel(l.description ?? "Discount");
+                                  setEditDiscAmt(Math.abs(parseFloat(l.line_total ?? "0")).toFixed(2));
+                                }}
+                              >
+                                <Pencil className="w-3 h-3" />
+                              </Button>
+                            )}
+                            <Button
+                              variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-destructive"
+                              onClick={() => deleteLine.mutate(l.id)}
+                            >
+                              <X className="w-3 h-3" />
+                            </Button>
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
                 {lines.length === 0 && !addLineOpen && (
                   <tr>
                     <td colSpan={editable ? 4 : 3} className="px-4 py-10 text-center text-sm text-muted-foreground">
