@@ -370,7 +370,11 @@ function PublicFooter() {
               onSubmit={(e) => { e.preventDefault(); }}
               className="space-y-3 max-w-sm"
             >
+              <label htmlFor="footer-newsletter-email" className="sr-only">
+                Email address for newsletter
+              </label>
               <input
+                id="footer-newsletter-email"
                 type="email"
                 required
                 value={email}
