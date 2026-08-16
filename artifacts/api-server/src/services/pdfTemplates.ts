@@ -137,16 +137,20 @@ export function invoicePdfHtml(shop: ShopInfo, doc: DocData): string {
 }
 
 function documentHtml(docType: "QUOTATION" | "INVOICE", shop: ShopInfo, doc: DocData): string {
-  const linesHtml = doc.lines.map((l, i) => `
+  const linesHtml = doc.lines.map((l, i) => {
+    const isDiscount = (l.type === "discount") || parseFloat(l.lineTotal ?? "0") < 0;
+    const c = isDiscount ? "color:#ea580c;" : "";
+    return `
     <tr>
-      <td>${i + 1}</td>
-      <td>${esc(l.description)}</td>
-      <td style="text-transform:capitalize">${esc(l.type ?? "")}</td>
-      <td class="num">${esc(l.qty)}</td>
-      <td class="num">${fmtNum(l.unitPrice)}</td>
-      <td class="num" style="font-weight:600">${fmtNum(l.lineTotal)}</td>
+      <td style="${c}">${i + 1}</td>
+      <td style="${c}">${esc(l.description)}</td>
+      <td style="text-transform:capitalize;${c}">${isDiscount ? "Discount" : esc(l.type ?? "")}</td>
+      <td class="num" style="${c}">${esc(l.qty)}</td>
+      <td class="num" style="${c}">${fmtNum(l.unitPrice)}</td>
+      <td class="num" style="font-weight:600;${c}">${fmtNum(l.lineTotal)}</td>
     </tr>
-  `).join("");
+  `;
+  }).join("");
 
   const shopDetails: string[] = [];
   if (shop.address) shopDetails.push(esc(shop.address));
@@ -217,7 +221,7 @@ function documentHtml(docType: "QUOTATION" | "INVOICE", shop: ShopInfo, doc: Doc
     <div class="totals">
       <div class="totals-box">
         ${doc.subtotal ? `<div class="totals-row"><span>Subtotal</span><span>${fmtNum(doc.subtotal)}</span></div>` : ""}
-        ${doc.discount && parseFloat(doc.discount) > 0 ? `<div class="totals-row"><span>Discount</span><span style="color:#ef4444">-${fmtNum(doc.discount)}</span></div>` : ""}
+        ${doc.discount && parseFloat(doc.discount) > 0 ? `<div class="totals-row"><span>Discount</span><span style="color:#ea580c">-${fmtNum(doc.discount)}</span></div>` : ""}
         ${doc.taxRate && parseFloat(doc.taxRate) > 0 ? `<div class="totals-row"><span>VAT (${doc.taxRate}%)</span><span>${fmtNum(doc.taxAmount)}</span></div>` : ""}
         <div class="totals-row grand"><span>${totalLabel}</span><span>${esc(shop.currency)} ${fmtNum(doc.total)}</span></div>
         ${docType === "INVOICE" && doc.advanceFromQuotation && parseFloat(doc.advanceFromQuotation) > 0 ? `<div class="totals-row"><span>Advance Paid</span><span style="color:#16a34a">−${fmtNum(doc.advanceFromQuotation)}</span></div>` : ""}

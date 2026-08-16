@@ -751,7 +751,7 @@ export default function QuotationDetailPage() {
                   }
 
                   return (
-                    <tr key={l.id} className="border-b border-border last:border-0 hover:bg-muted/20">
+                    <tr key={l.id} className={`border-b border-border last:border-0 hover:bg-muted/20 ${isDiscount ? "text-orange-600" : ""}`}>
                       <td className="px-3 py-2.5 font-medium">{l.description}</td>
                       <td className="px-3 py-2.5 tabular-nums">{parseFloat(l.qty)}</td>
                       <td className="px-3 py-2.5 text-right tabular-nums font-medium">{fmtAed(l.line_total)}</td>

@@ -561,7 +561,7 @@ export default function InvoiceDetailPage() {
                 <span>{fmtAed(subtotal)}</span>
               </div>
               {discount > 0 && (
-                <div className="flex justify-between text-red-600">
+                <div className="flex justify-between text-orange-600">
                   <span>Discount</span>
                   <span>− {fmtAed(discount)}</span>
                 </div>
@@ -673,10 +673,12 @@ export default function InvoiceDetailPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {lineItems.map(l => (
-                      <tr key={l.id} className="border-b border-border last:border-0 hover:bg-muted/20">
-                        <td className="px-3 py-2.5 text-xs text-muted-foreground capitalize">
-                          {l.type === "discount" || parseFloat(l.unit_price) < 0 ? "Discount" : l.type}
+                    {lineItems.map(l => {
+                      const isDiscount = l.type === "discount" || parseFloat(l.unit_price) < 0;
+                      return (
+                      <tr key={l.id} className={`border-b border-border last:border-0 hover:bg-muted/20 ${isDiscount ? "text-orange-600" : ""}`}>
+                        <td className={`px-3 py-2.5 text-xs capitalize ${isDiscount ? "text-orange-600" : "text-muted-foreground"}`}>
+                          {isDiscount ? "Discount" : l.type}
                         </td>
                         <td className="px-3 py-2.5 text-sm">
                           <div>{l.description}</div>
@@ -685,7 +687,7 @@ export default function InvoiceDetailPage() {
                         <td className="px-3 py-2.5 text-xs font-mono text-muted-foreground hidden sm:table-cell">{l.part_number ?? "—"}</td>
                         <td className="px-3 py-2.5 text-right text-sm">{parseFloat(l.qty).toFixed(2)}</td>
                         <td className="px-3 py-2.5 text-right text-sm">{parseFloat(l.unit_price).toFixed(2)}</td>
-                        <td className="px-3 py-2.5 text-right text-sm text-red-500">{parseFloat(l.discount ?? "0") > 0 ? `−${parseFloat(l.discount).toFixed(2)}` : "—"}</td>
+                        <td className="px-3 py-2.5 text-right text-sm text-orange-600">{parseFloat(l.discount ?? "0") > 0 ? `−${parseFloat(l.discount).toFixed(2)}` : "—"}</td>
                         <td className="px-3 py-2.5 text-right text-sm font-semibold">{parseFloat(l.line_total).toFixed(2)}</td>
                         {canEdit && (
                           <td className="px-2 py-2">
@@ -696,7 +698,8 @@ export default function InvoiceDetailPage() {
                           </td>
                         )}
                       </tr>
-                    ))}
+                      );
+                    })}
                     {showAddLine && <AddLineForm invoiceId={invoice.id} onDone={() => setShowAddLine(false)} />}
                   </tbody>
                 </table>
@@ -709,7 +712,7 @@ export default function InvoiceDetailPage() {
                     <div className="flex justify-between text-muted-foreground">
                       <span>Subtotal</span><span>{fmtAed(subtotal)}</span>
                     </div>
-                    {discount > 0 && <div className="flex justify-between text-red-600"><span>Discount</span><span>−{fmtAed(discount)}</span></div>}
+                    {discount > 0 && <div className="flex justify-between text-orange-600"><span>Discount</span><span>−{fmtAed(discount)}</span></div>}
                     <div className="flex justify-between text-muted-foreground">
                       <span>VAT ({parseFloat(invoice.tax_rate ?? "0").toFixed(1)}%)</span><span>{fmtAed(taxAmt)}</span>
                     </div>
