@@ -1,7 +1,7 @@
 import { Link } from "wouter";
 import {
   Building2, Wrench, CalendarClock, Tag, CreditCard,
-  MessageSquare, BarChart2, LifeBuoy,
+  MessageSquare, BarChart2,
 } from "lucide-react";
 
 interface Card {
@@ -70,14 +70,6 @@ const CARDS: Card[] = [
     iconBg: "bg-slate-100",
     iconColor: "text-slate-500",
   },
-  {
-    title: "Support tickets",
-    description: "Track conversations with CEER support and reply to ongoing tickets.",
-    href: "/settings/support",
-    icon: LifeBuoy,
-    iconBg: "bg-teal-50",
-    iconColor: "text-teal-600",
-  },
 ];
 
 function SettingsCard({ card }: { card: Card }) {
@@ -97,7 +89,7 @@ function SettingsCard({ card }: { card: Card }) {
   );
 }
 
-const ACCOUNT_GROUP = ["/settings/billing", "/settings/team", "/settings/reporting", "/settings/support"];
+const ACCOUNT_GROUP = ["/settings/billing", "/settings/team", "/settings/reporting"];
 
 export default function SettingsPage() {
   const workshopCards = CARDS.filter((c) => !ACCOUNT_GROUP.includes(c.href));
