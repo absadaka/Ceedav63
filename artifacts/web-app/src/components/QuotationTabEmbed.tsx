@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   FileText, Trash2, Send, CheckCircle2, XCircle,
   Plus, X, User, Car, Loader2, AlertTriangle, Download, Pencil, Check,
-  CreditCard, Percent, BadgeDollarSign,
+  CreditCard, Percent, BadgeDollarSign, RefreshCw,
 } from "lucide-react";
 
 import { Button }   from "@/components/ui/button";
@@ -191,7 +191,7 @@ export default function QuotationTabEmbed({ quotationId, jobId }: { quotationId:
   const [advType,        setAdvType]        = useState<"value" | "percentage">("percentage");
   const [advValue,       setAdvValue]       = useState("");
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isFetching } = useQuery({
     queryKey: ["quotation", quotationId],
     queryFn: () => fetch(`${API}/api/quotations/${quotationId}?tenant=${TENANT}`).then(r => r.json()),
     enabled: !!quotationId,
@@ -301,6 +301,14 @@ export default function QuotationTabEmbed({ quotationId, jobId }: { quotationId:
           <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium border ${sm.color}`}>
             {sm.label}
           </span>
+          <Button
+            variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-primary"
+            title="Refresh status"
+            onClick={() => qc.invalidateQueries({ queryKey: ["quotation", quotationId] })}
+            disabled={isFetching}
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? "animate-spin" : ""}`} />
+          </Button>
           <span className="text-xs text-muted-foreground">Created {fmt(qt.created_at)}</span>
         </div>
         <div className="flex items-center gap-2">
