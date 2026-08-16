@@ -468,6 +468,14 @@ router.post("/settings/catalog/bulk", async (req: AuthRequest, res) => {
   const VALID_TYPES = ["labour", "part", "consumable", "sublet", "package"];
   const MAX_PRICE = 99_999_999;
 
+  // USD → shop-currency conversion for rows marked as USD in the upload.
+  // Gulf currencies are pegged to the USD; others use indicative rates.
+  const USD_RATES: Record<string, number> = {
+    USD: 1, AED: 3.6725, SAR: 3.75, QAR: 3.64, OMR: 0.3845, BHD: 0.376, KWD: 0.3066,
+  };
+  const shopCurrency = String(tenant.currency ?? "AED").toUpperCase();
+  const usdRate = USD_RATES[shopCurrency];
+
   // Existing SKUs for this tenant (case-insensitive) to skip duplicates
   const existing = await db
     .select({ sku: catalogItemsTable.sku })
@@ -481,8 +489,14 @@ router.post("/settings/catalog/bulk", async (req: AuthRequest, res) => {
     const it = items[i] ?? {};
     const name = String(it.name ?? "").trim().slice(0, 200);
     if (!name) { errors.push(`Row ${i + 1}: name is required`); continue; }
-    const price = Number(it.unit_price ?? 0);
-    const cost = it.cost_price !== undefined && it.cost_price !== null && it.cost_price !== "" ? Number(it.cost_price) : null;
+    let price = Number(it.unit_price ?? 0);
+    let cost = it.cost_price !== undefined && it.cost_price !== null && it.cost_price !== "" ? Number(it.cost_price) : null;
+    const rowCurrency = String(it.currency ?? "").trim().toUpperCase();
+    if (rowCurrency === "USD" && shopCurrency !== "USD") {
+      if (!usdRate) { errors.push(`Row ${i + 1} ("${name}"): can't convert USD to ${shopCurrency} — skipped`); continue; }
+      if (Number.isFinite(price)) price = price * usdRate;
+      if (cost !== null && Number.isFinite(cost)) cost = cost * usdRate;
+    }
     if (!Number.isFinite(price) || price < 0 || price > MAX_PRICE) { errors.push(`Row ${i + 1} ("${name}"): invalid unit price`); continue; }
     if (cost !== null && (!Number.isFinite(cost) || cost < 0 || cost > MAX_PRICE)) { errors.push(`Row ${i + 1} ("${name}"): invalid cost price`); continue; }
     const skuVal = it.sku ? String(it.sku).trim().slice(0, 100) : null;
