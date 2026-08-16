@@ -5,7 +5,7 @@ import { getSession } from "@/hooks/useAuth";
 import { useDistanceUnit } from "@/hooks/useSettings";
 import {
   ArrowLeft, CalendarCheck, Edit, User, Car, Clock, Calendar,
-  ChevronRight, FileText, MoreHorizontal, XCircle, CalendarClock,
+  ChevronRight, MoreHorizontal, XCircle, CalendarClock,
   PlusCircle, CheckCheck, Ban, Eye, RefreshCw,
 } from "lucide-react";
 import { Button }   from "@/components/ui/button";
@@ -20,7 +20,6 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import BookingDrawer, { type BookingRow } from "@/components/BookingDrawer";
-import QuotationDrawer from "@/components/QuotationDrawer";
 
 import { getTenantSlug } from "@/lib/tenant";
 const TENANT = getTenantSlug();
@@ -61,7 +60,6 @@ export default function BookingDetailPage() {
   const distanceUnit = useDistanceUnit();
 
   const [editOpen,    setEditOpen]    = useState(false);
-  const [quoteOpen,   setQuoteOpen]   = useState(false);
   const [cancelOpen,  setCancelOpen]  = useState(false);
   const [cancelNote,  setCancelNote]  = useState("");
 
@@ -223,10 +221,6 @@ export default function BookingDetailPage() {
                   <CalendarClock className="w-3.5 h-3.5 mr-2" />Reschedule
                 </DropdownMenuItem>
               )}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => setQuoteOpen(true)}>
-                <FileText className="w-3.5 h-3.5 mr-2" />Create quotation
-              </DropdownMenuItem>
               {nextSteps.includes("pending") && (
                 <>
                   <DropdownMenuSeparator />
@@ -469,12 +463,6 @@ export default function BookingDetailPage() {
         onClose={() => setEditOpen(false)}
         booking={bk as BookingRow}
       />
-      <QuotationDrawer
-        open={quoteOpen}
-        onClose={() => setQuoteOpen(false)}
-        quotation={{ id: "", ref: "", status: "draft", client_id: bk.client_id, client_name: bk.client_name, vehicle_id: bk.vehicle_id, plate_number: bk.plate_number, advisor_id: bk.advisor_id, advisor_name: bk.advisor_name, booking_id: bk.id, estimated_hours: null, subtotal: "0", discount: "0", tax_rate: "5", tax_amount: "0", total: "0", notes: bk.notes, internal_note: null, expires_at: null } as any}
-      />
-
       {/* Cancel dialog */}
       <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
         <DialogContent className="sm:max-w-md">
