@@ -67,7 +67,7 @@ export default function TenantAuthShell({
       <div className="flex-1 flex flex-col overflow-y-auto bg-white">
         <div className="flex-1 flex flex-col items-center justify-center px-6 py-10">
           <div className="w-full max-w-[360px]">
-            {/* Back link + CEER watermark */}
+            {/* Back link + Ceeda watermark */}
             <div className="flex items-center justify-between mb-8">
               <Link
                 href={backHref}
