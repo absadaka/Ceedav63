@@ -40,7 +40,7 @@ function fmtAed(val: string | number | null) {
   return `AED ${parseFloat(String(val ?? 0)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-function AddLineForm({ quotationId, onDone }: { quotationId: string; onDone: () => void }) {
+function AddLineForm({ quotationId, jobId, onDone }: { quotationId: string; jobId: string; onDone: () => void }) {
   const qc = useQueryClient();
   const [description, setDescription] = useState("");
   const [type,        setType]        = useState("labour");
@@ -135,7 +135,7 @@ function AddLineForm({ quotationId, onDone }: { quotationId: string; onDone: () 
   );
 }
 
-function AddDiscountLine({ quotationId, subtotal, onDone }: { quotationId: string; subtotal: number; onDone: () => void }) {
+function AddDiscountLine({ quotationId, jobId, subtotal, onDone }: { quotationId: string; jobId: string; subtotal: number; onDone: () => void }) {
   const qc = useQueryClient();
   const [label,  setLabel]  = useState("Discount");
   const [pct,    setPct]    = useState("10");
@@ -635,13 +635,14 @@ export default function QuotationTabEmbed({ quotationId, jobId }: { quotationId:
                   </td>
                 </tr>
               )}
-              {addLineOpen && <AddLineForm quotationId={quotationId} onDone={() => setAddLineOpen(false)} />}
+              {addLineOpen && <AddLineForm quotationId={quotationId} jobId={jobId} onDone={() => setAddLineOpen(false)} />}
             </tbody>
           </table>
         </div>
         {addDiscountOpen && (
           <AddDiscountLine
             quotationId={quotationId}
+            jobId={jobId}
             subtotal={parseFloat(qt.subtotal || "0")}
             onDone={() => setAddDiscountOpen(false)}
           />
