@@ -123,8 +123,6 @@ function InviteDialog({ open, onClose }: { open: boolean; onClose: () => void })
               {role === "service_advisor" && "Manages bookings, quotations, and job cards."}
               {role === "technician" && "View and update assigned job cards."}
               {role === "cashier" && "Handles invoices and payment collection."}
-              {role === "parts_manager" && "Manages parts inventory and job parts."}
-              {role === "receptionist" && "Front-desk: bookings and customer check-in."}
             </p>
           </div>
           <DialogFooter className="pt-2">
@@ -467,7 +465,7 @@ export default function TeamPage() {
       {/* Role filter chips */}
       {!isLoading && members.length > 0 && (
         <div className="flex gap-2 flex-wrap items-center">
-          {(["technician", "service_advisor", "cashier", "parts_manager", "receptionist", "admin"] as const)
+          {(["technician", "service_advisor", "cashier", "admin"] as const)
             .map((r) => {
               const c = members.filter((m) => m.role === r).length;
               if (c === 0) return null;
