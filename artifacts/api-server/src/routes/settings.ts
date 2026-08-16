@@ -492,10 +492,13 @@ router.post("/settings/catalog/bulk", async (req: AuthRequest, res) => {
     let price = Number(it.unit_price ?? 0);
     let cost = it.cost_price !== undefined && it.cost_price !== null && it.cost_price !== "" ? Number(it.cost_price) : null;
     const rowCurrency = String(it.currency ?? "").trim().toUpperCase();
-    if (rowCurrency === "USD" && shopCurrency !== "USD") {
+    const priceUsd = String(it.unit_price_currency ?? rowCurrency).trim().toUpperCase() === "USD";
+    const costUsd = String(it.cost_price_currency ?? rowCurrency).trim().toUpperCase() === "USD";
+    if ((priceUsd || costUsd) && shopCurrency !== "USD") {
       if (!usdRate) { errors.push(`Row ${i + 1} ("${name}"): can't convert USD to ${shopCurrency} — skipped`); continue; }
-      if (Number.isFinite(price)) price = price * usdRate;
-      if (cost !== null && Number.isFinite(cost)) cost = cost * usdRate;
+      // Round up so converted prices have no decimals.
+      if (priceUsd && Number.isFinite(price)) price = Math.ceil(price * usdRate);
+      if (costUsd && cost !== null && Number.isFinite(cost)) cost = Math.ceil(cost * usdRate);
     }
     if (!Number.isFinite(price) || price < 0 || price > MAX_PRICE) { errors.push(`Row ${i + 1} ("${name}"): invalid unit price`); continue; }
     if (cost !== null && (!Number.isFinite(cost) || cost < 0 || cost > MAX_PRICE)) { errors.push(`Row ${i + 1} ("${name}"): invalid cost price`); continue; }

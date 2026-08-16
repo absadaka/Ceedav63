@@ -48,7 +48,9 @@ const EMPTY_FORM = {
 type ParsedRow = {
   name: string; sku?: string; description?: string; unit?: string;
   unit_price: number; cost_price?: number | null; taxable?: boolean;
-  currency?: string; // "USD" when the sheet price is in US dollars
+  currency?: string; // legacy row-level marker: "USD" when both prices are in US dollars
+  unit_price_currency?: string; // "USD" when the unit price is in US dollars
+  cost_price_currency?: string; // "USD" when the cost price is in US dollars
 };
 
 /**
@@ -87,14 +89,19 @@ function looksLikePrice(v: unknown): boolean {
 const MAX_ROWS = 500;
 const MAX_PRICE = 99_999_999;
 
-/** Parse a price cell. value: null for blank, NaN for invalid. isUsd: true when the cell is marked in US dollars. */
-function parsePrice(v: unknown): { value: number | null; isUsd: boolean } {
+/**
+ * Parse a price cell. value: null for blank, NaN for invalid.
+ * currency: explicit marker found in the cell ("USD", "AED", …) or null when unmarked.
+ */
+function parsePrice(v: unknown): { value: number | null; isUsd: boolean; cellCurrency: string | null } {
   const s = String(v ?? "").trim();
-  if (s === "") return { value: null, isUsd: false };
+  if (s === "") return { value: null, isUsd: false, cellCurrency: null };
   const isUsd = /(\$|usd)/i.test(s);
-  const n = Number(s.replace(/\$|US\$|USD|AED|[,\s]/gi, ""));
-  if (!Number.isFinite(n) || n < 0 || n > MAX_PRICE) return { value: NaN, isUsd };
-  return { value: n, isUsd };
+  const other = s.match(/\b(AED|SAR|QAR|OMR|BHD|KWD|EUR|GBP)\b/i);
+  const cellCurrency = isUsd ? "USD" : other ? other[1].toUpperCase() : null;
+  const n = Number(s.replace(/\$|US\$|[A-Z]{3}|[,\s]/gi, ""));
+  if (!Number.isFinite(n) || n < 0 || n > MAX_PRICE) return { value: NaN, isUsd, cellCurrency };
+  return { value: n, isUsd, cellCurrency };
 }
 
 function parseWorkbook(buf: ArrayBuffer): { rows: ParsedRow[]; issues: string[] } {
@@ -110,17 +117,29 @@ function parseWorkbook(buf: ArrayBuffer): { rows: ParsedRow[]; issues: string[] 
   //    the most recognizable headers (needs at least a name-like column).
   let headerIdx = -1;
   let colMap: Record<number, string> = {};
+  let headerUsd = new Set<string>(); // fields whose header itself says USD (e.g. "Price USD")
+  let dupFields: string[] = [];
   let bestScore = 0;
   for (let i = 0; i < Math.min(grid.length, 10); i++) {
     const row = grid[i] ?? [];
     const map: Record<number, string> = {};
     const used = new Set<string>();
+    const usd = new Set<string>();
+    const dups = new Set<string>();
     row.forEach((cell, c) => {
       const field = matchHeader(cell);
-      if (field && !used.has(field)) { map[c] = field; used.add(field); }
+      if (!field) return;
+      if (used.has(field)) { dups.add(field); return; }
+      map[c] = field; used.add(field);
+      if ((field === "unit_price" || field === "cost_price") && /usd/.test(normalizeHeader(cell))) usd.add(field);
     });
     const score = used.size + (used.has("name") ? 2 : 0);
-    if (used.has("name") && score > bestScore) { bestScore = score; headerIdx = i; colMap = map; }
+    if (used.has("name") && score > bestScore) {
+      bestScore = score; headerIdx = i; colMap = map; headerUsd = usd; dupFields = [...dups];
+    }
+  }
+  if (dupFields.length > 0) {
+    issues.push(`Duplicate columns detected (${dupFields.join(", ")}) — the first occurrence of each was used.`);
   }
 
   // 2. Fallback: no header row found — infer columns from the data itself.
@@ -170,8 +189,12 @@ function parseWorkbook(buf: ArrayBuffer): { rows: ParsedRow[]; issues: string[] 
     const cost_price = cp.value;
     if (Number.isNaN(unit_price)) { issues.push(`Row ${rowNo} ("${name}"): invalid unit price — skipped`); return; }
     if (Number.isNaN(cost_price)) { issues.push(`Row ${rowNo} ("${name}"): invalid cost price — skipped`); return; }
-    const currencyCol = String(mapped.currency ?? "").trim().toUpperCase();
-    const isUsd = up.isUsd || cp.isUsd || currencyCol === "USD" || currencyCol === "US$" || currencyCol === "$";
+    const currencyColRaw = String(mapped.currency ?? "").trim().toUpperCase();
+    const colIsUsd = currencyColRaw === "USD" || currencyColRaw === "US$" || currencyColRaw === "$";
+    // Per-field currency: explicit cell marker wins; else the column header ("Price USD");
+    // else the Currency column applies to both.
+    const priceUsd = up.cellCurrency ? up.isUsd : headerUsd.has("unit_price") || colIsUsd;
+    const costUsd = cp.cellCurrency ? cp.isUsd : headerUsd.has("cost_price") || colIsUsd;
 
     const sku = String(mapped.sku ?? "").trim() || undefined;
     if (sku) {
@@ -189,7 +212,9 @@ function parseWorkbook(buf: ArrayBuffer): { rows: ParsedRow[]; issues: string[] 
       unit_price: unit_price ?? 0,
       cost_price,
       taxable: taxRaw === "" ? true : ["yes", "y", "true", "1"].includes(taxRaw),
-      currency: isUsd ? "USD" : undefined,
+      currency: priceUsd && (cost_price === null || costUsd) ? "USD" : undefined,
+      unit_price_currency: priceUsd ? "USD" : undefined,
+      cost_price_currency: costUsd ? "USD" : undefined,
     });
   });
 
