@@ -791,6 +791,33 @@ router.post("/:id/lines", async (req, res) => {
       .from(quoteLineItemsTable)
       .where(eq(quoteLineItemsTable.quotation_id, req.params.id));
 
+    let newSortOrder = sort_order ?? (maxOrder + 1);
+
+    // Keep the discount line last: a new service/part line is inserted before
+    // any existing discount line, which gets pushed to the end.
+    const isDiscountLine = type === "discount" || lt < 0;
+    if (!isDiscountLine && sort_order === undefined) {
+      const discountLines = await db
+        .select({ id: quoteLineItemsTable.id, sort_order: quoteLineItemsTable.sort_order })
+        .from(quoteLineItemsTable)
+        .where(and(
+          eq(quoteLineItemsTable.quotation_id, req.params.id),
+          or(eq(quoteLineItemsTable.type, "discount"), sql`${quoteLineItemsTable.line_total} < 0`),
+        ))
+        .orderBy(quoteLineItemsTable.sort_order);
+
+      if (discountLines.length > 0) {
+        newSortOrder = discountLines[0].sort_order ?? maxOrder;
+        // push discount line(s) after the new line
+        let next = maxOrder + 2;
+        for (const dl of discountLines) {
+          await db.update(quoteLineItemsTable)
+            .set({ sort_order: next++ })
+            .where(eq(quoteLineItemsTable.id, dl.id));
+        }
+      }
+    }
+
     const [line] = await db
       .insert(quoteLineItemsTable)
       .values({
@@ -803,7 +830,7 @@ router.post("/:id/lines", async (req, res) => {
         line_total: lt.toString(),
         part_number: part_number || null,
         notes:       notes || null,
-        sort_order:  sort_order ?? (maxOrder + 1),
+        sort_order:  newSortOrder,
       })
       .returning();
 
