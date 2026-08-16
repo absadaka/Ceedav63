@@ -3,24 +3,56 @@ import { db, tenantSettingsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import crypto from "crypto";
 
-const TOKEN_SECRET = process.env.RESEND_API_KEY ?? "ceeda-fallback-secret";
+// Signing secret for customer email action links. Fail closed: never fall
+// back to a hard-coded value — without a real secret, tokens are forgeable.
+function tokenSecret(): string {
+  const secret = process.env.SESSION_SECRET ?? process.env.RESEND_API_KEY;
+  if (!secret) throw new Error("SESSION_SECRET (or RESEND_API_KEY) must be set to sign quote action tokens");
+  return secret;
+}
+
+const QUOTE_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
 export function generateQuoteActionToken(quotationId: string, action: "approve" | "reject"): string {
-  const payload = `${quotationId}:${action}`;
-  const hmac = crypto.createHmac("sha256", TOKEN_SECRET).update(payload).digest("hex");
+  const exp = Date.now() + QUOTE_TOKEN_TTL_MS;
+  const payload = `${quotationId}:${action}:${exp}`;
+  const hmac = crypto.createHmac("sha256", tokenSecret()).update(payload).digest("hex");
   return Buffer.from(`${payload}:${hmac}`).toString("base64url");
+}
+
+function safeEqualHex(a: string, b: string): boolean {
+  const ab = Buffer.from(a, "utf-8");
+  const bb = Buffer.from(b, "utf-8");
+  return ab.length === bb.length && crypto.timingSafeEqual(ab, bb);
 }
 
 export function verifyQuoteActionToken(token: string): { quotationId: string; action: "approve" | "reject" } | null {
   try {
     const decoded = Buffer.from(token, "base64url").toString("utf-8");
     const parts = decoded.split(":");
-    if (parts.length !== 3) return null;
-    const [quotationId, action, hmac] = parts;
-    if (action !== "approve" && action !== "reject") return null;
-    const expected = crypto.createHmac("sha256", TOKEN_SECRET).update(`${quotationId}:${action}`).digest("hex");
-    if (hmac !== expected) return null;
-    return { quotationId, action };
+
+    // Current format: quotationId:action:exp:hmac
+    if (parts.length === 4) {
+      const [quotationId, action, expStr, hmac] = parts;
+      if (action !== "approve" && action !== "reject") return null;
+      const exp = parseInt(expStr, 10);
+      if (!Number.isFinite(exp) || Date.now() > exp) return null;
+      const expected = crypto.createHmac("sha256", tokenSecret()).update(`${quotationId}:${action}:${expStr}`).digest("hex");
+      if (!safeEqualHex(hmac, expected)) return null;
+      return { quotationId, action };
+    }
+
+    // Legacy format (links in already-sent emails): quotationId:action:hmac,
+    // signed with RESEND_API_KEY. Only honored when that real secret exists.
+    if (parts.length === 3 && process.env.RESEND_API_KEY) {
+      const [quotationId, action, hmac] = parts;
+      if (action !== "approve" && action !== "reject") return null;
+      const expected = crypto.createHmac("sha256", process.env.RESEND_API_KEY).update(`${quotationId}:${action}`).digest("hex");
+      if (!safeEqualHex(hmac, expected)) return null;
+      return { quotationId, action };
+    }
+
+    return null;
   } catch {
     return null;
   }
