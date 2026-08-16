@@ -222,9 +222,10 @@ function WizardTopBar({
           <button
             type="button"
             onClick={onBack}
+            aria-label="Go back to previous step"
             className="w-9 h-9 rounded-full border border-gray-200 flex items-center justify-center text-gray-600 hover:bg-gray-50 transition-colors"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           </button>
         ) : <div className="w-9 h-9" />}
 
@@ -270,7 +271,7 @@ function StepHeader({ title, desc }: { title: string; desc?: string }) {
   return (
     <div className="mb-8">
       <p className="text-sm text-gray-400 mb-2">Account setup</p>
-      <h1 className="text-3xl font-bold text-gray-900 leading-tight mb-2">{title}</h1>
+      <h2 className="text-3xl font-bold text-gray-900 leading-tight mb-2">{title}</h2>
       {desc && <p className="text-gray-400 text-base leading-relaxed">{desc}</p>}
     </div>
   );
@@ -687,33 +688,37 @@ function Step5Services({
                   <input
                     type="text" value={svc.name}
                     onChange={(e) => update(svc.key, "name", e.target.value)}
+                    aria-label="Service name"
                     className="text-sm font-medium text-gray-800 bg-transparent border-none outline-none w-full"
                     disabled={!svc.enabled}
                   />
                   <div className="flex items-center gap-3 mt-1.5">
                     <div className="flex items-center gap-1">
-                      <DollarSign className="w-3 h-3 text-gray-400" />
+                      <DollarSign className="w-3 h-3 text-gray-400" aria-hidden="true" />
                       <input type="number" min="0" step="0.01" value={svc.unit_price}
                         onChange={(e) => update(svc.key, "unit_price", e.target.value)}
+                        aria-label={`Unit price (${currency})`}
                         className="w-20 h-6 text-xs rounded border border-gray-200 bg-white px-1.5 text-right disabled:opacity-50"
                         disabled={!svc.enabled}
                       />
-                      <span className="text-[10px] text-gray-400">{currency}</span>
+                      <span className="text-[10px] text-gray-400" aria-hidden="true">{currency}</span>
                     </div>
                     <div className="flex items-center gap-1">
-                      <Clock className="w-3 h-3 text-gray-400" />
+                      <Clock className="w-3 h-3 text-gray-400" aria-hidden="true" />
                       <input type="number" min="5" step="5" value={svc.duration_min}
                         onChange={(e) => update(svc.key, "duration_min", parseInt(e.target.value) || 30)}
+                        aria-label="Duration (minutes)"
                         className="w-14 h-6 text-xs rounded border border-gray-200 bg-white px-1.5 text-right disabled:opacity-50"
                         disabled={!svc.enabled}
                       />
-                      <span className="text-[10px] text-gray-400">min</span>
+                      <span className="text-[10px] text-gray-400" aria-hidden="true">min</span>
                     </div>
                   </div>
                 </div>
                 <button type="button" onClick={() => remove(svc.key)}
+                  aria-label={`Remove ${svc.name || "this service"}`}
                   className="text-gray-300 hover:text-red-400 transition-colors mt-0.5 shrink-0">
-                  <Trash2 className="w-3.5 h-3.5" />
+                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -768,15 +773,17 @@ function Step6Launch({
         <div className="mb-6">
           <label className="text-sm font-medium text-gray-700 block mb-2">Workshop logo</label>
           <div className="flex items-center gap-4">
-            <div
+            <button
+              type="button"
               className="w-16 h-16 rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 flex items-center justify-center cursor-pointer hover:border-primary/50 transition-all overflow-hidden shrink-0"
               onClick={() => fileRef.current?.click()}
+              aria-label={logoPreview ? "Change workshop logo" : "Upload workshop logo"}
             >
               {logoPreview
-                ? <img src={logoPreview} alt="Logo" className="w-full h-full object-cover" />
-                : <span className="text-lg font-bold text-primary">{initials}</span>
+                ? <img src={logoPreview} alt="Logo preview" className="w-full h-full object-cover" />
+                : <span className="text-lg font-bold text-primary" aria-hidden="true">{initials}</span>
               }
-            </div>
+            </button>
             <div>
               <button type="button" onClick={() => fileRef.current?.click()}
                 className="text-sm text-primary font-medium flex items-center gap-1.5 hover:underline">
@@ -1079,6 +1086,7 @@ export default function RegisterPage() {
 
   return (
     <div className="min-h-screen bg-white">
+      <h1 className="sr-only">Create your CEEDA account</h1>
       {/* Step content — padded top to clear fixed bar */}
       <div className={cn("mx-auto px-5 pt-28 pb-16 w-full", maxW)}>
         {step === 1 && (

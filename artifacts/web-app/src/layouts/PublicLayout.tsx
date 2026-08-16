@@ -3,8 +3,7 @@ import {
   Menu, X, ChevronDown, Star,
   CalendarCheck, Wrench, Zap, FileText,
   Users, Receipt, ClipboardCheck,
-  Instagram, Youtube, Linkedin, ArrowRight,
-  LayoutGrid, LogOut,
+  ArrowRight, LayoutGrid, LogOut,
 } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 import { Button } from "@/components/ui/button";
@@ -27,13 +26,6 @@ const featuresCol2: SolutionItem[] = [
   { label: "Inspections", href: "/features#inspections", icon: ClipboardCheck },
 ];
 
-function XIcon({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
-      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-    </svg>
-  );
-}
 
 function Logo({ light = false }: { light?: boolean }) {
   return (
@@ -173,9 +165,6 @@ function PublicNav() {
             <Link href="/pricing" className={navLinkClass(location === "/pricing")}>
               Pricing
             </Link>
-            <Link href="/features" className={navLinkClass(false)}>
-              Blog
-            </Link>
           </nav>
         </div>
 
@@ -297,7 +286,6 @@ function PublicNav() {
           >
             Pricing
           </Link>
-          <Link href="/features" onClick={() => setMenuOpen(false)} className="block px-3 py-2.5 text-sm rounded-md text-foreground/80 hover:text-foreground hover:bg-muted">Blog</Link>
           <div className="pt-3 space-y-2 border-t border-border mt-3">
             {user ? (
               <>
@@ -342,7 +330,6 @@ function PublicFooter() {
     ["Features",  "/features"],
     ["Solutions", "/solutions"],
     ["Pricing",   "/pricing"],
-    ["Blog",      "/features"],
     ["About",     "/about"],
   ];
 
@@ -355,12 +342,7 @@ function PublicFooter() {
     ["Multi-branch",    "/solutions#multi-branch"],
   ];
 
-  const socials: { label: string; icon: React.ElementType; href: string }[] = [
-    { label: "X",        icon: XIcon,    href: "#" },
-    { label: "Instagram", icon: Instagram, href: "#" },
-    { label: "YouTube",  icon: Youtube,  href: "#" },
-    { label: "LinkedIn", icon: Linkedin, href: "#" },
-  ];
+  const socials: { label: string; icon: React.ElementType; href: string }[] = [];
 
   return (
     <footer className="relative bg-[#0a0a0a] mt-16 border-t border-white/5">
@@ -388,7 +370,11 @@ function PublicFooter() {
               onSubmit={(e) => { e.preventDefault(); }}
               className="space-y-3 max-w-sm"
             >
+              <label htmlFor="footer-newsletter-email" className="sr-only">
+                Email address for newsletter
+              </label>
               <input
+                id="footer-newsletter-email"
                 type="email"
                 required
                 value={email}

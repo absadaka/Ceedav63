@@ -370,7 +370,10 @@ export default function SolutionsPage() {
                     <p className="mt-2 text-sm text-foreground/70 leading-relaxed line-clamp-3 flex-1">
                       {s.description}
                     </p>
-                    <span className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-[#161aff] group-hover:underline">
+                    <span
+                      className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-[#161aff] group-hover:underline"
+                      aria-label={`Learn more about ${s.label}`}
+                    >
                       Learn more
                       <ArrowRight className="h-3 w-3" />
                     </span>

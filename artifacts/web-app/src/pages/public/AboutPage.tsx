@@ -20,9 +20,11 @@ export default function AboutPage() {
         <div className="relative max-w-4xl mx-auto px-6 py-24 md:py-32 text-center">
           <p className="text-xs font-semibold tracking-widest uppercase text-[#161aff] mb-4">Our story</p>
           <h1 className="text-5xl md:text-7xl font-black tracking-tight mb-6 leading-[1.05]">
-            What does<br />
-            <span className="text-white bg-[#161aff] px-3 rounded-md">ceeda»</span> mean?
+            About ceeda — building the future of automotive workshop management
           </h1>
+          <h2 className="text-2xl md:text-3xl font-bold text-white mb-4 mt-2">
+            What does <span className="bg-[#161aff] px-2 rounded-md">ceeda»</span> mean?
+          </h2>
           <p className="text-lg md:text-xl text-slate-300 max-w-2xl mx-auto leading-relaxed">
             In Gulf Arabic slang and Urdu, <strong className="text-white">ceeda</strong> (سیدا) means{" "}
             <em className="text-[#161aff] not-italic font-semibold">straight, keep going</em>. Eyes forward. No detours.
