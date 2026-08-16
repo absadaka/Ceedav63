@@ -1,7 +1,7 @@
 import { Link } from "wouter";
 import {
   Building2, Wrench, CalendarClock, Tag, CreditCard,
-  UsersRound, MessageSquare, BarChart2, LifeBuoy,
+  MessageSquare, BarChart2, LifeBuoy,
 } from "lucide-react";
 
 interface Card {
@@ -53,14 +53,6 @@ const CARDS: Card[] = [
     icon: CreditCard,
     iconBg: "bg-orange-50",
     iconColor: "text-orange-500",
-  },
-  {
-    title: "Users",
-    description: "Manage permissions, team members and their roles.",
-    href: "/settings/team",
-    icon: UsersRound,
-    iconBg: "bg-red-50",
-    iconColor: "text-red-500",
   },
   {
     title: "Communications",

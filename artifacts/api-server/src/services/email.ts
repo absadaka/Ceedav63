@@ -3,11 +3,19 @@ import { db, tenantSettingsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import crypto from "crypto";
 
-const TOKEN_SECRET = process.env.RESEND_API_KEY ?? "ceeda-fallback-secret";
+const TOKEN_SECRET = process.env.SESSION_SECRET ?? process.env.RESEND_API_KEY;
+if (!TOKEN_SECRET) {
+  // Fail closed: quote action links are a public, state-changing surface —
+  // never sign them with a predictable fallback secret.
+  throw new Error("SESSION_SECRET (or RESEND_API_KEY) must be set to sign quote action tokens");
+}
+
+const QUOTE_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
 export function generateQuoteActionToken(quotationId: string, action: "approve" | "reject"): string {
-  const payload = `${quotationId}:${action}`;
-  const hmac = crypto.createHmac("sha256", TOKEN_SECRET).update(payload).digest("hex");
+  const exp = Date.now() + QUOTE_TOKEN_TTL_MS;
+  const payload = `${quotationId}:${action}:${exp}`;
+  const hmac = crypto.createHmac("sha256", TOKEN_SECRET!).update(payload).digest("hex");
   return Buffer.from(`${payload}:${hmac}`).toString("base64url");
 }
 
@@ -15,11 +23,13 @@ export function verifyQuoteActionToken(token: string): { quotationId: string; ac
   try {
     const decoded = Buffer.from(token, "base64url").toString("utf-8");
     const parts = decoded.split(":");
-    if (parts.length !== 3) return null;
-    const [quotationId, action, hmac] = parts;
+    if (parts.length !== 4) return null;
+    const [quotationId, action, expStr, hmac] = parts;
     if (action !== "approve" && action !== "reject") return null;
-    const expected = crypto.createHmac("sha256", TOKEN_SECRET).update(`${quotationId}:${action}`).digest("hex");
-    if (hmac !== expected) return null;
+    const exp = parseInt(expStr, 10);
+    if (!Number.isFinite(exp) || Date.now() > exp) return null;
+    const expected = crypto.createHmac("sha256", TOKEN_SECRET!).update(`${quotationId}:${action}:${expStr}`).digest("hex");
+    if (hmac.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(hmac), Buffer.from(expected))) return null;
     return { quotationId, action };
   } catch {
     return null;
