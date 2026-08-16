@@ -104,11 +104,11 @@ const queryClient = new QueryClient({
 
 /* ─── Route zone detection ───────────────────────────────────────────────── */
 
-const PUBLIC_PATHS = ["/", "/pricing", "/features", "/legal", "/about", "/auth", "/register"];
+const PUBLIC_PATHS = ["/", "/pricing", "/features", "/solutions", "/legal", "/about", "/docs", "/auth", "/register"];
 
 const LEGACY_APP_PREFIXES = [
   "dashboard", "customers", "clients", "vehicles", "bookings", "inspections", "quotations", "jobs",
-  "quick-repairs", "invoices", "team", "settings", "account", "logout", "docs",
+  "quick-repairs", "invoices", "team", "settings", "account", "logout",
 ];
 
 const TENANT_AUTH_ACTIONS = [
@@ -276,8 +276,6 @@ function AppRouter() {
             <Route path="/settings/billing"   component={SettingsBillingPage} />
             <Route path="/settings/comms"     component={SettingsCommsPage} />
             <Route path="/settings/support"   component={SettingsSupportPage} />
-            {/* Docs */}
-            <Route path="/docs" component={DocsPage} />
             {/* Logout */}
             <Route path="/logout" component={LogoutPage} />
             {/* Account sub-pages */}
@@ -299,6 +297,7 @@ function AppRouter() {
           <Route path="/pricing"   component={PricingPage} />
           <Route path="/features"  component={FeaturesPage} />
           <Route path="/solutions" component={SolutionsPage} />
+          <Route path="/docs"      component={DocsPage} />
           <Route path="/legal"     component={LegalPage} />
           <Route path="/about"     component={AboutPage} />
           <Route component={NotFoundPage} />
