@@ -8,6 +8,7 @@ import {
 import { eq, and, asc } from "drizzle-orm";
 import type { AuthRequest } from "../middleware/requireTenant.js";
 import type { Response } from "express";
+import { ObjectStorageService } from "../lib/objectStorage.js";
 
 const router = Router();
 
@@ -128,6 +129,46 @@ router.get("/settings", async (req: AuthRequest, res) => {
     settings,
     integrations: integrationMap,
   });
+});
+
+/* ─── PUT /settings/logo — finalize an uploaded logo ───────────────────── */
+
+router.put("/settings/logo", async (req: AuthRequest, res) => {
+  if (!assertManager(req, res)) return;
+
+  const slug = req.query.tenant as string;
+  if (!slug) return res.status(400).json({ error: "tenant required" });
+
+  const tenant = await getTenant(slug);
+  if (!tenant) return res.status(404).json({ error: "Tenant not found" });
+
+  const { logoPath } = req.body ?? {};
+  if (!logoPath || typeof logoPath !== "string") {
+    return res.status(400).json({ error: "logoPath required" });
+  }
+
+  try {
+    const objectStorage = new ObjectStorageService();
+    // Claim the freshly uploaded object for this tenant and make it publicly
+    // readable — the logo appears on customer-facing emails, PDFs and pages.
+    const normalizedPath = await objectStorage.tryClaimObjectEntityAclPolicy(logoPath, {
+      owner: tenant.id,
+      visibility: "public",
+    });
+    // normalizedPath is "/objects/<id>" — served at /api/storage/objects/<id>
+    const logoUrl = normalizedPath.replace(/^\/objects\//, "/api/storage/objects/");
+
+    await db
+      .update(tenantsTable)
+      .set({ logo_url: logoUrl, updated_at: new Date() })
+      .where(eq(tenantsTable.id, tenant.id));
+
+    invalidateTenantSlug(slug);
+    return res.json({ logo_url: logoUrl });
+  } catch (e: any) {
+    console.error("PUT /settings/logo", e);
+    return res.status(500).json({ error: "Failed to save logo" });
+  }
 });
 
 /* ─── PATCH /settings/business ─────────────────────────────────────────── */

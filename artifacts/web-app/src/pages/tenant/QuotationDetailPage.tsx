@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useRoute, useLocation } from "wouter";
 import { useDistanceUnit } from "@/hooks/useSettings";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -306,7 +306,23 @@ export default function QuotationDetailPage() {
     queryKey: ["quotation", id],
     queryFn: () => fetch(`${API}/api/quotations/${id}?tenant=${TENANT}`).then(r => r.json()),
     enabled: !!id,
+    refetchInterval: (query) => {
+      const status = (query.state.data as any)?.quotation?.status;
+      return status === "sent" || status === "viewed" ? 20_000 : false;
+    },
   });
+
+  const prevStatusRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const status = data?.quotation?.status;
+    if (!status) return;
+    const prev = prevStatusRef.current;
+    if (prev && prev !== status) {
+      if (status === "approved") toast.success("Quotation approved by customer 🎉");
+      else if (status === "rejected") toast.error("Quotation rejected by customer");
+    }
+    prevStatusRef.current = status;
+  }, [data?.quotation?.status]);
 
   const qt   = data?.quotation     ?? null;
   const lines = data?.lineItems    ?? [];
