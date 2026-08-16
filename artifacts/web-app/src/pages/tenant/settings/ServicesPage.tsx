@@ -468,6 +468,7 @@ export default function ServicesPage() {
   const [editItem, setEditItem] = useState<CatalogItem | null | undefined>(undefined);
   const [newType, setNewType] = useState("labour");
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const { data, isLoading } = useQuery<{ items: CatalogItem[] }>({
     queryKey: ["catalog", TENANT],
@@ -496,6 +497,30 @@ export default function ServicesPage() {
     onError: () => toast.error("Failed to remove service"),
   });
 
+  const bulkDelete = useMutation({
+    // The API accepts max 500 ids per call — send in batches so any selection size works.
+    mutationFn: async (ids: string[]) => {
+      let deleted = 0;
+      for (let i = 0; i < ids.length; i += 500) {
+        const batch = ids.slice(i, i + 500);
+        const r = await fetch(`${API}/api/settings/catalog/bulk-delete?tenant=${TENANT}`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ids: batch }),
+        });
+        const d = await r.json();
+        if (!r.ok) throw new Error(deleted > 0 ? `${d.error} (${deleted} items were already deleted)` : d.error);
+        deleted += d.deleted;
+      }
+      return { deleted };
+    },
+    onSuccess: (d: { deleted: number }) => {
+      qc.invalidateQueries({ queryKey: ["catalog", TENANT] });
+      setSelected(new Set());
+      toast.success(`${d.deleted} item${d.deleted === 1 ? "" : "s"} deleted`);
+    },
+    onError: (e: Error) => toast.error(e.message || "Failed to delete items"),
+  });
+
   const items = data?.items ?? [];
   const filtered = items.filter((item) => {
     const matchSearch = !search || item.name.toLowerCase().includes(search.toLowerCase())
@@ -503,6 +528,25 @@ export default function ServicesPage() {
     const matchType = typeFilter === "all" || item.type === typeFilter;
     return matchSearch && matchType;
   });
+
+  const allVisibleSelected = filtered.length > 0 && filtered.every((i) => selected.has(i.id));
+  const toggleAll = () => {
+    setSelected((prev) => {
+      if (allVisibleSelected) {
+        const next = new Set(prev);
+        filtered.forEach((i) => next.delete(i.id));
+        return next;
+      }
+      return new Set([...prev, ...filtered.map((i) => i.id)]);
+    });
+  };
+  const toggleOne = (id: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
 
   const typeCounts = items.reduce((acc, item) => {
     acc[item.type] = (acc[item.type] ?? 0) + 1;
@@ -571,11 +615,43 @@ export default function ServicesPage() {
           />
         </div>
 
+        {/* Bulk selection bar */}
+        {selected.size > 0 && (
+          <div className="flex items-center justify-between rounded-lg border border-border bg-muted/40 px-4 py-2">
+            <p className="text-sm font-medium">{selected.size} selected</p>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+                Clear
+              </Button>
+              <Button
+                size="sm" variant="destructive" className="gap-1.5"
+                disabled={bulkDelete.isPending}
+                onClick={() => {
+                  if (confirm(`Delete ${selected.size} item${selected.size === 1 ? "" : "s"} from the catalog? This can't be undone.`))
+                    bulkDelete.mutate([...selected]);
+                }}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                {bulkDelete.isPending ? "Deleting…" : "Delete selected"}
+              </Button>
+            </div>
+          </div>
+        )}
+
         {/* Table */}
         <div className="rounded-lg border border-border bg-background overflow-hidden">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border bg-muted/40">
+                <th className="px-4 py-2.5 w-8">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 accent-primary cursor-pointer align-middle"
+                    checked={allVisibleSelected}
+                    onChange={toggleAll}
+                    aria-label="Select all"
+                  />
+                </th>
                 <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground">Service</th>
                 <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground hidden sm:table-cell">Type</th>
                 <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground hidden md:table-cell">SKU</th>
@@ -589,6 +665,7 @@ export default function ServicesPage() {
               {isLoading ? (
                 Array.from({ length: 5 }).map((_, i) => (
                   <tr key={i} className="border-b border-border last:border-0">
+                    <td className="px-4 py-3"><Skeleton className="h-4 w-4" /></td>
                     <td className="px-4 py-3"><Skeleton className="h-4 w-40" /></td>
                     <td className="px-4 py-3 hidden sm:table-cell"><Skeleton className="h-5 w-20 rounded-full" /></td>
                     <td className="px-4 py-3 hidden md:table-cell"><Skeleton className="h-3.5 w-24" /></td>
@@ -600,7 +677,7 @@ export default function ServicesPage() {
                 ))
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-12 text-center">
+                  <td colSpan={8} className="px-4 py-12 text-center">
                     <Tag className="w-8 h-8 text-muted-foreground/30 mx-auto mb-3" />
                     <p className="text-sm text-muted-foreground">
                       {search ? "No services match your search" : "No services in catalog yet"}
@@ -617,7 +694,17 @@ export default function ServicesPage() {
                   <tr key={item.id} className={cn(
                     "border-b border-border last:border-0 hover:bg-muted/30 transition-colors",
                     !item.is_active && "opacity-50",
+                    selected.has(item.id) && "bg-primary/5",
                   )}>
+                    <td className="px-4 py-3 w-8">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 accent-primary cursor-pointer align-middle"
+                        checked={selected.has(item.id)}
+                        onChange={() => toggleOne(item.id)}
+                        aria-label={`Select ${item.name}`}
+                      />
+                    </td>
                     <td className="px-4 py-3">
                       <p className="font-medium text-sm text-foreground">{item.name}</p>
                       {item.description && (
