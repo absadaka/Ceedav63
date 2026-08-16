@@ -443,13 +443,18 @@ interface LineItem {
 
 function renderLineItemsTable(lines: LineItem[], currency: string): string {
   if (!lines.length) return "";
-  const rows = lines.map(l => `
+  const rows = lines.map(l => {
+    const isDiscount = l.type === "discount" || parseFloat(l.line_total ?? "0") < 0;
+    const textColor = isDiscount ? "#ea580c" : "#3f3f46";
+    const totalColor = isDiscount ? "#ea580c" : "#0a0a0a";
+    return `
     <tr>
-      <td style="padding:8px 12px;border-bottom:1px solid #e4e4e7;font-size:13px;color:#3f3f46;">${l.description}${l.type !== "labour" ? ` <span style="color:#a1a1aa;font-size:11px;">(${l.type})</span>` : ""}</td>
-      <td align="center" style="padding:8px 12px;border-bottom:1px solid #e4e4e7;font-size:13px;color:#3f3f46;">${parseFloat(l.qty)}</td>
-      <td align="right" style="padding:8px 12px;border-bottom:1px solid #e4e4e7;font-size:13px;color:#3f3f46;">${formatCurrency(l.unit_price, currency)}</td>
-      <td align="right" style="padding:8px 12px;border-bottom:1px solid #e4e4e7;font-size:13px;font-weight:600;color:#0a0a0a;">${formatCurrency(l.line_total, currency)}</td>
-    </tr>`).join("");
+      <td style="padding:8px 12px;border-bottom:1px solid #e4e4e7;font-size:13px;color:${textColor};">${l.description}${isDiscount ? ` <span style="color:#ea580c;font-size:11px;">(discount)</span>` : l.type !== "labour" ? ` <span style="color:#a1a1aa;font-size:11px;">(${l.type})</span>` : ""}</td>
+      <td align="center" style="padding:8px 12px;border-bottom:1px solid #e4e4e7;font-size:13px;color:${textColor};">${parseFloat(l.qty)}</td>
+      <td align="right" style="padding:8px 12px;border-bottom:1px solid #e4e4e7;font-size:13px;color:${textColor};">${formatCurrency(l.unit_price, currency)}</td>
+      <td align="right" style="padding:8px 12px;border-bottom:1px solid #e4e4e7;font-size:13px;font-weight:600;color:${totalColor};">${formatCurrency(l.line_total, currency)}</td>
+    </tr>`;
+  }).join("");
 
   return `
     <table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;border:1px solid #e4e4e7;border-radius:8px;overflow:hidden;">
@@ -469,7 +474,7 @@ function renderSummaryRows(opts: { subtotal?: string; discount?: string; taxRate
     rows.push(`<tr><td style="font-size:13px;color:#71717a;padding:4px 0;">Subtotal</td><td align="right" style="font-size:13px;color:#3f3f46;padding:4px 0;">${formatCurrency(opts.subtotal, opts.currency)}</td></tr>`);
   }
   if (opts.discount && parseFloat(opts.discount) > 0) {
-    rows.push(`<tr><td style="font-size:13px;color:#71717a;padding:4px 0;">Discount</td><td align="right" style="font-size:13px;color:#ef4444;padding:4px 0;">-${formatCurrency(opts.discount, opts.currency)}</td></tr>`);
+    rows.push(`<tr><td style="font-size:13px;color:#71717a;padding:4px 0;">Discount</td><td align="right" style="font-size:13px;color:#ea580c;padding:4px 0;">-${formatCurrency(opts.discount, opts.currency)}</td></tr>`);
   }
   if (opts.taxAmount && parseFloat(opts.taxAmount) > 0) {
     rows.push(`<tr><td style="font-size:13px;color:#71717a;padding:4px 0;">VAT (${opts.taxRate ?? "5"}%)</td><td align="right" style="font-size:13px;color:#3f3f46;padding:4px 0;">${formatCurrency(opts.taxAmount, opts.currency)}</td></tr>`);

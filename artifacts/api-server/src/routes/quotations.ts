@@ -1001,14 +1001,18 @@ router.get("/:id/pdf", async (req, res) => {
       return `AED ${n.toFixed(2)}`;
     };
 
-    const lineRows = lines.map((l, i) => `
+    const lineRows = lines.map((l, i) => {
+      const isDiscount = (l.type === "discount") || parseFloat(l.line_total ?? "0") < 0;
+      const c = isDiscount ? "color:#ea580c;" : "";
+      return `
       <tr>
-        <td style="padding:8px 12px;border-bottom:1px solid #eee;text-align:center;color:#666;">${i + 1}</td>
-        <td style="padding:8px 12px;border-bottom:1px solid #eee;">${l.description ?? ""}${l.part_number ? `<br/><span style="font-size:11px;color:#888;">Part # ${l.part_number}</span>` : ""}</td>
-        <td style="padding:8px 12px;border-bottom:1px solid #eee;text-align:center;">${parseFloat(l.qty ?? "1").toFixed(0)}</td>
-        <td style="padding:8px 12px;border-bottom:1px solid #eee;text-align:right;">${fmtAed(l.unit_price)}</td>
-        <td style="padding:8px 12px;border-bottom:1px solid #eee;text-align:right;font-weight:500;">${fmtAed(l.line_total)}</td>
-      </tr>`).join("");
+        <td style="padding:8px 12px;border-bottom:1px solid #eee;text-align:center;${c || "color:#666;"}">${i + 1}</td>
+        <td style="padding:8px 12px;border-bottom:1px solid #eee;${c}">${l.description ?? ""}${l.part_number ? `<br/><span style="font-size:11px;color:#888;">Part # ${l.part_number}</span>` : ""}</td>
+        <td style="padding:8px 12px;border-bottom:1px solid #eee;text-align:center;${c}">${parseFloat(l.qty ?? "1").toFixed(0)}</td>
+        <td style="padding:8px 12px;border-bottom:1px solid #eee;text-align:right;${c}">${fmtAed(l.unit_price)}</td>
+        <td style="padding:8px 12px;border-bottom:1px solid #eee;text-align:right;font-weight:500;${c}">${fmtAed(l.line_total)}</td>
+      </tr>`;
+    }).join("");
 
     const html = `<!DOCTYPE html>
 <html><head><meta charset="utf-8"/><title>Quotation ${quotation.ref}</title>

@@ -550,8 +550,9 @@ export default function QuotationTabEmbed({ quotationId, jobId }: { quotationId:
             <tbody>
               {lines.map((l: any) => {
                 const isEditing = editingLineId === l.id;
+                const isDiscount = l.type === "discount" || parseFloat(l.unit_price ?? "0") < 0;
                 return (
-                <tr key={l.id} className="border-b border-border last:border-0 hover:bg-muted/20">
+                <tr key={l.id} className={`border-b border-border last:border-0 hover:bg-muted/20 ${isDiscount ? "text-orange-600" : ""}`}>
                   <td className="px-3 py-2.5 font-medium">{l.description}</td>
                   <td className="px-3 py-2.5 tabular-nums">
                     {isEditing ? (
