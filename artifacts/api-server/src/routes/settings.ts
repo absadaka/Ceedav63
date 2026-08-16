@@ -5,7 +5,7 @@ import {
   tenantsTable, tenantSettingsTable, integrationsTable, catalogItemsTable,
   planCatalogTable,
 } from "@workspace/db/schema";
-import { eq, and, asc } from "drizzle-orm";
+import { eq, and, asc, inArray } from "drizzle-orm";
 import type { AuthRequest } from "../middleware/requireTenant.js";
 import type { Response } from "express";
 import { ObjectStorageService } from "../lib/objectStorage.js";
@@ -591,6 +591,29 @@ router.patch("/settings/catalog/:id", async (req: AuthRequest, res) => {
 
   if (!updated) return res.status(404).json({ error: "Item not found" });
   return res.json({ item: updated });
+});
+
+/* ─── POST /settings/catalog/bulk-delete ────────────────────────────────── */
+
+router.post("/settings/catalog/bulk-delete", async (req: AuthRequest, res) => {
+  if (!assertManager(req, res)) return;
+
+  const slug = req.query.tenant as string;
+  if (!slug) return res.status(400).json({ error: "tenant required" });
+
+  const tenant = await getTenant(slug);
+  if (!tenant) return res.status(404).json({ error: "Tenant not found" });
+
+  const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter((x: unknown) => typeof x === "string") : [];
+  if (ids.length === 0) return res.status(400).json({ error: "ids required" });
+  if (ids.length > 500) return res.status(400).json({ error: "Maximum 500 items per delete" });
+
+  const deleted = await db
+    .delete(catalogItemsTable)
+    .where(and(inArray(catalogItemsTable.id, ids), eq(catalogItemsTable.tenant_id, tenant.id)))
+    .returning({ id: catalogItemsTable.id });
+
+  return res.json({ deleted: deleted.length });
 });
 
 /* ─── DELETE /settings/catalog/:id ──────────────────────────────────────── */
