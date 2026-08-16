@@ -575,16 +575,19 @@ function AddDiagnosisForm({ jobId, onAdded }: { jobId: string; onAdded: () => vo
 function AddManualPartForm({ jobId, onAdded }: { jobId: string; onAdded: () => void }) {
   const [description, setDescription] = useState("");
   const [qty,         setQty]         = useState("1");
+  const [unitPrice,   setUnitPrice]   = useState("");
+
+  const priceValid = unitPrice.trim() !== "" && Number.isFinite(Number(unitPrice)) && Number(unitPrice) >= 0;
 
   const mutation = useMutation({
     mutationFn: () => fetch(`${API}/api/jobs/${jobId}/parts?tenant=${TENANT}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ description, qty, unit_price: "0", part_number: "" }),
+      body: JSON.stringify({ description, qty, unit_price: unitPrice, part_number: "" }),
     }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
     onSuccess: () => {
       onAdded();
-      setDescription(""); setQty("1");
+      setDescription(""); setQty("1"); setUnitPrice("");
       toast.success("Part added");
     },
     onError: () => toast.error("Failed to add part"),
@@ -594,14 +597,14 @@ function AddManualPartForm({ jobId, onAdded }: { jobId: string; onAdded: () => v
     <div className="border border-dashed border-border rounded-lg p-4 mt-3 space-y-3 bg-muted/20">
       <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Add part manually</p>
       <div className="grid grid-cols-4 gap-3 items-end">
-        <div className="col-span-3 space-y-1">
+        <div className="col-span-2 space-y-1">
           <Label className="text-xs">Part description *</Label>
           <Input
             className="h-8 text-sm"
             placeholder="e.g. Engine Air Filter"
             value={description}
             onChange={e => setDescription(e.target.value)}
-            onKeyDown={e => { if (e.key === "Enter" && description.trim()) mutation.mutate(); }}
+            onKeyDown={e => { if (e.key === "Enter" && description.trim() && priceValid) mutation.mutate(); }}
           />
         </div>
         <div className="space-y-1">
@@ -613,8 +616,19 @@ function AddManualPartForm({ jobId, onAdded }: { jobId: string; onAdded: () => v
             className="h-8 text-sm"
           />
         </div>
+        <div className="space-y-1">
+          <Label className="text-xs">Unit price *</Label>
+          <Input
+            type="number" min="0" step="0.01"
+            placeholder="0.00"
+            value={unitPrice}
+            onChange={e => setUnitPrice(e.target.value)}
+            onKeyDown={e => { if (e.key === "Enter" && description.trim() && priceValid) mutation.mutate(); }}
+            className="h-8 text-sm"
+          />
+        </div>
         <div className="col-span-4 flex justify-end">
-          <Button size="sm" disabled={!description.trim() || mutation.isPending} onClick={() => mutation.mutate()}>
+          <Button size="sm" disabled={!description.trim() || !priceValid || mutation.isPending} onClick={() => mutation.mutate()}>
             {mutation.isPending ? "Adding…" : "Add part"}
           </Button>
         </div>

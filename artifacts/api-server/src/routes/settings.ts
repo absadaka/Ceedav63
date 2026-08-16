@@ -484,10 +484,11 @@ router.post("/settings/catalog/bulk", async (req: AuthRequest, res) => {
   const bySku = new Map<string, string>();
   const byName = new Map<string, string>();
   for (const r of existing) {
-    if (r.sku) bySku.set(r.sku.toLowerCase(), r.id);
-    if (r.name) byName.set(r.name.toLowerCase(), r.id);
+    if (r.sku?.trim()) bySku.set(r.sku.trim().toLowerCase(), r.id);
+    if (r.name?.trim()) byName.set(r.name.trim().toLowerCase(), r.id);
   }
-  const seenSkus = new Set<string>(); // in-file duplicate guard
+  const seenSkus = new Set<string>(); // in-file duplicate guards
+  const seenNames = new Set<string>();
 
   const rows = [];
   const updates: Array<{ id: string; unit_price: string; cost_price: string | null }> = [];
@@ -514,6 +515,12 @@ router.post("/settings/catalog/bulk", async (req: AuthRequest, res) => {
       const k = skuVal.toLowerCase();
       if (seenSkus.has(k)) { errors.push(`Row ${i + 1} ("${name}"): duplicate SKU "${skuVal}" in file — skipped`); continue; }
       seenSkus.add(k);
+    }
+
+    if (!skuVal) {
+      const nk = name.toLowerCase();
+      if (seenNames.has(nk)) { errors.push(`Row ${i + 1} ("${name}"): duplicate name in file — skipped`); continue; }
+      seenNames.add(nk);
     }
 
     // Duplicate of an existing item (by SKU, or by name when no SKU) → update its prices.
