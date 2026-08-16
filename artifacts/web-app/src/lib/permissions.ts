@@ -54,5 +54,5 @@ export const ROLE_COLORS: Record<string, string> = {
 };
 
 export const TENANT_ROLES_FOR_INVITE: UserRole[] = [
-  "admin", "service_advisor", "technician", "cashier", "parts_manager", "receptionist",
+  "admin", "service_advisor", "technician", "cashier",
 ];

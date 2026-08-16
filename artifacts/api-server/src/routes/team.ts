@@ -15,9 +15,10 @@ async function resolveTenant(slug: string) {
   return getCachedTenantBySlug(slug);
 }
 
+// parts_manager / receptionist retired: existing members keep working, but new
+// invites/role changes can no longer use them.
 const TENANT_ROLES = [
-  "owner", "admin", "service_advisor", "technician",
-  "cashier", "parts_manager", "receptionist",
+  "owner", "admin", "service_advisor", "technician", "cashier",
 ] as const;
 
 type TenantRole = (typeof TENANT_ROLES)[number];
