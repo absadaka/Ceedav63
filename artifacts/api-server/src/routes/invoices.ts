@@ -434,6 +434,10 @@ router.post("/from-job/:jobId", async (req, res) => {
 
     let advanceFromQuotation = "0.00";
     let approvedQuotation: { discount: string | null; tax_rate: string | null } | null = null;
+    // Capture discount/tax_rate from any linked quotation regardless of approval status,
+    // so the fallback line-item path also inherits the correct header discount.
+    let quotationDiscount: string | null = null;
+    let quotationTaxRate: string | null = null;
     if (job.quotation_id) {
       const [qt] = await db.select({
         advance_type: quotationsTable.advance_type,
@@ -445,6 +449,10 @@ router.post("/from-job/:jobId", async (req, res) => {
       }).from(quotationsTable).where(eq(quotationsTable.id, job.quotation_id)).limit(1);
       if (qt && qt.advance_paid === "true" && qt.advance_amount) {
         advanceFromQuotation = qt.advance_amount;
+      }
+      if (qt) {
+        quotationDiscount = qt.discount;
+        quotationTaxRate = qt.tax_rate;
       }
       if (qt?.status === "approved") {
         approvedQuotation = { discount: qt.discount, tax_rate: qt.tax_rate };
@@ -463,8 +471,8 @@ router.post("/from-job/:jobId", async (req, res) => {
         client_id:    job.client_id ?? undefined,
         vehicle_id:   job.vehicle_id ?? undefined,
         status:       "draft",
-        tax_rate:     approvedQuotation?.tax_rate ?? taxRate.toFixed(2),
-        discount:     approvedQuotation?.discount ?? undefined,
+        tax_rate:     approvedQuotation?.tax_rate ?? quotationTaxRate ?? taxRate.toFixed(2),
+        discount:     approvedQuotation?.discount ?? quotationDiscount ?? undefined,
         notes:        notesText,
         due_at:       (req.body as any).due_at ? new Date((req.body as any).due_at) : null,
         advance_from_quotation: advanceFromQuotation,
