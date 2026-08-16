@@ -328,7 +328,7 @@ export function teamInviteEmailHtml(opts: {
     admin: "Admin",
     service_advisor: "Service Advisor",
     technician: "Technician",
-    cashier: "Cashier",
+    cashier: "Finance",
     parts_manager: "Parts Manager",
     receptionist: "Receptionist",
   };
