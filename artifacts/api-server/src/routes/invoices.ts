@@ -33,17 +33,6 @@ async function tenantDefaultTaxRate(tenantId: string): Promise<string> {
   return s?.pct ?? "5.00";
 }
 
-/** Default invoice notes from the tenant's Sales Settings (may be null). */
-async function tenantDefaultInvoiceNotes(tenantId: string): Promise<string | null> {
-  const [s] = await db
-    .select({ notes: tenantSettingsTable.invoice_notes })
-    .from(tenantSettingsTable)
-    .where(eq(tenantSettingsTable.tenant_id, tenantId))
-    .limit(1);
-  const n = s?.notes?.trim();
-  return n ? n : null;
-}
-
 /* ─── recalculate invoice totals ─────────────────────────────────────────── */
 async function recalcInvoice(invoiceId: string) {
   const lines = await db
@@ -453,9 +442,8 @@ router.post("/from-job/:jobId", async (req, res) => {
       allNotes.push(...reportNotes.map(n => n.note));
     }
 
-    const defaultNotes = await tenantDefaultInvoiceNotes(tenant.id);
     const notesText = (req.body as any).notes
-      ?? ([...(allNotes.length > 0 ? [allNotes.join("\n")] : []), ...(defaultNotes ? [defaultNotes] : [])].join("\n\n") || null);
+      ?? (allNotes.length > 0 ? allNotes.join("\n") : null);
 
     let advanceFromQuotation = "0.00";
     let approvedQuotation: { discount: string | null; tax_rate: string | null } | null = null;
@@ -809,7 +797,7 @@ router.post("/", async (req, res) => {
         quotation_id: quotation_id ?? null,
         tax_rate:     tax_rate     ?? await tenantDefaultTaxRate(tenant.id),
         due_at:       due_at ? new Date(due_at) : null,
-        notes:        (notes?.trim() ? notes : null) ?? await tenantDefaultInvoiceNotes(tenant.id),
+        notes:        notes ?? null,
         status:       "draft",
       }).returning();
       return row;
