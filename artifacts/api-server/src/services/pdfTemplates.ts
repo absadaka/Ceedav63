@@ -16,6 +16,7 @@ function fmtDate(d: string | Date | null | undefined): string {
 
 interface ShopInfo {
   name: string;
+  logoUrl?: string | null;
   phone?: string | null;
   email?: string | null;
   address?: string | null;
@@ -173,6 +174,7 @@ function documentHtml(docType: "QUOTATION" | "INVOICE", shop: ShopInfo, doc: Doc
   <div class="page">
     <div class="header">
       <div>
+        ${shop.logoUrl ? `<img src="${shop.logoUrl}" alt="${esc(shop.name)}" style="max-height:52px;max-width:180px;object-fit:contain;display:block;margin-bottom:10px;" />` : ""}
         <div class="shop-name">${esc(shop.name)}</div>
         <div class="shop-detail">${shopDetails.join("<br>")}</div>
       </div>
