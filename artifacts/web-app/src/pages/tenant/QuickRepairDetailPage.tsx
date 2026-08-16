@@ -347,6 +347,7 @@ export default function QuickRepairDetailPage() {
   const [markPaidPending, setMarkPaidPending] = useState(false);
   const isTechnician = getSession()?.role === "technician";
   const isAdmin = ["owner", "admin"].includes(getSession()?.role ?? "");
+  const isFinance = getSession()?.role === "cashier";
   const [activeTab, setActiveTab] = useState("parts");
   const partsRef = useRef<HTMLDivElement>(null);
 
@@ -555,7 +556,7 @@ export default function QuickRepairDetailPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            {isAdmin && job.status === "paid" && currentStep > 0 && (
+            {isAdmin && !isFinance && job.status === "paid" && currentStep > 0 && (
               <Button
                 variant="outline"
                 size="sm"
@@ -569,7 +570,7 @@ export default function QuickRepairDetailPage() {
                 Edit
               </Button>
             )}
-            {job.status === "new" && (
+            {job.status === "new" && !isFinance && (
               <Button variant="outline" size="sm" className="text-destructive" onClick={() => { if (confirm("Delete this quick repair?")) deleteMut.mutate(); }}>
                 <Trash2 className="w-3.5 h-3.5 mr-1" />Delete
               </Button>
@@ -643,7 +644,7 @@ export default function QuickRepairDetailPage() {
             );
           })}
         </div>
-        {next && (
+        {next && !isFinance && (
           <div className="mt-4 flex justify-center">
             {next.key === "completed" ? (
               <Button
@@ -793,7 +794,7 @@ export default function QuickRepairDetailPage() {
         </TabsList>
 
         <TabsContent value="parts" className="mt-4 space-y-5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {!isFinance && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               onClick={() => { setShowAddService(true); setShowAddManualPart(false); }}
               className={cn(
@@ -824,9 +825,9 @@ export default function QuickRepairDetailPage() {
                 <p className="text-xs text-muted-foreground">Custom or manual entry</p>
               </div>
             </button>
-          </div>
+          </div>}
 
-          {(showAddService || showAddManualPart) && (
+          {(showAddService || showAddManualPart) && !isFinance && (
             <div>
               {showAddService && (
                 <AddServiceForm jobId={id!} existingParts={parts} onAdded={() => {
@@ -867,8 +868,10 @@ export default function QuickRepairDetailPage() {
                           min="0.01"
                           step="0.01"
                           defaultValue={parseFloat(p.qty).toFixed(2)}
+                          readOnly={isFinance}
                           className="w-16 text-right text-sm bg-transparent border border-transparent rounded px-2 py-1 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 tabular-nums"
                           onBlur={e => {
+                            if (isFinance) return;
                             const val = e.target.value.trim();
                             if (val === "" || isNaN(Number(val)) || parseFloat(val) <= 0) { e.target.value = parseFloat(p.qty).toFixed(2); return; }
                             if (parseFloat(val).toFixed(2) !== parseFloat(p.qty).toFixed(2)) {
@@ -884,8 +887,10 @@ export default function QuickRepairDetailPage() {
                           min="0"
                           step="0.01"
                           defaultValue={parseFloat(p.unit_price).toFixed(2)}
+                          readOnly={isFinance}
                           className="w-24 text-right text-sm bg-transparent border border-transparent rounded px-2 py-1 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 tabular-nums"
                           onBlur={e => {
+                            if (isFinance) return;
                             const val = e.target.value.trim();
                             if (val === "" || isNaN(Number(val))) { e.target.value = parseFloat(p.unit_price).toFixed(2); return; }
                             if (parseFloat(val).toFixed(2) !== parseFloat(p.unit_price).toFixed(2)) {
@@ -897,12 +902,14 @@ export default function QuickRepairDetailPage() {
                       </td>
                       <td className="text-right px-4 py-3 tabular-nums font-medium">{parseFloat(p.line_total).toFixed(2)}</td>
                       <td className="px-2 py-3">
+                        {!isFinance && (
                         <button
                           onClick={() => deletePartMut.mutate(p.id)}
                           className="p-1 hover:bg-destructive/10 rounded transition-colors opacity-0 group-hover/part:opacity-100"
                         >
                           <Trash2 className="w-3.5 h-3.5 text-muted-foreground hover:text-destructive" />
                         </button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -928,6 +935,7 @@ export default function QuickRepairDetailPage() {
                 ))}
               </div>
             )}
+            {!isFinance && (
             <div className="px-4 py-3 border-t border-border">
               <Textarea
                 placeholder="Add a note about the inspection findings..."
@@ -946,6 +954,7 @@ export default function QuickRepairDetailPage() {
                 </Button>
               </div>
             </div>
+            )}
           </div>
         </TabsContent>
 
@@ -1169,7 +1178,7 @@ export default function QuickRepairDetailPage() {
 
       </Tabs>
 
-      {job.status === "new" && (
+      {job.status === "new" && !isFinance && (
         <div className="flex justify-center pt-2 pb-4">
           <Button
             size="sm"

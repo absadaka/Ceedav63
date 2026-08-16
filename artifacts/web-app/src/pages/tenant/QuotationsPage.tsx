@@ -18,6 +18,7 @@ import {
 import { toast } from "sonner";
 
 import { getTenantSlug } from "@/lib/tenant";
+import { getSession } from "@/hooks/useAuth";
 const TENANT = getTenantSlug();
 const API     = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -93,6 +94,7 @@ export default function QuotationsPage() {
   });
 
   const handleSearch = useCallback((v: string) => setSearch(v), []);
+  const isFinance = getSession()?.role === "cashier";
 
   return (
     <div>
@@ -217,13 +219,15 @@ export default function QuotationsPage() {
                             <DropdownMenuItem onClick={() => navigate(`/quotations/${row.id}`)}>
                               <ChevronRight className="w-3.5 h-3.5 mr-2" />View / Edit
                             </DropdownMenuItem>
-                            <DropdownMenuSeparator />
+                            {!isFinance && <DropdownMenuSeparator />}
+                            {!isFinance && (
                             <DropdownMenuItem
                               className="text-destructive"
                               onClick={() => { if (confirm(`Delete ${row.ref}?`)) deleteQt.mutate(row.id); }}
                             >
                               <Trash2 className="w-3.5 h-3.5 mr-2" />Delete
                             </DropdownMenuItem>
+                            )}
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </td>

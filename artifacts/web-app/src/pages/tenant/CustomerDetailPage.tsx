@@ -27,6 +27,7 @@ import { statusClass, statusLabel } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
 import { getTenantSlug } from "@/lib/tenant";
+import { getSession } from "@/hooks/useAuth";
 const TENANT = getTenantSlug();
 
 /* ─── API shape types ────────────────────────────────────────────────────── */
@@ -110,13 +111,14 @@ function EmptyState({ icon: Icon, message }: { icon: React.ElementType; message:
 
 /* ─── Vehicle card ───────────────────────────────────────────────────────── */
 function VehicleCard({
-  v, jobs, onEdit, onDelete, distanceUnit,
+  v, jobs, onEdit, onDelete, distanceUnit, isFinance,
 }: {
   distanceUnit: string;
   v: VehicleRow;
   jobs: JobRow[];
   onEdit: (v: VehicleRow) => void;
   onDelete: (v: VehicleRow) => void;
+  isFinance?: boolean;
 }) {
   const [, navigate] = useLocation();
   return (
@@ -140,12 +142,16 @@ function VehicleCard({
               <DropdownMenuItem onClick={() => navigate(`/vehicles/${v.id}`)}>
                 <ExternalLink className="w-3.5 h-3.5 mr-2" />View detail
               </DropdownMenuItem>
+              {!isFinance && (
               <DropdownMenuItem onClick={() => onEdit(v)}>
                 <Pencil className="w-3.5 h-3.5 mr-2" />Edit
               </DropdownMenuItem>
+              )}
+              {!isFinance && (
               <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => onDelete(v)}>
                 <Trash2 className="w-3.5 h-3.5 mr-2" />Remove
               </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -244,6 +250,7 @@ export default function CustomerDetailPage() {
 
   const openAddVehicle  = useCallback(() => { setEditVeh(null); setVehDrawer(true); }, []);
   const openEditVehicle = useCallback((v: VehicleRow) => { setEditVeh(v); setVehDrawer(true); }, []);
+  const isFinance       = getSession()?.role === "cashier";
 
   /* ── Loading ── */
   if (isLoading) {
@@ -308,15 +315,21 @@ export default function CustomerDetailPage() {
           </div>
 
           <div className="flex items-center gap-2 flex-shrink-0">
+            {!isFinance && (
             <Button size="sm" onClick={() => setBookingOpen(true)}>
               <CalendarCheck className="w-3.5 h-3.5 mr-1.5" />New Booking
             </Button>
+            )}
+            {!isFinance && (
             <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
               <Pencil className="w-3.5 h-3.5 mr-1.5" />Edit
             </Button>
+            )}
+            {!isFinance && (
             <Button variant="outline" size="sm" className="text-destructive hover:bg-destructive/5 border-destructive/20" onClick={() => setDelOpen(true)}>
               <Trash2 className="w-3.5 h-3.5 mr-1.5" />Delete
             </Button>
+            )}
           </div>
         </div>
       </div>
@@ -383,11 +396,13 @@ export default function CustomerDetailPage() {
 
             {/* Vehicles tab */}
             <TabsContent value="vehicles" className="space-y-3">
+              {!isFinance && (
               <div className="flex justify-end">
                 <Button size="sm" variant="outline" className="gap-1.5" onClick={openAddVehicle}>
                   <Plus className="w-3.5 h-3.5" />Add vehicle
                 </Button>
               </div>
+              )}
               {vehicles.length === 0 ? (
                 <EmptyState icon={Car} message="No vehicles registered for this customer" />
               ) : (
@@ -396,6 +411,7 @@ export default function CustomerDetailPage() {
                     <VehicleCard
                       key={v.id} v={v}
                       distanceUnit={distanceUnit}
+                      isFinance={isFinance}
                       jobs={history.jobs.filter(j => j.vehicle_id === v.id)}
                       onEdit={openEditVehicle}
                       onDelete={v => setDelVeh(v)}
