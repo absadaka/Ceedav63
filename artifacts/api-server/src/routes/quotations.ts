@@ -24,6 +24,21 @@ async function resolveTenant(slug: string) {
   return getCachedTenantBySlug(slug);
 }
 
+/**
+ * Sensitive financial mutations (recording/deleting advance payments,
+ * changing advance terms) are restricted to billing-capable roles.
+ * Returns true if allowed, false if a 403 was already sent.
+ */
+const FINANCE_MUTATION_ROLES = ["owner", "admin", "cashier"];
+function assertFinanceRole(req: AuthRequest, res: any): boolean {
+  const role = req.user?.role;
+  if (!role || !FINANCE_MUTATION_ROLES.includes(role)) {
+    res.status(403).json({ error: "You don't have permission to perform this financial action." });
+    return false;
+  }
+  return true;
+}
+
 /** Default VAT % from the tenant's Sales Settings (falls back to 5.00). */
 async function tenantDefaultTaxRate(tenantId: string): Promise<string> {
   const [s] = await db
@@ -929,6 +944,7 @@ router.delete("/:id/lines/:lid", async (req, res) => {
 
 /* ─── POST /quotations/:id/advance ───────────────────────────────────────── */
 router.post("/:id/advance", async (req, res) => {
+  if (!assertFinanceRole(req as AuthRequest, res)) return;
   try {
     const slug   = (req.query.tenant as string) ?? "demo-workshop";
     const tenant = await resolveTenant(slug);
@@ -966,6 +982,7 @@ router.post("/:id/advance", async (req, res) => {
 
 /* ─── POST /quotations/:id/set-advance ──────────────────────────────────── */
 router.post("/:id/set-advance", async (req, res) => {
+  if (!assertFinanceRole(req as AuthRequest, res)) return;
   try {
     const slug   = (req.query.tenant as string) ?? "demo-workshop";
     const tenant = await resolveTenant(slug);
@@ -1026,6 +1043,7 @@ router.post("/:id/set-advance", async (req, res) => {
 
 /* ─── DELETE /quotations/:id/advance/:aid ────────────────────────────────── */
 router.delete("/:id/advance/:aid", async (req, res) => {
+  if (!assertFinanceRole(req as AuthRequest, res)) return;
   try {
     const slug   = (req.query.tenant as string) ?? "demo-workshop";
     const tenant = await resolveTenant(slug);

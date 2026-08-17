@@ -23,6 +23,21 @@ async function resolveTenant(slug: string) {
   return getCachedTenantBySlug(slug);
 }
 
+/**
+ * Sensitive financial mutations (voiding invoices, recording/deleting
+ * payments, deleting invoices) are restricted to billing-capable roles.
+ * Returns true if allowed, false if a 403 was already sent.
+ */
+const FINANCE_MUTATION_ROLES = ["owner", "admin", "cashier"];
+function assertFinanceRole(req: AuthRequest, res: any): boolean {
+  const role = req.user?.role;
+  if (!role || !FINANCE_MUTATION_ROLES.includes(role)) {
+    res.status(403).json({ error: "You don't have permission to perform this financial action." });
+    return false;
+  }
+  return true;
+}
+
 /** Default VAT % from the tenant's Sales Settings (falls back to 5.00). */
 async function tenantDefaultTaxRate(tenantId: string): Promise<string> {
   const [s] = await db
@@ -1063,6 +1078,7 @@ router.post("/:id/send", async (req, res) => {
    POST /invoices/:id/void
 ─────────────────────────────────────────────────────────────────────────── */
 router.post("/:id/void", async (req, res) => {
+  if (!assertFinanceRole(req as AuthRequest, res)) return;
   try {
     const slug   = (req.query.tenant as string) ?? "demo-workshop";
     const tenant = await resolveTenant(slug);
@@ -1163,6 +1179,7 @@ router.delete("/:id/lines/:lineId", async (req, res) => {
    POST /invoices/:id/payments   — record a payment
 ─────────────────────────────────────────────────────────────────────────── */
 router.post("/:id/payments", async (req, res) => {
+  if (!assertFinanceRole(req as AuthRequest, res)) return;
   try {
     const slug   = (req.query.tenant as string) ?? "demo-workshop";
     const tenant = await resolveTenant(slug);
@@ -1201,6 +1218,7 @@ router.post("/:id/payments", async (req, res) => {
    DELETE /invoices/:id/payments/:paymentId
 ─────────────────────────────────────────────────────────────────────────── */
 router.delete("/:id/payments/:paymentId", async (req, res) => {
+  if (!assertFinanceRole(req as AuthRequest, res)) return;
   try {
     const slug   = (req.query.tenant as string) ?? "demo-workshop";
     const tenant = await resolveTenant(slug);
@@ -1226,6 +1244,7 @@ router.delete("/:id/payments/:paymentId", async (req, res) => {
    DELETE /invoices/:id   — hard delete if draft, else void
 ─────────────────────────────────────────────────────────────────────────── */
 router.delete("/:id", async (req, res) => {
+  if (!assertFinanceRole(req as AuthRequest, res)) return;
   try {
     const slug   = (req.query.tenant as string) ?? "demo-workshop";
     const tenant = await resolveTenant(slug);
@@ -1243,7 +1262,7 @@ router.delete("/:id", async (req, res) => {
       await db.delete(invoicesTable).where(eq(invoicesTable.id, req.params.id));
     } else {
       await db.update(invoicesTable).set({ status: "void", voided_at: new Date(), updated_at: new Date() })
-        .where(eq(invoicesTable.id, req.params.id));
+        .where(and(eq(invoicesTable.id, req.params.id), eq(invoicesTable.tenant_id, tenant.id)));
     }
 
     return res.json({ ok: true });
