@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { eq, and, isNull, desc, count } from "drizzle-orm";
+import { eq, ne, and, isNull, desc, count } from "drizzle-orm";
 import { scryptSync, randomBytes } from "crypto";
 import {
   db, tenantsTable, usersTable, userInvitesTable,
@@ -144,6 +144,23 @@ router.post("/invite", async (req: AuthRequest, res) => {
       return res.status(409).json({ error: "A user with this email already exists in this workshop" });
     }
 
+    // Emails are globally unique across the platform. If the address belongs
+    // to an account in ANOTHER tenant (active or soft-deleted), refuse the
+    // invite instead of touching that record — reassigning it would hijack
+    // the account across tenant boundaries.
+    const foreign = await db
+      .select({ id: usersTable.id })
+      .from(usersTable)
+      .where(and(
+        eq(usersTable.email, email.toLowerCase().trim()),
+        ne(usersTable.tenant_id, tenant.id),
+      ))
+      .limit(1);
+
+    if (foreign.length > 0) {
+      return res.status(409).json({ error: "This email is already associated with another account" });
+    }
+
     const pendingInvite = await db
       .select({ id: userInvitesTable.id })
       .from(userInvitesTable)
@@ -181,10 +198,16 @@ router.post("/invite", async (req: AuthRequest, res) => {
       const hash = scryptSync(tempPw, salt, 64).toString("hex");
       const normalizedEmail = email.toLowerCase().trim();
 
+      // Only reactivate soft-deleted users that belong to THIS tenant.
+      // A global lookup here would let an admin hijack accounts from other
+      // tenants by "inviting" their email address.
       const [softDeleted] = await db
         .select({ id: usersTable.id })
         .from(usersTable)
-        .where(eq(usersTable.email, normalizedEmail))
+        .where(and(
+          eq(usersTable.email, normalizedEmail),
+          eq(usersTable.tenant_id, tenant.id),
+        ))
         .limit(1);
 
       if (softDeleted) {
@@ -281,7 +304,10 @@ router.patch("/:userId/role", async (req: AuthRequest, res) => {
     const [updated] = await db
       .update(usersTable)
       .set({ role: role as TenantRole, updated_at: new Date() })
-      .where(eq(usersTable.id, req.params.userId))
+      .where(and(
+        eq(usersTable.id, req.params.userId),
+        eq(usersTable.tenant_id, tenant.id),
+      ))
       .returning({ id: usersTable.id, role: usersTable.role });
 
     invalidateUser(req.params.userId, tenant.id);
@@ -372,7 +398,10 @@ router.delete("/:userId", async (req: AuthRequest, res) => {
     await db
       .update(usersTable)
       .set({ deleted_at: new Date(), updated_at: new Date() })
-      .where(eq(usersTable.id, req.params.userId));
+      .where(and(
+        eq(usersTable.id, req.params.userId),
+        eq(usersTable.tenant_id, tenant.id),
+      ));
 
     invalidateUser(req.params.userId, tenant.id);
 

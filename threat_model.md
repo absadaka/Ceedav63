@@ -24,35 +24,46 @@ CEEDA is a public, internet-facing multi-tenant SaaS for automotive workshops. I
 ## Scan Anchors
 
 - **Production entry points:** `artifacts/api-server/src/app.ts`, `artifacts/api-server/src/routes/`, `artifacts/web-app/src/main.tsx`, `artifacts/admin-console/src/hooks/useAdminAuth.tsx`, `artifacts/technician/lib/api.ts`
-- **Highest-risk areas:** custom auth/session handling in `routes/auth.ts`, `routes/admin.ts`, `middleware/requireTenant.ts`; tenant management in `routes/team.ts` and `routes/settings.ts`; public support and document routes in `routes/support.ts`, `routes/invoices.ts`, `routes/quotations.ts`, `routes/paymentSuccess.ts`, `routes/advanceSuccess.ts`; object storage in `routes/storage.ts` and `lib/objectStorage.ts`
-- **Public vs authenticated vs admin surfaces:** public routes are carved out by `tenantMiddleware()` in `middleware/requireTenant.ts`; platform routes are mounted through `routes/admin.ts`; tenant routes rely on `requireTenant`
+- **Highest-risk areas:** `routes/team.ts` (invite flow), `routes/quotations.ts` (line items and advance payments), `routes/invoices.ts` (line items and payments), `routes/auth.ts` (no rate limiting); `lib/docToken.ts` and `services/email.ts` (signing secret fallbacks)
+- **Confirmed clean areas:** `requireTenant` middleware, `requirePlatformAdmin`, primary record lookups (all properly scoped to `tenant_id`), admin session cookie verification
+- **Public vs authenticated vs admin surfaces:** public routes carved out by `isPublicPath()` in `middleware/requireTenant.ts`; platform routes through `routes/admin.ts`; tenant routes require `requireTenant`
 - **Dev-only areas:** `artifacts/mockup-sandbox/` is out of scope for production unless separately deployed
 
 ## Threat Categories
 
 ### Spoofing
 
-The project currently relies on application-managed identity across tenant and platform surfaces. Every protected API endpoint must require a credential that is not guessable, forgeable, or replayable from client-controlled storage alone. Public bootstrap and login flows must not reveal enough information to let an attacker assume another identity.
+The project relies on application-managed identity across tenant and platform surfaces. The `requireTenant` middleware correctly validates session tokens and tenant membership before attaching `req.user` and `req.tenant`. The admin console uses HMAC-signed HttpOnly cookies (`ADMIN_SESSION_COOKIE`). The key risk is the `ADMIN_SESSION_SECRET` fallback to an ephemeral random key on startup — if the env var is unset, all admin sessions are lost on any restart/autoscale event.
 
 ### Tampering
 
-Tenant and platform mutations include team management, business settings, billing/contact configuration, support messages, and status transitions. The server must derive the acting principal from authenticated context, validate that the principal is allowed to perform the action, and reject client-supplied actor identifiers when those affect audit trails or authorization.
+Several financial mutation endpoints lack correct tenant isolation on their write clauses:
+- `DELETE /quotations/:id/advance/:aid` performs no authorization check — any authenticated user can delete any advance payment by UUID.
+- `PUT/DELETE /quotations/:id/lines/:lid` and `DELETE /invoices/:id/lines/:lineId` do not verify the parent record belongs to the caller's tenant.
+- `POST /team/invite` with a `name` field performs a global user-table lookup that can overwrite active users from other tenants.
+All API mutations must scope their SQL WHERE clauses to `eq(table.tenant_id, req.tenant.id)`.
 
 ### Information Disclosure
 
-The API returns customer, vehicle, invoice, quotation, and support data, and the storage layer serves uploaded objects. Tenant isolation must hold for every response, printable view, and object read. Public endpoints must not expose private documents, internal notes, integration secrets, or platform data.
+The primary record lookups (invoices, quotations, bookings, clients, team) are correctly scoped to `tenant_id` — cross-tenant reads on core records are prevented. PDF views require `verifyDocToken` (HMAC-signed, 15-minute TTL). Object storage reads on `/storage/objects/*` enforce per-object ACL policies.
+
+The `lib/docToken.ts` `getSecret()` falls back to `DATABASE_URL` if `SESSION_SECRET` is absent, and `services/email.ts` falls back to `RESEND_API_KEY`. Both cases are silent (no startup error), creating a key-confusion risk.
 
 ### Denial of Service
 
-Publicly reachable endpoints that mint resources or trigger expensive work — especially onboarding, presigned uploads, email/SMS/payment helpers, and object storage operations — must resist anonymous abuse. Unauthenticated callers must not be able to create durable storage or force costly downstream actions without a business need.
+No rate limiting is applied anywhere. The login endpoint (`POST /api/auth/login`), password reset (`POST /api/auth/forgot-password`), email check (`POST /api/auth/check-email`), and tenant onboarding (`POST /api/onboarding`) are all unlimited on the public production domain. `express-rate-limit` or an equivalent must be applied, especially to auth and onboarding endpoints.
 
 ### Elevation of Privilege
 
-This codebase has strong tenant-admin and platform-admin boundaries. Tenant members must not be able to grant themselves management capabilities, edit integration settings, or impersonate higher-privilege users. Platform-admin bootstrapping, impersonation, and role management must not be reachable through weak session semantics or public setup endpoints.
+The admin and platform boundaries are correctly enforced via `requirePlatformAdmin` and the HMAC session cookie chain. Within tenant scope, several authorization gaps exist:
+- Any tenant member (including `technician`) can void invoices, record payments, or delete payment records — no role check guards these endpoints.
+- An admin can reassign any user account across tenant boundaries via the invite flow.
+- Role-change and soft-delete UPDATE clauses are missing `tenant_id` scope (defense-in-depth gap).
 
 ## Current Scan Guidance
 
-- Treat any route that accepts `x-user-id`, `x-admin-id`, or body/query-supplied `user_id` as a primary authentication risk until the application adopts server-issued session credentials.
-- Re-check every public-path bypass in `tenantMiddleware()`, especially `/support/*` and `*/pdf`, for unauthorized data exposure or state-changing behavior.
-- Re-check manager/admin-only UI modules against their backing API routes; this codebase repeatedly uses client-side visibility controls without matching server-side authorization.
-- Re-check storage flows to ensure ACL helpers are actually invoked on both upload and download paths rather than existing unused in helper libraries.
+- Scope all SQL write operations to `eq(table.tenant_id, req.tenant.id)` — every SELECT/check already does this but several UPDATE/DELETE do not.
+- Add `express-rate-limit` to auth, onboarding, and email-trigger endpoints immediately.
+- Set `SESSION_SECRET` as a dedicated high-entropy value; remove the `DATABASE_URL` and `RESEND_API_KEY` fallbacks or make the absence a startup-time hard failure.
+- The `POST /team/invite` soft-delete reuse path must filter by `tenant_id` AND verify the record is actually deleted before overwriting it.
+- Add role guards (owner/admin/cashier minimum) to invoice void, payment record, and payment delete endpoints.

@@ -37,11 +37,17 @@ router.use(async (req, res, next) => {
 // ────────────────────────────────────────────────────────────────────────
 const _adminSecret: string = (() => {
   const s = process.env.ADMIN_SESSION_SECRET;
-  if (!s) {
-    console.warn("[admin] ADMIN_SESSION_SECRET is not set. All admin tokens will be invalidated on restart.");
-    return randomBytes(32).toString("hex");
+  if (s) return s;
+  // Derive a stable, domain-separated admin secret from SESSION_SECRET rather
+  // than generating an ephemeral key (which silently invalidated all admin
+  // sessions on every restart / autoscale event).
+  const base = process.env.SESSION_SECRET;
+  if (base) {
+    console.warn("[admin] ADMIN_SESSION_SECRET is not set — deriving admin signing key from SESSION_SECRET.");
+    return createHmac("sha256", base).update("ceeda-admin-session-v1").digest("hex");
   }
-  return s;
+  // Fail loudly: never boot with an unsigned/ephemeral admin auth surface.
+  throw new Error("[admin] ADMIN_SESSION_SECRET or SESSION_SECRET must be set to sign admin session tokens.");
 })();
 
 const ADMIN_SESSION_COOKIE = "admin_session";
