@@ -1138,6 +1138,13 @@ router.delete("/:id/lines/:lineId", async (req, res) => {
     const tenant = await resolveTenant(slug);
     if (!tenant) return res.status(404).json({ error: "Tenant not found" });
 
+    // Verify the invoice belongs to the caller's tenant
+    const [inv] = await db.select({ id: invoicesTable.id })
+      .from(invoicesTable)
+      .where(and(eq(invoicesTable.id, req.params.id), eq(invoicesTable.tenant_id, tenant.id)))
+      .limit(1);
+    if (!inv) return res.status(404).json({ error: "Invoice not found" });
+
     await db.delete(invoiceLineItemsTable)
       .where(and(
         eq(invoiceLineItemsTable.id, req.params.lineId),

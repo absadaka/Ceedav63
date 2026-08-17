@@ -850,6 +850,13 @@ router.put("/:id/lines/:lid", async (req, res) => {
     const tenant = await resolveTenant(slug);
     if (!tenant) return res.status(404).json({ error: "Tenant not found" });
 
+    // Verify the quotation belongs to the caller's tenant
+    const [qt] = await db.select({ id: quotationsTable.id })
+      .from(quotationsTable)
+      .where(and(eq(quotationsTable.id, req.params.id), eq(quotationsTable.tenant_id, tenant.id)))
+      .limit(1);
+    if (!qt) return res.status(404).json({ error: "Quotation not found" });
+
     const { description, type, qty, unit_price, discount, part_number, notes } = req.body;
     const updates: Record<string, any> = {};
     if (description  !== undefined) updates.description  = description;
@@ -857,10 +864,13 @@ router.put("/:id/lines/:lid", async (req, res) => {
     if (part_number  !== undefined) updates.part_number  = part_number || null;
     if (notes        !== undefined) updates.notes        = notes || null;
 
-    // Fetch existing to recalc line_total
+    // Fetch existing to recalc line_total — must belong to this quotation
     const [existing] = await db
       .select().from(quoteLineItemsTable)
-      .where(eq(quoteLineItemsTable.id, req.params.lid))
+      .where(and(
+        eq(quoteLineItemsTable.id, req.params.lid),
+        eq(quoteLineItemsTable.quotation_id, req.params.id),
+      ))
       .limit(1);
     if (!existing) return res.status(404).json({ error: "Line not found" });
 
@@ -875,7 +885,10 @@ router.put("/:id/lines/:lid", async (req, res) => {
     const [line] = await db
       .update(quoteLineItemsTable)
       .set(updates)
-      .where(eq(quoteLineItemsTable.id, req.params.lid))
+      .where(and(
+        eq(quoteLineItemsTable.id, req.params.lid),
+        eq(quoteLineItemsTable.quotation_id, req.params.id),
+      ))
       .returning();
 
     const totals = await recalcTotals(req.params.id);
@@ -894,7 +907,17 @@ router.delete("/:id/lines/:lid", async (req, res) => {
     const tenant = await resolveTenant(slug);
     if (!tenant) return res.status(404).json({ error: "Tenant not found" });
 
-    await db.delete(quoteLineItemsTable).where(eq(quoteLineItemsTable.id, req.params.lid));
+    // Verify the quotation belongs to the caller's tenant
+    const [qt] = await db.select({ id: quotationsTable.id })
+      .from(quotationsTable)
+      .where(and(eq(quotationsTable.id, req.params.id), eq(quotationsTable.tenant_id, tenant.id)))
+      .limit(1);
+    if (!qt) return res.status(404).json({ error: "Quotation not found" });
+
+    await db.delete(quoteLineItemsTable).where(and(
+      eq(quoteLineItemsTable.id, req.params.lid),
+      eq(quoteLineItemsTable.quotation_id, req.params.id),
+    ));
     const totals = await recalcTotals(req.params.id);
     await syncDraftInvoicesForQuotation(req.params.id).catch(e => console.error("auto-sync invoice", e));
     res.json({ ok: true, totals });
@@ -910,6 +933,13 @@ router.post("/:id/advance", async (req, res) => {
     const slug   = (req.query.tenant as string) ?? "demo-workshop";
     const tenant = await resolveTenant(slug);
     if (!tenant) return res.status(404).json({ error: "Tenant not found" });
+
+    // Verify the quotation belongs to the caller's tenant
+    const [qt] = await db.select({ id: quotationsTable.id })
+      .from(quotationsTable)
+      .where(and(eq(quotationsTable.id, req.params.id), eq(quotationsTable.tenant_id, tenant.id)))
+      .limit(1);
+    if (!qt) return res.status(404).json({ error: "Quotation not found" });
 
     const { amount, method = "cash", reference, note, paid_at } = req.body;
     if (!amount || parseFloat(amount) <= 0) return res.status(400).json({ error: "amount must be > 0" });
@@ -997,11 +1027,26 @@ router.post("/:id/set-advance", async (req, res) => {
 /* ─── DELETE /quotations/:id/advance/:aid ────────────────────────────────── */
 router.delete("/:id/advance/:aid", async (req, res) => {
   try {
-    await db.delete(quoteAdvancePaymentsTable).where(eq(quoteAdvancePaymentsTable.id, req.params.aid));
-    res.json({ ok: true });
+    const slug   = (req.query.tenant as string) ?? "demo-workshop";
+    const tenant = await resolveTenant(slug);
+    if (!tenant) return res.status(404).json({ error: "Tenant not found" });
+
+    // Verify the quotation belongs to the caller's tenant
+    const [qt] = await db.select({ id: quotationsTable.id })
+      .from(quotationsTable)
+      .where(and(eq(quotationsTable.id, req.params.id), eq(quotationsTable.tenant_id, tenant.id)))
+      .limit(1);
+    if (!qt) return res.status(404).json({ error: "Quotation not found" });
+
+    await db.delete(quoteAdvancePaymentsTable).where(and(
+      eq(quoteAdvancePaymentsTable.id, req.params.aid),
+      eq(quoteAdvancePaymentsTable.quotation_id, req.params.id),
+      eq(quoteAdvancePaymentsTable.tenant_id, tenant.id),
+    ));
+    return res.json({ ok: true });
   } catch (e: any) {
     console.error("DELETE /quotations/:id/advance/:aid", e);
-    res.status(500).json({ error: e.message });
+    return res.status(500).json({ error: e.message });
   }
 });
 
