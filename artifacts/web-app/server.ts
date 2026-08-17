@@ -523,7 +523,19 @@ function injectMeta(html: string, routePath: string): string {
  * Crawlers that don't execute JavaScript will see actual page content.
  * React replaces this content when it hydrates on the client.
  */
-function injectBody(html: string, routePath: string): string {
+/**
+ * Only crawlers get the pre-rendered body. Real visitors must get the empty
+ * root div — otherwise they see a flash of unstyled text before React mounts.
+ */
+const BOT_UA =
+  /bot|crawl|spider|slurp|bingpreview|facebookexternalhit|whatsapp|telegram|twitterbot|linkedinbot|pinterest|embedly|quora|vkshare|discordbot|duckduck|baidu|yandex|petalbot|semrush|ahrefs|screaming.?frog|lighthouse|headlesschrome/i;
+
+function isBot(userAgent: string | undefined): boolean {
+  return !!userAgent && BOT_UA.test(userAgent);
+}
+
+function injectBody(html: string, routePath: string, userAgent?: string): string {
+  if (!isBot(userAgent)) return html;
   const body = PAGE_BODY[routePath];
   if (!body) return html;
   // Replace the empty root div with one that contains the static content.
@@ -577,7 +589,7 @@ if (isDev) {
         rawTemplate,
       );
       const withMeta = injectMeta(template, req.path);
-      const html = injectBody(withMeta, req.path);
+      const html = injectBody(withMeta, req.path, req.headers["user-agent"]);
       res.status(200).set({ "Content-Type": "text/html" }).end(html);
     } catch (err) {
       // Let Vite fix the stack trace
@@ -597,14 +609,13 @@ if (isDev) {
     }),
   );
 
+  // Read the template once at startup — no disk I/O per request.
+  const template = fs.readFileSync(path.resolve(distDir, "index.html"), "utf-8");
+
   // SPA catch-all with injected meta
   app.use((req, res) => {
-    const template = fs.readFileSync(
-      path.resolve(distDir, "index.html"),
-      "utf-8",
-    );
     const withMeta = injectMeta(template, req.path);
-    const html = injectBody(withMeta, req.path);
+    const html = injectBody(withMeta, req.path, req.headers["user-agent"]);
     res.status(200).set({ "Content-Type": "text/html" }).end(html);
   });
 }
