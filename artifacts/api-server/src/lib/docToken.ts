@@ -1,7 +1,9 @@
 import { createHmac, timingSafeEqual } from "crypto";
 
 function getSecret(): string {
-  const secret = process.env.SESSION_SECRET ?? process.env.DATABASE_URL;
+  // Never fall back to operational secrets (e.g. DATABASE_URL): anyone who
+  // learns the fallback value could forge document/receipt tokens.
+  const secret = process.env.SESSION_SECRET;
   if (!secret) {
     throw new Error(
       "[docToken] SESSION_SECRET env var is required but not set. Set it before starting the server.",

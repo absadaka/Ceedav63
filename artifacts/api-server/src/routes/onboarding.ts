@@ -3,6 +3,7 @@ import { scryptSync, randomBytes } from "crypto";
 import { db, tenantsTable, usersTable, catalogItemsTable, planCatalogTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { sendEmailVerification } from "./auth.js";
+import { onboardingLimiter } from "../middleware/rateLimit.js";
 
 const router = Router();
 
@@ -93,7 +94,7 @@ function hashPassword(password: string): string {
    POST /api/onboarding
 ───────────────────────────────────────────────────────────────────────── */
 
-router.post("/onboarding", async (req, res) => {
+router.post("/onboarding", onboardingLimiter, async (req, res) => {
   const body = req.body as OnboardingPayload;
 
   /* ── Validate required fields ──────────────────────────────────────── */

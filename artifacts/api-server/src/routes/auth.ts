@@ -4,6 +4,12 @@ import { db, usersTable, tenantsTable, sessionsTable, passwordResetTokensTable, 
 import { eq, and, isNull, gt } from "drizzle-orm";
 import { sendEmail, passwordResetEmailHtml, emailVerificationEmailHtml } from "../services/email.js";
 import { invalidateSession, clearSessionCache } from "../lib/authCache.js";
+import {
+  loginLimiter,
+  emailSendLimiter,
+  emailCheckLimiter,
+  tokenAttemptLimiter,
+} from "../middleware/rateLimit.js";
 
 // APP_URL must be set to https://www.ceeda.me in production secrets.
 // The bare domain (ceeda.me) is not served — only www resolves — so email links must use www.
@@ -67,7 +73,7 @@ async function createSession(userId: string, authMethod: string, req: any): Prom
    Body: { email, password, tenantSlug? }
    Returns: { user, tenant, sessionToken }
 ───────────────────────────────────────────────────────────────────────── */
-router.post("/auth/login", async (req, res) => {
+router.post("/auth/login", loginLimiter, async (req, res) => {
   try {
     const { email, password, tenantSlug } = req.body as {
       email?: string;
@@ -179,7 +185,7 @@ router.post("/auth/login", async (req, res) => {
    Body: { email }
    Returns: { available: boolean }
 ───────────────────────────────────────────────────────────────────────── */
-router.post("/auth/check-email", async (req, res) => {
+router.post("/auth/check-email", emailCheckLimiter, async (req, res) => {
   try {
     const { email } = req.body as { email?: string };
     if (!email) return res.status(400).json({ error: "Email is required." });
@@ -312,7 +318,7 @@ router.get("/tenants/:slug/public", async (req, res) => {
    Body: { email, tenantSlug? }
    Always returns 200 to avoid user enumeration.
 ───────────────────────────────────────────────────────────────────────── */
-router.post("/auth/forgot-password", async (req, res) => {
+router.post("/auth/forgot-password", emailSendLimiter, async (req, res) => {
   try {
     const { email, tenantSlug } = req.body as { email?: string; tenantSlug?: string };
 
@@ -395,7 +401,7 @@ router.post("/auth/forgot-password", async (req, res) => {
    POST /api/auth/reset-password
    Body: { token, newPassword }
 ───────────────────────────────────────────────────────────────────────── */
-router.post("/auth/reset-password", async (req, res) => {
+router.post("/auth/reset-password", tokenAttemptLimiter, async (req, res) => {
   try {
     const { token, newPassword } = req.body as { token?: string; newPassword?: string };
 
@@ -465,7 +471,7 @@ router.post("/auth/reset-password", async (req, res) => {
    POST /api/auth/verify-email
    Body: { token }
 ───────────────────────────────────────────────────────────────────────── */
-router.post("/auth/verify-email", async (req, res) => {
+router.post("/auth/verify-email", tokenAttemptLimiter, async (req, res) => {
   try {
     const { token } = req.body as { token?: string };
 
@@ -521,7 +527,7 @@ router.post("/auth/verify-email", async (req, res) => {
    Body: { email, tenantSlug? }
    Always returns 200 to avoid user enumeration.
 ───────────────────────────────────────────────────────────────────────── */
-router.post("/auth/resend-verification", async (req, res) => {
+router.post("/auth/resend-verification", emailSendLimiter, async (req, res) => {
   try {
     const { email, tenantSlug } = req.body as { email?: string; tenantSlug?: string };
 

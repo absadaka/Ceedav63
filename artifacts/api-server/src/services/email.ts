@@ -3,11 +3,11 @@ import { db, tenantSettingsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import crypto from "crypto";
 
-const TOKEN_SECRET = process.env.SESSION_SECRET ?? process.env.RESEND_API_KEY;
+// Fail closed: quote action links are a public, state-changing surface —
+// never sign them with an operational secret (like RESEND_API_KEY) as fallback.
+const TOKEN_SECRET = process.env.SESSION_SECRET;
 if (!TOKEN_SECRET) {
-  // Fail closed: quote action links are a public, state-changing surface —
-  // never sign them with a predictable fallback secret.
-  throw new Error("SESSION_SECRET (or RESEND_API_KEY) must be set to sign quote action tokens");
+  throw new Error("SESSION_SECRET must be set to sign quote action tokens");
 }
 
 const QUOTE_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days

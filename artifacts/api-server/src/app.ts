@@ -11,6 +11,10 @@ import { tenantMiddleware } from "./middleware/requireTenant.js";
 
 const app: Express = express();
 
+// Behind the Replit deployment proxy — trust the first X-Forwarded-For hop so
+// req.ip (used by rate limiters and session logging) is the real client IP.
+app.set("trust proxy", 1);
+
 // Health check — top-level, no middleware, responds instantly on cold start
 app.get("/api/healthz", (_req, res) => res.json({ status: "ok" }));
 app.get("/healthz",     (_req, res) => res.json({ status: "ok" }));

@@ -146,6 +146,16 @@ router.put("/settings/logo", async (req: AuthRequest, res) => {
   if (!logoPath || typeof logoPath !== "string") {
     return res.status(400).json({ error: "logoPath required" });
   }
+  // Only accept the two shapes produced by our own upload flow: the signed
+  // GCS upload URL or an already-normalized "/objects/<id>" path. Reject
+  // anything else (including path traversal) before it reaches the storage
+  // layer. Ownership itself is enforced by tryClaimObjectEntityAclPolicy,
+  // which refuses to re-claim objects owned by another tenant.
+  const isUploadUrl = logoPath.startsWith("https://storage.googleapis.com/");
+  const isObjectPath = logoPath.startsWith("/objects/");
+  if ((!isUploadUrl && !isObjectPath) || logoPath.includes("..")) {
+    return res.status(400).json({ error: "Invalid logoPath" });
+  }
 
   try {
     const objectStorage = new ObjectStorageService();
