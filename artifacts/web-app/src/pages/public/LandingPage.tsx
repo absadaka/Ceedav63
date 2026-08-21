@@ -201,7 +201,7 @@ function HeroSection() {
         {/* Right: hero photo — hidden on mobile, visible md+ */}
         <div className="hidden md:block relative w-[50%] shrink-0 h-[420px] overflow-hidden rounded-2xl">
           <img
-            src="/hero-garage.jpg"
+            src="/hero-garage.webp"
             alt="Workshop technicians working on a Porsche"
             className="w-full h-full object-cover object-center"
           />
