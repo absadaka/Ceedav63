@@ -13,6 +13,7 @@ import settingsRouter    from "./settings";
 import authRouter        from "./auth";
 import storageRouter     from "./storage";
 import supportRouter     from "./support";
+import billingRouter     from "./billing";
 
 const router: IRouter = Router();
 
@@ -49,6 +50,7 @@ router.use("/invoices",   invoicesRouter);
 router.use("/team",       teamRouter);
 router.use(settingsRouter);
 router.use(supportRouter);
+router.use(billingRouter);
 router.use(authRouter);
 router.use(storageRouter);
 

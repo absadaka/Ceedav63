@@ -66,6 +66,9 @@ export const tenantsTable = pgTable("tenants", {
   // Billing
   stripe_customer_id:     text("stripe_customer_id"),
   stripe_subscription_id: text("stripe_subscription_id"),
+   stripe_subscription_status: text("stripe_subscription_status"),
+   stripe_cancel_at_period_end: boolean("stripe_cancel_at_period_end").notNull().default(false),
+   stripe_current_period_end: timestamp("stripe_current_period_end", { withTimezone: true }),
   trial_ends_at: timestamp("trial_ends_at", { withTimezone: true }),
   // Audit
   created_at:    timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -298,6 +301,9 @@ export const planCatalogTable = pgTable("plan_catalog", {
   is_active:         boolean("is_active").notNull().default(true),
   is_trial:          boolean("is_trial").notNull().default(false),
   visible_countries: text("visible_countries").array().notNull().default([]),
+   stripe_monthly_price_id: text("stripe_monthly_price_id"),
+   stripe_annual_price_id:  text("stripe_annual_price_id"),
+   stripe_currency:         text("stripe_currency").notNull().default("usd"),
   created_at:        timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updated_at:        timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });

@@ -41,6 +41,10 @@ async function getCredentials() {
   return {
     publishableKey: connectionSettings.settings.publishable,
     secretKey: connectionSettings.settings.secret,
+    webhookSecret:
+      connectionSettings.settings.webhook_secret ??
+      connectionSettings.settings.webhookSecret ??
+      undefined,
   };
 }
 
@@ -60,6 +64,26 @@ export async function getStripePublishableKey() {
 export async function getStripeSecretKey() {
   const { secretKey } = await getCredentials();
   return secretKey;
+}
+
+export async function getStripeWebhookSecret(): Promise<string | undefined> {
+  if (process.env.STRIPE_WEBHOOK_SECRET) return process.env.STRIPE_WEBHOOK_SECRET;
+
+  const credentials = await getCredentials();
+  if (credentials.webhookSecret) return credentials.webhookSecret;
+
+  // Managed webhooks store their signing secret in stripe-replit-sync's
+  // metadata table. This keeps webhook verification key-free in the app.
+  try {
+    const { db } = await import("@workspace/db");
+    const { sql } = await import("drizzle-orm");
+    const result = await db.execute(
+      sql`SELECT secret FROM stripe._managed_webhooks WHERE enabled = true LIMIT 1`,
+    );
+    return (result.rows[0] as { secret?: string } | undefined)?.secret;
+  } catch {
+    return undefined;
+  }
 }
 
 let stripeSync: any = null;
