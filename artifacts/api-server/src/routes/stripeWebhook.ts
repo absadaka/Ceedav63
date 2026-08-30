@@ -1,16 +1,28 @@
 import type { Request, Response } from "express";
-import { db, invoicesTable, paymentsTable, jobsTable, quotationsTable, quoteAdvancePaymentsTable } from "@workspace/db";
+import {
+  db,
+  invoicesTable,
+  paymentsTable,
+  jobsTable,
+  quotationsTable,
+  quoteAdvancePaymentsTable,
+  tenantsTable,
+  planCatalogTable,
+} from "@workspace/db";
 import { eq, and } from "drizzle-orm";
-import { getUncachableStripeClient } from "../services/stripeClient.js";
+import {
+  getStripeWebhookSecret,
+  getUncachableStripeClient,
+} from "../services/stripeClient.js";
 
 export async function handleStripeWebhook(req: Request, res: Response) {
   try {
     const stripe = await getUncachableStripeClient();
     const sig = req.headers["stripe-signature"] as string;
-    const endpointSecret = process.env.STRIPE_WEBHOOK_SECRET;
+    const endpointSecret = await getStripeWebhookSecret();
 
     if (!endpointSecret) {
-      console.error("[stripe-webhook] STRIPE_WEBHOOK_SECRET not configured — rejecting request");
+      console.error("[stripe-webhook] No webhook signing secret is available — rejecting request");
       return res.status(500).json({ error: "Webhook not configured" });
     }
 
@@ -31,7 +43,34 @@ export async function handleStripeWebhook(req: Request, res: Response) {
       const session = event.data.object;
       const metaType = session.metadata?.type;
 
-      if (metaType === "advance_payment") {
+      if (session.mode === "subscription" && session.metadata?.tenant_id) {
+        const tenantId = session.metadata.tenant_id;
+        const subscriptionId = typeof session.subscription === "string"
+          ? session.subscription
+          : session.subscription?.id;
+        const planKey = session.metadata.plan_key;
+        if (subscriptionId) {
+          const [plan] = planKey
+            ? await db.select({ plan_key: planCatalogTable.plan_key })
+              .from(planCatalogTable)
+              .where(eq(planCatalogTable.plan_key, planKey))
+              .limit(1)
+            : [null];
+
+          await db.update(tenantsTable).set({
+            ...(plan ? { plan: plan.plan_key } : {}),
+            stripe_customer_id: typeof session.customer === "string" ? session.customer : undefined,
+            stripe_subscription_id: subscriptionId,
+            stripe_subscription_status: "active",
+            stripe_cancel_at_period_end: false,
+            stripe_current_period_end: null,
+            status: "active",
+            trial_ends_at: null,
+            updated_at: new Date(),
+          }).where(eq(tenantsTable.id, tenantId));
+          console.log(`[stripe-webhook] Tenant ${tenantId} subscription checkout completed`);
+        }
+      } else if (metaType === "advance_payment") {
         const quotationId = session.metadata?.quotation_id;
         if (quotationId) {
           const [qt] = await db.select()
@@ -115,6 +154,58 @@ export async function handleStripeWebhook(req: Request, res: Response) {
           }
         }
       }
+    } else if (
+      event.type === "customer.subscription.created"
+      || event.type === "customer.subscription.updated"
+      || event.type === "customer.subscription.deleted"
+    ) {
+      const subscription: any = event.data.object;
+      const tenantId = subscription.metadata?.tenant_id;
+      const subscriptionId = subscription.id;
+      const [tenant] = tenantId
+        ? await db.select({ id: tenantsTable.id }).from(tenantsTable)
+          .where(eq(tenantsTable.id, tenantId)).limit(1)
+        : await db.select({ id: tenantsTable.id }).from(tenantsTable)
+          .where(eq(tenantsTable.stripe_subscription_id, subscriptionId)).limit(1);
+
+      if (tenant) {
+        const stripeStatus = event.type === "customer.subscription.deleted"
+          ? "canceled"
+          : subscription.status;
+        const status = tenantStatusForSubscription(stripeStatus);
+        const planKey = subscription.metadata?.plan_key;
+        const [plan] = planKey
+          ? await db.select({ plan_key: planCatalogTable.plan_key })
+            .from(planCatalogTable)
+            .where(eq(planCatalogTable.plan_key, planKey))
+            .limit(1)
+          : [null];
+
+        await db.update(tenantsTable).set({
+          ...(plan ? { plan: plan.plan_key } : {}),
+          stripe_customer_id: typeof subscription.customer === "string"
+            ? subscription.customer
+            : undefined,
+          stripe_subscription_id: subscriptionId,
+          stripe_subscription_status: stripeStatus,
+          stripe_cancel_at_period_end: Boolean(subscription.cancel_at_period_end),
+          stripe_current_period_end: subscription.current_period_end
+            ? new Date(subscription.current_period_end * 1000)
+            : null,
+          status,
+          updated_at: new Date(),
+        }).where(eq(tenantsTable.id, tenant.id));
+      }
+    } else if (event.type === "invoice.paid" || event.type === "invoice.payment_failed") {
+      const invoice: any = event.data.object;
+      const subscriptionId = invoiceSubscriptionId(invoice);
+      if (subscriptionId) {
+        await db.update(tenantsTable).set({
+          status: event.type === "invoice.paid" ? "active" : "past_due",
+          stripe_subscription_status: event.type === "invoice.paid" ? "active" : "past_due",
+          updated_at: new Date(),
+        }).where(eq(tenantsTable.stripe_subscription_id, subscriptionId));
+      }
     }
 
     return res.json({ received: true });
@@ -122,4 +213,19 @@ export async function handleStripeWebhook(req: Request, res: Response) {
     console.error("[stripe-webhook] Error:", err.message);
     return res.status(500).json({ error: "Webhook processing failed" });
   }
+}
+
+function invoiceSubscriptionId(invoice: any): string | null {
+  if (typeof invoice.subscription === "string") return invoice.subscription;
+  return invoice.parent?.subscription_details?.subscription
+    ?? invoice.parent?.subscription_details?.subscription_item
+    ?? null;
+}
+
+function tenantStatusForSubscription(status: string): "trial" | "active" | "past_due" | "suspended" | "cancelled" {
+  if (status === "trialing") return "trial";
+  if (status === "active") return "active";
+  if (status === "paused") return "suspended";
+  if (status === "canceled" || status === "incomplete_expired") return "cancelled";
+  return "past_due";
 }

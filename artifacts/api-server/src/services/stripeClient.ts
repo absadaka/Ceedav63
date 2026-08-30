@@ -30,7 +30,16 @@ async function getCredentials() {
     }
   });
 
-  const data = await response.json();
+  const data = await response.json() as {
+    items?: Array<{
+      settings?: {
+        publishable?: string;
+        secret?: string;
+        webhook_secret?: string;
+        webhookSecret?: string;
+      };
+    }>;
+  };
 
   connectionSettings = data.items?.[0];
 
