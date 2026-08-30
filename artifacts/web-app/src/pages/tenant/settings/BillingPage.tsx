@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -7,6 +8,8 @@ import { cn } from "@/lib/utils";
 
 import { getTenantSlug } from "@/lib/tenant";
 import { useAuth } from "@/hooks/useAuth";
+import { fetchWithAuth } from "@/lib/api";
+import { useToast } from "@/hooks/use-toast";
 const TENANT = getTenantSlug();
 const API = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -18,6 +21,9 @@ type PlanData = {
   description: string;
   features: string[];
   badge: string | null;
+  stripe_currency: string;
+  has_monthly_price: boolean;
+  has_annual_price: boolean;
 };
 
 function fmtDate(d?: string | null) {
@@ -41,6 +47,10 @@ export default function BillingPage() {
 }
 
 function BillingPageInner() {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const [interval, setInterval] = useState<"monthly" | "annual">("monthly");
+
   const { data, isLoading } = useQuery({
     queryKey: ["settings", TENANT],
     queryFn: () => fetch(`${API}/api/settings?tenant=${TENANT}`).then((r) => r.json()),
@@ -57,6 +67,57 @@ function BillingPageInner() {
   const status   = data?.tenant?.status  ?? "trial";
   const trialEnd = data?.tenant?.trial_ends_at;
   const plans    = plansData?.plans ?? [];
+  const customerId = data?.tenant?.stripe_customer_id;
+
+  const billingMutation = useMutation({
+    mutationFn: async ({ action, planKey }: { action: "checkout" | "portal"; planKey?: string }) => {
+      const response = await fetchWithAuth(`${API}/api/billing/${action}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tenant: TENANT,
+          ...(planKey ? { plan_key: planKey, interval } : {}),
+        }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error ?? "Billing request failed.");
+      return payload as { url?: string };
+    },
+    onSuccess: (payload) => {
+      if (payload.url) window.location.assign(payload.url);
+      else queryClient.invalidateQueries({ queryKey: ["settings", TENANT] });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Billing unavailable",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const { data: invoicesData } = useQuery<{ invoices: Array<{
+    id: string;
+    number: string | null;
+    status: string | null;
+    amount_due: number;
+    currency: string;
+    hosted_invoice_url: string | null;
+    invoice_pdf: string | null;
+    created_at: number;
+  }> }>({
+    queryKey: ["billing-invoices", TENANT],
+    queryFn: async () => {
+      const response = await fetchWithAuth(`${API}/api/billing/invoices?tenant=${TENANT}`);
+      if (!response.ok) throw new Error("Unable to load invoices.");
+      return response.json();
+    },
+    enabled: Boolean(customerId),
+    staleTime: 60_000,
+  });
+
+  const formatAmount = (amount: number, currency: string) =>
+    new Intl.NumberFormat("en-AE", { style: "currency", currency: currency.toUpperCase() }).format(amount / 100);
 
   return (
       <div className="space-y-6 max-w-3xl">
@@ -101,7 +162,13 @@ function BillingPageInner() {
                 <p className="text-xs text-amber-600">Payment overdue — please update your payment method.</p>
               )}
             </div>
-            <Button size="sm" variant="outline" className="gap-1.5 shrink-0">
+            <Button
+              size="sm"
+              variant="outline"
+              className="gap-1.5 shrink-0"
+              disabled={!customerId || billingMutation.isPending}
+              onClick={() => billingMutation.mutate({ action: "portal" })}
+            >
               <CreditCard className="w-3.5 h-3.5" />Manage billing
             </Button>
           </div>
@@ -111,6 +178,21 @@ function BillingPageInner() {
           <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground/60 mb-3">
             Available plans
           </p>
+          <div className="flex items-center gap-1 rounded-lg border border-border p-1 w-fit mb-4">
+            {(["monthly", "annual"] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setInterval(value)}
+                className={cn(
+                  "rounded-md px-3 py-1.5 text-xs font-medium capitalize transition-colors",
+                  interval === value ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {value}
+              </button>
+            ))}
+          </div>
           {plansLoading ? (
             <div className="flex justify-center py-8">
               <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
@@ -140,10 +222,14 @@ function BillingPageInner() {
                     <div>
                       <p className="text-sm font-semibold text-foreground">{p.name}</p>
                       <div className="flex items-baseline gap-0.5 mt-1">
-                        {p.monthly_price !== null ? (
+                        {(interval === "annual" ? p.annual_price : p.monthly_price) !== null ? (
                           <>
-                            <span className="text-xl font-bold text-foreground">${p.monthly_price}</span>
-                            <span className="text-xs text-muted-foreground">/month</span>
+                            <span className="text-xl font-bold text-foreground">
+                              {p.stripe_currency.toUpperCase()} {interval === "annual" ? p.annual_price : p.monthly_price}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              /month, billed {interval === "annual" ? "annually" : "monthly"}
+                            </span>
                           </>
                         ) : (
                           <span className="text-xl font-bold text-foreground">Custom</span>
@@ -164,11 +250,17 @@ function BillingPageInner() {
                     <Button
                       size="sm"
                       variant={isCurrent ? "outline" : p.badge ? "default" : "outline"}
-                      disabled={isCurrent}
+                      disabled={
+                        isCurrent
+                        || p.plan_key === "enterprise"
+                        || billingMutation.isPending
+                        || (interval === "annual" ? !p.has_annual_price : !p.has_monthly_price)
+                      }
+                      onClick={() => billingMutation.mutate({ action: "checkout", planKey: p.plan_key })}
                       className="w-full gap-1.5"
                     >
-                      {isCurrent ? "Current plan" : (
-                        <>{p.plan_key === "enterprise" ? "Contact sales" : "Upgrade"}<ArrowRight className="w-3.5 h-3.5" /></>
+                      {isCurrent ? "Current plan" : p.plan_key === "enterprise" ? "Contact sales" : (
+                        <>{billingMutation.isPending ? "Opening checkout…" : "Subscribe"}<ArrowRight className="w-3.5 h-3.5" /></>
                       )}
                     </Button>
                   </div>
@@ -187,10 +279,22 @@ function BillingPageInner() {
               <CreditCard className="w-5 h-5 text-muted-foreground/40" />
             </div>
             <div className="flex-1">
-              <p className="text-sm text-muted-foreground">No payment method on file</p>
-              <p className="text-xs text-muted-foreground/60">Add a card to activate your subscription.</p>
+              <p className="text-sm text-muted-foreground">
+                {customerId ? "Manage your payment method in Stripe" : "No payment method on file"}
+              </p>
+              <p className="text-xs text-muted-foreground/60">
+                {customerId ? "Stripe securely stores your card details." : "Choose a paid plan to add a card securely."}
+              </p>
             </div>
-            <Button size="sm" variant="outline" className="shrink-0">Add card</Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="shrink-0"
+              disabled={!customerId || billingMutation.isPending}
+              onClick={() => billingMutation.mutate({ action: "portal" })}
+            >
+              {customerId ? "Update card" : "Add card"}
+            </Button>
           </div>
         </div>
 
@@ -198,11 +302,33 @@ function BillingPageInner() {
           <div className="px-6 py-4 border-b border-border">
             <h2 className="text-sm font-semibold text-foreground">Invoice history</h2>
           </div>
-          <div className="flex flex-col items-center justify-center px-6 py-10 text-center">
-            <Receipt className="w-8 h-8 text-muted-foreground/30 mb-3" />
-            <p className="text-sm text-muted-foreground">No invoices yet</p>
-            <p className="text-xs text-muted-foreground/60 mt-0.5">Billing invoices will appear here after your first payment.</p>
-          </div>
+          {invoicesData?.invoices?.length ? (
+            <div className="divide-y divide-border">
+              {invoicesData.invoices.map((invoice) => (
+                <div key={invoice.id} className="px-6 py-4 flex items-center gap-4">
+                  <Receipt className="w-4 h-4 text-muted-foreground/50 shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-foreground">{invoice.number ?? invoice.id}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {new Date(invoice.created_at * 1000).toLocaleDateString("en-AE")} · {invoice.status ?? "open"}
+                    </p>
+                  </div>
+                  <span className="text-sm font-medium">{formatAmount(invoice.amount_due, invoice.currency)}</span>
+                  {invoice.hosted_invoice_url && (
+                    <a href={invoice.hosted_invoice_url} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline">
+                      View
+                    </a>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="flex flex-col items-center justify-center px-6 py-10 text-center">
+              <Receipt className="w-8 h-8 text-muted-foreground/30 mb-3" />
+              <p className="text-sm text-muted-foreground">No invoices yet</p>
+              <p className="text-xs text-muted-foreground/60 mt-0.5">Billing invoices will appear here after your first payment.</p>
+            </div>
+          )}
         </div>
       </div>
   );
