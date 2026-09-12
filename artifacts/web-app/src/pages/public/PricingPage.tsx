@@ -47,6 +47,11 @@ export default function PricingPage() {
   });
 
   const plans = data?.plans ?? [];
+  const annualSavings = plans.length === 1
+    && plans[0].monthly_price !== null
+    && plans[0].annual_price !== null
+    ? (plans[0].monthly_price - plans[0].annual_price) * 12
+    : null;
 
   return (
     <div className="bg-white">
@@ -79,7 +84,7 @@ export default function PricingPage() {
             >
               Annual
               <span className="text-[10px] font-bold text-primary bg-accent px-1.5 py-0.5 rounded-full">
-                Save 20%
+                {annualSavings !== null ? `Save $${annualSavings}/year` : "Save annually"}
               </span>
             </button>
           </div>
