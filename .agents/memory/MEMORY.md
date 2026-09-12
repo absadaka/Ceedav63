@@ -8,3 +8,4 @@
 - [PostHog is EU cloud](posthog-eu-region.md) — query via eu.posthog.com, ingest via eu.i.posthog.com; US hosts give misleading 403s and lost events
 - [Tenant plan column is text](tenant-plan-column.md) — tenants.plan is free-form text validated against plan_catalog; never reintroduce a hard-coded plan enum/union
 - [Unpatched image-size advisories](image-size-security-fork.md) — upstream has no fixed release for its infinite-loop CVEs; keep the compatible security fork
+- [Bird regional messaging API](bird-regional-messaging.md) — use regional Platform API endpoints for bk_* keys; legacy workspace/channel routes are incompatible
