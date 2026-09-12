@@ -40,7 +40,7 @@ const DEFAULT_OG_IMAGE = "https://www.ceeda.me/opengraph.jpg";
 
 const ROUTE_META: Record<string, RouteMeta> = {
   "/": {
-    title: "Ceeda - Auto Shops Software Managemnet",
+    title: "Ceeda - Auto Shops Software Management",
     description:
       "Streamline your auto workshop with ceeda — bookings, job cards, inspections, invoices, and team management in one platform. Built for garages in the UAE.",
     canonical: "https://www.ceeda.me/",
@@ -91,7 +91,7 @@ const ROUTE_META: Record<string, RouteMeta> = {
 };
 
 const FALLBACK_META: RouteMeta = {
-  title: "Ceeda - Auto Shops Software Managemnet",
+  title: "Ceeda - Auto Shops Software Management",
   description:
     "ceeda is a garage management platform for auto repair shops.",
   canonical: "https://www.ceeda.me",
