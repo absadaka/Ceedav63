@@ -183,6 +183,11 @@ overrides:
   rollup>@rollup/rollup-win32-x64-gnu: '-'
   rollup>@rollup/rollup-win32-x64-msvc: '-'
 
+patchedDependencies:
+  image-size-next@2.1.1:
+    hash: 1c46252ef7c0dcc67422db22761cfb80662abd721e6676bfdc5a3c5e5a50f11d
+    path: patches/image-size-next@2.1.1.patch
+
 importers:
 
   .:
@@ -1921,7 +1926,7 @@ packages:
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
   '@noble/hashes@1.8.0':
-    resolution: {integrity: sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A==, tarball: https://registry.npmjs.org/@noble/hashes/-/hashes-1.8.0.tgz}
+    resolution: {integrity: sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A==}
     engines: {node: ^14.21.3 || >=16}
 
   '@nodable/entities@2.1.0':
@@ -3741,6 +3746,7 @@ packages:
 
   crypto-js@4.2.0:
     resolution: {integrity: sha512-KALDyEYgpY+Rlob/iriUtjV6d5Eq+Y191A5g4UqLAi8CyGP9N1+FdVbkc1SxKc2r4YAYqG8JzO2KGL+AizD70Q==}
+    deprecated: Active development of CryptoJS has been discontinued. This library is no longer maintained.
 
   css-in-js-utils@3.1.0:
     resolution: {integrity: sha512-fJAcud6B3rRu+KHYk+Bwf+WFL2MDCJJ1XG9x137tJQ0xYxor7XziQtuGFbWNdqrvF4Tk26O3H73nfVqXt/fW1A==}
@@ -11438,7 +11444,7 @@ snapshots:
 
   ignore@5.3.2: {}
 
-  image-size-next@2.1.1: {}
+  image-size-next@2.1.1(patch_hash=1c46252ef7c0dcc67422db22761cfb80662abd721e6676bfdc5a3c5e5a50f11d): {}
 
   imurmurhash@0.1.4: {}
 
@@ -12090,7 +12096,7 @@ snapshots:
       flow-enums-runtime: 0.0.6
       graceful-fs: 4.2.11
       hermes-parser: 0.32.0
-      image-size: image-size-next@2.1.1
+      image-size: image-size-next@2.1.1(patch_hash=1c46252ef7c0dcc67422db22761cfb80662abd721e6676bfdc5a3c5e5a50f11d)
       invariant: 2.2.4
       jest-worker: 29.7.0
       jsc-safe-url: 0.2.4
@@ -12137,7 +12143,7 @@ snapshots:
       flow-enums-runtime: 0.0.6
       graceful-fs: 4.2.11
       hermes-parser: 0.35.0
-      image-size: image-size-next@2.1.1
+      image-size: image-size-next@2.1.1(patch_hash=1c46252ef7c0dcc67422db22761cfb80662abd721e6676bfdc5a3c5e5a50f11d)
       invariant: 2.2.4
       jest-worker: 29.7.0
       jsc-safe-url: 0.2.4
