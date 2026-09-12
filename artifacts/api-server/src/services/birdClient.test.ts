@@ -59,7 +59,7 @@ describe("Bird messaging client", () => {
         body: JSON.stringify({
           to: "+971511111111",
           from: "+971500000000",
-          text: { text: "Your invoice is ready" },
+          text: { body: "Your invoice is ready" },
         }),
       }),
     );

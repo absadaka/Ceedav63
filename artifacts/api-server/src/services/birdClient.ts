@@ -74,6 +74,6 @@ export async function sendBirdWhatsApp(to: string, body: string): Promise<{ id: 
   return sendBirdMessage("/whatsapp/messages", {
     to,
     from: requireConfig("BIRD_WHATSAPP_SENDER"),
-    text: { text: body },
+    text: { body },
   });
 }
