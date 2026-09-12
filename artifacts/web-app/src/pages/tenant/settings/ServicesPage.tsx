@@ -14,7 +14,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
-import * as XLSX from "xlsx";
+import * as XLSX from "@e965/xlsx";
 import { Plus, MoreHorizontal, Search, Tag, Pencil, Trash2, Eye, EyeOff, Upload, FileSpreadsheet, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
