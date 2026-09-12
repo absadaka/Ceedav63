@@ -92,7 +92,14 @@ export default function PricingPage() {
             <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div
+            className={cn(
+              "grid grid-cols-1 gap-5",
+              plans.length === 1
+                ? "max-w-sm mx-auto"
+                : "md:grid-cols-3"
+            )}
+          >
             {plans.map((plan) => {
               const price = annual ? plan.annual_price : plan.monthly_price;
               return (
