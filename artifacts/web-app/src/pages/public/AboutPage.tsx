@@ -2,8 +2,7 @@ import { useEffect } from "react";
 import { Link } from "wouter";
 import { ArrowRight, MapPin, Zap, Globe, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import alQuozSignPhoto from "@assets/al_quoz_1_10122021_1d049ff5f1_1789221194014.jpg";
-import alQuozWorkshopPhoto from "@assets/DSC01442_1789221194015.jpg";
+import alQouzPhoto from "@/assets/al-quoz-dubai.jpg";
 
 export default function AboutPage() {
   useEffect(() => {
@@ -18,52 +17,41 @@ export default function AboutPage() {
       {/* ── Hero ─────────────────────────────────────────────────────── */}
       <section className="relative overflow-hidden bg-[#0a0a0a] text-white">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_60%_at_50%_-10%,rgba(22,26,255,0.18),transparent)]" />
-        <div className="relative max-w-4xl mx-auto px-6 py-24 md:py-36 text-center">
+        <div className="relative max-w-4xl mx-auto px-6 py-24 md:py-32 text-center">
           <p className="text-xs font-semibold tracking-widest uppercase text-[#161aff] mb-4">Our story</p>
-          <h1 className="text-5xl md:text-7xl font-black tracking-tight leading-[1.05]">
+          <h1 className="text-5xl md:text-7xl font-black tracking-tight mb-6 leading-[1.05]">
             About ceeda — building the future of automotive workshop management
           </h1>
+          <h2 className="text-2xl md:text-3xl font-bold text-white mb-4 mt-2">
+            What does <span className="bg-[#161aff] px-2 rounded-md">ceeda»</span> mean?
+          </h2>
+          <p className="text-lg md:text-xl text-slate-300 max-w-2xl mx-auto leading-relaxed">
+            In Gulf Arabic slang and Urdu, <strong className="text-white">ceeda</strong> (سیدا) means{" "}
+            <em className="text-[#161aff] not-italic font-semibold">straight, keep going</em>. Eyes forward. No detours.
+            It's the direction you give a driver when the road is clear —
+            and the mindset we built this platform on.
+          </p>
         </div>
       </section>
 
-      {/* ── Al Quoz photo story ───────────────────────────────────────── */}
-      <section className="bg-[#0a0a0a] px-5 pb-8 md:px-8 md:pb-14">
-        <div className="mx-auto grid max-w-6xl gap-4 md:grid-cols-12 md:gap-6">
-          <figure className="group relative overflow-hidden rounded-2xl md:col-span-7 md:rounded-3xl">
-            <img
-              src={alQuozSignPhoto}
-              alt="Road sign for Al Quoz 1 in Dubai"
-              className="aspect-[4/3] h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.025] md:aspect-[16/11]"
-              data-testid="img-al-quoz-sign"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/5 to-transparent" />
-            <figcaption className="absolute inset-x-0 bottom-0 flex items-end gap-3 p-6 md:p-8">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#161aff]">
-                <MapPin className="h-5 w-5 text-white" aria-hidden="true" />
-              </span>
+      {/* ── Origin photo ─────────────────────────────────────────────── */}
+      <section className="relative">
+        <div className="w-full h-[340px] md:h-[480px] overflow-hidden">
+          <img
+            src={alQouzPhoto}
+            alt="Al Quoz industrial district — the birthplace of ceeda"
+            className="w-full h-full object-cover object-center"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
+          <div className="absolute bottom-0 left-0 right-0 px-6 pb-8 md:px-12 md:pb-10">
+            <div className="max-w-4xl mx-auto flex items-end gap-3">
+              <MapPin className="w-5 h-5 text-[#161aff] shrink-0 mb-0.5" />
               <div>
-                <p className="text-lg font-semibold leading-tight text-white" data-testid="text-photo-location">
-                  Al Quoz, Dubai
-                </p>
-                <p className="mt-1 text-sm text-slate-300">The industrial heart of the city.</p>
+                <p className="text-white font-semibold text-lg leading-tight">Al Quoz, Dubai</p>
+                <p className="text-slate-300 text-sm">Where ceeda was born — in the workshops, not the boardrooms.</p>
               </div>
-            </figcaption>
-          </figure>
-
-          <figure className="group relative overflow-hidden rounded-2xl md:col-span-5 md:mt-16 md:rounded-3xl">
-            <img
-              src={alQuozWorkshopPhoto}
-              alt="Automotive workshops in the Al Quoz industrial district"
-              className="aspect-[4/3] h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.025] md:aspect-[5/6]"
-              data-testid="img-al-quoz-workshops"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
-            <figcaption className="absolute inset-x-0 bottom-0 p-6 md:p-8">
-              <p className="max-w-xs text-base font-medium leading-relaxed text-white" data-testid="text-photo-caption">
-                Where ceeda was born — in the workshops, not the boardrooms.
-              </p>
-            </figcaption>
-          </figure>
+            </div>
+          </div>
         </div>
       </section>
 
