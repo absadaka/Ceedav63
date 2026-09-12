@@ -198,7 +198,14 @@ function BillingPageInner() {
               <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
             </div>
           ) : (
-            <div className="grid sm:grid-cols-3 gap-4">
+            <div
+              className={cn(
+                "grid gap-4",
+                plans.length === 1
+                  ? "max-w-sm mx-auto"
+                  : "sm:grid-cols-3"
+              )}
+            >
               {plans.map((p) => {
                 const isCurrent = p.plan_key === plan;
                 return (
