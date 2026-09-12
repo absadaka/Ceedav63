@@ -1,4 +1,3 @@
-import twilio from "twilio";
 import {
   db,
   integrationsTable,
@@ -10,22 +9,7 @@ import {
   type NotificationsConfig,
 } from "@workspace/db";
 import { and, eq } from "drizzle-orm";
-
-let _client: twilio.Twilio | null = null;
-
-function getClient(): twilio.Twilio | null {
-  const sid = process.env.TWILIO_ACCOUNT_SID;
-  const token = process.env.TWILIO_AUTH_TOKEN;
-  if (!sid || !token) return null;
-  if (!_client) _client = twilio(sid, token);
-  return _client;
-}
-
-const SMS_FROM = () => process.env.TWILIO_PHONE_NUMBER || "";
-const WA_FROM = () => {
-  const num = process.env.TWILIO_WHATSAPP_NUMBER || "";
-  return num.startsWith("whatsapp:") ? num : num ? `whatsapp:${num}` : "";
-};
+import { sendBirdSms, sendBirdWhatsApp } from "./birdClient";
 
 /* ─────────────────────────────────────────────────────────────────────────
    GATING — per-tenant integration on/off + per-event channel toggle
@@ -132,14 +116,14 @@ export type SendResult =
   | { success: false; reason: string };
 
 export async function sendSms(params: SendCommonParams & { to: string; body: string; tenantId: string }): Promise<SendResult> {
-  return sendViaTwilio({ ...params, channel: "sms" });
+  return sendViaBird({ ...params, channel: "sms" });
 }
 
 export async function sendWhatsApp(params: SendCommonParams & { to: string; body: string; tenantId: string }): Promise<SendResult> {
-  return sendViaTwilio({ ...params, channel: "whatsapp" });
+  return sendViaBird({ ...params, channel: "whatsapp" });
 }
 
-async function sendViaTwilio(p: SendCommonParams & { channel: "sms" | "whatsapp" }): Promise<SendResult> {
+async function sendViaBird(p: SendCommonParams & { channel: "sms" | "whatsapp" }): Promise<SendResult> {
   const { channel, to, body, tenantId, event, skipGating } = p;
   const tag = `[${channel}]`;
 
@@ -163,34 +147,18 @@ async function sendViaTwilio(p: SendCommonParams & { channel: "sms" | "whatsapp"
     }
   }
 
-  // 3) Twilio creds
-  const client = getClient();
-  if (!client) {
-    console.warn(`${tag} Twilio not configured — skipping`);
-    await logCustomerMessage({ ...logMeta(p), status: "failed", error: "no_twilio_credentials" });
-    return { success: false, reason: "no_twilio_credentials" };
-  }
-
-  // 4) From number
-  const from = channel === "sms" ? SMS_FROM() : WA_FROM();
-  if (!from) {
-    const reason = channel === "sms" ? "no_phone_number" : "no_whatsapp_number";
-    console.warn(`${tag} ${reason} — skipping`);
-    await logCustomerMessage({ ...logMeta(p), status: "failed", error: reason });
-    return { success: false, reason };
-  }
-
-  // 5) Send
-  let toFmt = normalizePhone(to);
-  if (channel === "whatsapp" && !toFmt.startsWith("whatsapp:")) toFmt = `whatsapp:${toFmt}`;
+  // 3) Send through Bird
+  const toFmt = normalizePhone(to);
 
   try {
-    const message = await client.messages.create({ body, from, to: toFmt });
-    console.log(`${tag} sent to ${to}: SID=${message.sid}`);
-    await logCustomerMessage({ ...logMeta(p), status: "sent", providerMessageId: message.sid });
-    return { success: true, sid: message.sid };
+    const message = channel === "sms"
+      ? await sendBirdSms(toFmt, body)
+      : await sendBirdWhatsApp(toFmt, body);
+    console.log(`${tag} accepted by Bird for ${to}: ID=${message.id}`);
+    await logCustomerMessage({ ...logMeta(p), status: "sent", providerMessageId: message.id });
+    return { success: true, sid: message.id };
   } catch (err: any) {
-    console.error(`${tag} send failed:`, err.message);
+    console.error(`${tag} Bird send failed:`, err.message);
     await logCustomerMessage({ ...logMeta(p), status: "failed", error: err.message });
     return { success: false, reason: err.message };
   }
@@ -213,7 +181,7 @@ function logMeta(p: SendCommonParams & { channel: NotificationChannel }): LogMes
 
 function normalizePhone(phone: string): string {
   let cleaned = phone.replace(/[\s\-()]/g, "");
-  if (cleaned.startsWith("whatsapp:")) return cleaned;
+  if (cleaned.startsWith("whatsapp:")) cleaned = cleaned.slice("whatsapp:".length);
   if (!cleaned.startsWith("+")) {
     if (cleaned.startsWith("0")) {
       cleaned = "+971" + cleaned.slice(1);
