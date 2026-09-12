@@ -2,7 +2,8 @@ import { useEffect } from "react";
 import { Link } from "wouter";
 import { ArrowRight, MapPin, Zap, Globe, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import alQouzPhoto from "@/assets/al-quoz-dubai.jpg";
+import alQuozRoadSign from "@/assets/al-quoz-road-sign.jpg";
+import alQuozWorkshops from "@/assets/al-quoz-workshops.jpg";
 
 export default function AboutPage() {
   useEffect(() => {
@@ -22,35 +23,42 @@ export default function AboutPage() {
           <h1 className="text-5xl md:text-7xl font-black tracking-tight mb-6 leading-[1.05]">
             About ceeda — building the future of automotive workshop management
           </h1>
-          <h2 className="text-2xl md:text-3xl font-bold text-white mb-4 mt-2">
-            What does <span className="bg-[#161aff] px-2 rounded-md">ceeda»</span> mean?
-          </h2>
           <p className="text-lg md:text-xl text-slate-300 max-w-2xl mx-auto leading-relaxed">
-            In Gulf Arabic slang and Urdu, <strong className="text-white">ceeda</strong> (سیدا) means{" "}
-            <em className="text-[#161aff] not-italic font-semibold">straight, keep going</em>. Eyes forward. No detours.
-            It's the direction you give a driver when the road is clear —
-            and the mindset we built this platform on.
+            Born in Dubai's workshops, built for the people who keep the region moving.
           </p>
         </div>
       </section>
 
-      {/* ── Origin photo ─────────────────────────────────────────────── */}
-      <section className="relative">
-        <div className="w-full h-[340px] md:h-[480px] overflow-hidden">
-          <img
-            src={alQouzPhoto}
-            alt="Al Quoz industrial district — the birthplace of ceeda"
-            className="w-full h-full object-cover object-center"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
-          <div className="absolute bottom-0 left-0 right-0 px-6 pb-8 md:px-12 md:pb-10">
-            <div className="max-w-4xl mx-auto flex items-end gap-3">
-              <MapPin className="w-5 h-5 text-[#161aff] shrink-0 mb-0.5" />
-              <div>
-                <p className="text-white font-semibold text-lg leading-tight">Al Quoz, Dubai</p>
-                <p className="text-slate-300 text-sm">Where ceeda was born — in the workshops, not the boardrooms.</p>
-              </div>
-            </div>
+      {/* ── Origin photos ────────────────────────────────────────────── */}
+      <section className="relative bg-[#0a0a0a] pb-8 md:pb-12">
+        <div className="max-w-6xl mx-auto px-4 md:px-6">
+          <div className="relative grid grid-cols-1 md:grid-cols-[0.9fr_1.35fr] gap-3 md:gap-4">
+            <figure className="relative h-64 md:h-[460px] overflow-hidden rounded-2xl">
+              <img
+                src={alQuozRoadSign}
+                alt="Al Quoz 1 road sign in Dubai"
+                className="w-full h-full object-cover"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-transparent" />
+            </figure>
+            <figure className="relative h-72 md:h-[460px] overflow-hidden rounded-2xl">
+              <img
+                src={alQuozWorkshops}
+                alt="Automotive workshops in Al Quoz, Dubai"
+                className="w-full h-full object-cover"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/5 to-transparent" />
+              <figcaption className="absolute inset-x-0 bottom-0 p-6 md:p-8">
+                <div className="flex items-end gap-3">
+                  <MapPin className="w-5 h-5 text-[#5d60ff] shrink-0 mb-0.5" />
+                  <div>
+                    <p className="text-white font-semibold text-lg leading-tight">Al Quoz, Dubai</p>
+                    <p className="text-slate-300 text-sm mt-1">Where ceeda was born — in the workshops, not the boardrooms.</p>
+                  </div>
+                </div>
+              </figcaption>
+            </figure>
+            <div className="hidden md:block absolute -bottom-5 left-[34%] w-24 h-1 rounded-full bg-[#161aff]" />
           </div>
         </div>
       </section>
