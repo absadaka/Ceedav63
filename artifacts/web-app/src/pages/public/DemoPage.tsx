@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "wouter";
-import { ArrowRight, ArrowUpRight, CalendarDays, Check, CheckCircle2, Clock3, MapPin, ShieldCheck } from "lucide-react";
+import { ArrowRight, ArrowUpRight, CalendarDays, Check, CheckCircle2, Clock3, ShieldCheck } from "lucide-react";
 import { useRequestDemo } from "@workspace/api-client-react";
 import { trackEvent } from "@/lib/analytics";
 
@@ -155,7 +155,6 @@ export default function DemoPage() {
               <p className="mt-4 text-[15px] leading-7 text-[#e1e5ec]">A focused, one-to-one walkthrough. Your questions, your workflow, no generic sales deck.</p>
               <div className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-xs font-medium text-[#aebaff]">
                 <span className="flex items-center gap-2"><Clock3 size={15} /> About 30 minutes</span>
-                <span className="flex items-center gap-2"><MapPin size={15} /> Dubai time (GST)</span>
               </div>
             </div>
           </div>
