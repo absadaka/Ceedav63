@@ -46,6 +46,7 @@ export async function updateApolloContactStage(contactId: string, stageId: strin
 }
 
 export async function syncApolloDemoRequest(lead: DemoRequest): Promise<void> {
+  // Contact sync is CRM-only; it must never imply an Apollo Meetings reservation.
   if (lead.apollo_contact_id) return;
   try {
     const contact = await createApolloDemoContact(lead);

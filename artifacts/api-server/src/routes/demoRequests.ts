@@ -67,6 +67,8 @@ router.post("/demo-requests", limiter, async (req, res): Promise<void> => {
 
   await syncApolloDemoRequest(saved);
 
+  // This endpoint records fallback preferences only. Apollo Meetings confirms bookings
+  // on its hosted page; neither a saved request nor contact sync reserves a slot.
   res.status(201).json(RequestDemoResponse.parse({
     id: saved.id, status: "requested", preferredAt: saved.preferred_at,
   }));

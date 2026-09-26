@@ -134,15 +134,14 @@ export default function DemoRequestsPage() {
         <div>
           <h1 className="page-title">Demo requests</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            Newest-first inbox of requests submitted through the public demo form.
+            Newest-first inbox of fallback requests submitted through the public demo form. Completed calendar bookings are managed in Apollo Meetings.
           </p>
         </div>
         <span className="text-xs text-muted-foreground">{requests.length} most recent leads</span>
       </div>
 
       <div className="rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
-        <strong>Scheduling note:</strong> “Preferred time” is the time the lead requested, not a confirmed appointment.
-        The “Demo scheduled” pipeline status does not confirm a meeting. Confirm arrangements with the lead separately.
+        <strong>Scheduling note:</strong> Bookings made on the live Apollo page are confirmed by Apollo, not by this inbox. “Preferred time” is only a request; the “Demo scheduled” pipeline status is not proof of a reserved slot. Check Apollo Meetings or confirm arrangements with the lead.
       </div>
       {stagesUnavailable && <p className="text-sm text-amber-700" role="alert">Apollo stages are unavailable. Local lead management still works.</p>}
 

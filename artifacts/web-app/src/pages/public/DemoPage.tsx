@@ -2,7 +2,10 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "re
 import { Link } from "wouter";
 import { ArrowRight, ArrowUpRight, CalendarDays, Check, CheckCircle2, Clock3, MapPin, ShieldCheck } from "lucide-react";
 import { useRequestDemo } from "@workspace/api-client-react";
+import { trackEvent } from "@/lib/analytics";
 
+// Apollo hosts the availability and confirmation flow. A click here is not a booking.
+const APOLLO_MEETINGS_URL = "https://app.apollo.io/#/meet/ceeda_me_290";
 const TIME_ZONE = "Asia/Dubai";
 const HOURS = [10, 11, 14, 15] as const;
 const DUBAI_OFFSET = 4 * 60 * 60 * 1000;
@@ -79,11 +82,11 @@ export default function DemoPage() {
 
   useEffect(() => {
     const title = document.title;
-    document.title = "Request a product demo | Ceeda";
+    document.title = "Book a product demo | Ceeda";
     const cleanups = [
-      setMeta("description", "See how Ceeda helps independent workshops manage bookings, jobs, customers and invoices. Request a preferred demo time in Dubai time."),
-      setMeta("og:title", "Request a product demo | Ceeda", "property"),
-      setMeta("og:description", "A closer look at Ceeda, built for the way your workshop works. Tell us when you would prefer to meet.", "property"),
+      setMeta("description", "See how Ceeda helps independent workshops manage bookings, jobs, customers and invoices. Book a live demo through Apollo Meetings or request a preferred time."),
+      setMeta("og:title", "Book a product demo | Ceeda", "property"),
+      setMeta("og:description", "A closer look at Ceeda, built for the way your workshop works. Find an available time for a live walkthrough.", "property"),
       setMeta("og:type", "website", "property"),
     ];
     return () => { document.title = title; cleanups.forEach((cleanup) => cleanup()); };
@@ -163,12 +166,12 @@ export default function DemoPage() {
         <aside className="lg:pt-4">
           <span className="text-[11px] font-bold uppercase tracking-[.2em] text-[#5559d9]">The next step</span>
           <h2 className="demo-display mt-4 text-[31px] font-semibold leading-[1.1]">A useful conversation starts here.</h2>
-          <p className="mt-5 text-sm leading-7 text-[#626c78]">Pick a time that works for you. This is a request, not a calendar reservation. We'll follow up to confirm the details.</p>
+          <p className="mt-5 text-sm leading-7 text-[#626c78]">Book an available time on our Apollo calendar. If you can't find a suitable slot or booking doesn't work, send us a request instead.</p>
           <div className="mt-9 space-y-6 border-t border-[#d8dedc] pt-8">
             {[
-              ["01", "Tell us about your shop", "Just enough context to make the conversation useful."],
-              ["02", "Choose a preferred time", "Weekday options in Dubai time over the next three weeks."],
-              ["03", "We'll get in touch", "Your request is reviewed before any time is confirmed."],
+              ["01", "Open the live calendar", "See availability and select a meeting length in Apollo."],
+              ["02", "Reserve your time", "Complete the booking on Apollo to get confirmation."],
+              ["03", "Need another option?", "Send a preferred time below and we'll follow up."],
             ].map(([number, title, description]) => (
               <div className="flex gap-4" key={number}>
                 <span className="font-mono text-xs font-bold text-[#5559d9]">{number}</span>
@@ -178,11 +181,23 @@ export default function DemoPage() {
           </div>
           <div className="mt-10 flex items-start gap-3 rounded-xl border border-[#dce1de] bg-[#eaeeeb] p-4 text-xs leading-5 text-[#555e69]">
             <ShieldCheck size={18} className="mt-0.5 shrink-0 text-[#3e48bf]" />
-            <span>Your details are used to respond to your demo request, not to create a booking automatically.</span>
+            <span>Only completing the Apollo booking reserves a meeting. The form below sends a request, not a reservation.</span>
           </div>
         </aside>
 
         <div className="demo-enter min-w-0 rounded-[20px] border border-[#e2e5e1] bg-[#fbfcf9] shadow-[0_20px_65px_-38px_rgba(16,21,34,.25)]" style={{ animationDelay: "120ms" }}>
+          <div className="border-b border-[#e4e7e3] px-5 py-7 sm:px-9 sm:py-9">
+            <p className="text-[11px] font-bold uppercase tracking-[.18em] text-[#5559d9]">Live availability</p>
+            <h2 className="demo-display mt-2 text-3xl font-semibold">Book a time that is open.</h2>
+            <p className="mt-3 max-w-xl text-sm leading-6 text-[#626c78]">View our connected calendar and reserve your demo on Apollo Meetings. Apollo will confirm your meeting after you complete the booking there.</p>
+            <a href={APOLLO_MEETINGS_URL} target="_blank" rel="noopener noreferrer"
+              onClick={() => trackEvent("demo_apollo_calendar_opened", { location: "demo_page" })}
+              className="demo-submit mt-6 inline-flex min-h-[54px] items-center justify-center gap-3 rounded-lg bg-[#161aff] px-5 text-sm font-bold text-white"
+              data-testid="link-apollo-book-demo">
+              See available times in Apollo <ArrowUpRight size={18} />
+            </a>
+            <p className="mt-3 text-xs leading-5 text-[#7b8590]">Opens Apollo in a new tab. Opening the calendar does not book a meeting.</p>
+          </div>
           {receipt ? (
             <div className="px-6 py-14 sm:px-10 sm:py-20" role="status" aria-live="polite" data-testid="status-demo-requested">
               <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#e8eaff] text-[#161aff]"><Check size={27} strokeWidth={2.5} /></div>
@@ -202,9 +217,9 @@ export default function DemoPage() {
             <form onSubmit={submit} noValidate className="px-5 py-7 sm:px-9 sm:py-10" data-testid="form-demo-request">
               <div className="flex flex-col gap-3 border-b border-[#e4e7e3] pb-8 sm:flex-row sm:items-start sm:justify-between">
                 <div>
-                  <p className="text-[11px] font-bold uppercase tracking-[.18em] text-[#5559d9]">Demo request</p>
-                  <h2 className="demo-display mt-2 text-3xl font-semibold">Make it yours.</h2>
-                  <p className="mt-2 text-sm text-[#6b7580]">A few details, then choose a preferred time.</p>
+                   <p className="text-[11px] font-bold uppercase tracking-[.18em] text-[#5559d9]">Can't book through Apollo?</p>
+                   <h2 className="demo-display mt-2 text-3xl font-semibold">Request a time instead.</h2>
+                   <p className="mt-2 text-sm text-[#6b7580]">Tell us about your workshop and choose a preferred time. We'll follow up to arrange it.</p>
                 </div>
                 <span className="w-fit rounded-full border border-[#dce1de] px-3 py-1.5 text-[11px] font-semibold text-[#65707b]">About 2 minutes</span>
               </div>
