@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import rateLimit from "express-rate-limit";
 import { db, demoRequestsTable } from "@workspace/db";
 import { RequestDemoBody, RequestDemoResponse } from "@workspace/api-zod";
+import { syncApolloDemoRequest } from "../services/apolloDemo.js";
 
 const router: IRouter = Router();
 const limiter = rateLimit({
@@ -62,7 +63,9 @@ router.post("/demo-requests", limiter, async (req, res): Promise<void> => {
     team_size: input.teamSize?.trim() || null,
     notes: input.notes?.trim() || null,
     preferred_at: preferred,
-  }).returning({ id: demoRequestsTable.id, preferred_at: demoRequestsTable.preferred_at });
+  }).returning();
+
+  await syncApolloDemoRequest(saved);
 
   res.status(201).json(RequestDemoResponse.parse({
     id: saved.id, status: "requested", preferredAt: saved.preferred_at,

@@ -10,6 +10,7 @@ import {
   eq, ilike, isNull, count, desc, and, or, sql, ne, sum, asc,
 } from "drizzle-orm";
 import { sendPlatformEmail, adminInviteEmailHtml } from "../services/email";
+import { listApolloContactStages, syncApolloDemoRequest, updateApolloContactStage } from "../services/apolloDemo";
 
 const router = Router();
 
@@ -207,6 +208,9 @@ router.get("/admin/demo-requests", async (_req, res) => {
       notes: demoRequestsTable.notes,
       preferred_at: demoRequestsTable.preferred_at,
       status: demoRequestsTable.status,
+      apollo_contact_id: demoRequestsTable.apollo_contact_id,
+      apollo_stage_id: demoRequestsTable.apollo_stage_id,
+      apollo_sync_error: demoRequestsTable.apollo_sync_error,
       created_at: demoRequestsTable.created_at,
       updated_at: demoRequestsTable.updated_at,
     })
@@ -243,6 +247,46 @@ router.patch("/admin/demo-requests/:id/status", async (req, res) => {
 
   if (!request) return res.status(404).json({ error: "Demo request not found." });
   return res.json({ request });
+});
+
+router.get("/admin/apollo/contact-stages", async (_req, res) => {
+  try {
+    return res.json({ stages: await listApolloContactStages() });
+  } catch {
+    return res.status(503).json({ error: "Apollo contact stages are unavailable." });
+  }
+});
+
+router.post("/admin/demo-requests/:id/apollo-sync", async (req, res) => {
+  const id = req.params.id;
+  if (typeof id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return res.status(400).json({ error: "Invalid request id." });
+  const [lead] = await db.select().from(demoRequestsTable).where(eq(demoRequestsTable.id, id)).limit(1);
+  if (!lead) return res.status(404).json({ error: "Demo request not found." });
+  await syncApolloDemoRequest(lead);
+  const [updated] = await db.select().from(demoRequestsTable).where(eq(demoRequestsTable.id, id)).limit(1);
+  if (!updated.apollo_contact_id) return res.status(503).json({ error: updated.apollo_sync_error ?? "Apollo sync failed." });
+  return res.json({ contactId: updated.apollo_contact_id, stageId: updated.apollo_stage_id });
+});
+
+router.patch("/admin/demo-requests/:id/apollo-stage", async (req, res) => {
+  const id = req.params.id;
+  const stageId = req.body?.stageId;
+  if (typeof id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) || typeof stageId !== "string") {
+    return res.status(400).json({ error: "A valid request and stage are required." });
+  }
+  const [lead] = await db.select().from(demoRequestsTable).where(eq(demoRequestsTable.id, id)).limit(1);
+  if (!lead) return res.status(404).json({ error: "Demo request not found." });
+  if (!lead.apollo_contact_id) return res.status(409).json({ error: "Sync this lead with Apollo first." });
+  try {
+    const stages = await listApolloContactStages();
+    if (!stages.some((stage) => stage.id === stageId)) return res.status(400).json({ error: "Unknown Apollo contact stage." });
+    await updateApolloContactStage(lead.apollo_contact_id, stageId);
+    await db.update(demoRequestsTable).set({ apollo_stage_id: stageId, updated_at: new Date() })
+      .where(eq(demoRequestsTable.id, id));
+    return res.json({ stageId });
+  } catch {
+    return res.status(503).json({ error: "Could not update Apollo contact stage. Please try again." });
+  }
 });
 
 /* ─────────────────────────────────────────────────────────────────────────

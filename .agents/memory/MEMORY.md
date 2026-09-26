@@ -10,3 +10,4 @@
 - [Unpatched image-size advisories](image-size-security-fork.md) — upstream has no fixed release for its infinite-loop CVEs; keep the compatible security fork
 - [Bird regional messaging API](bird-regional-messaging.md) — use regional Platform API endpoints for bk_* keys; legacy workspace/channel routes are incompatible
 - [Apollo demo scheduling](apollo-demo-scheduling.md) — locally chosen demo times are preferences, not bookings, until a live Apollo Meetings calendar reserves them
+- [Workspace-scoped package installs](workspace-package-install.md) — package helper cannot target a pnpm workspace member; use a filtered add after its root-add guard

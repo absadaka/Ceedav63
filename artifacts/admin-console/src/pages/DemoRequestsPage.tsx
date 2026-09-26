@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { CalendarClock, Search, UserRound, Wrench } from "lucide-react";
+import { CalendarClock, Search, UserRound, Wrench, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -31,6 +31,9 @@ interface DemoRequest {
   notes: string | null;
   preferred_at: string;
   status: DemoStatus;
+  apollo_contact_id: string | null;
+  apollo_stage_id: string | null;
+  apollo_sync_error: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -54,6 +57,18 @@ export default function DemoRequestsPage() {
     },
     refetchInterval: 30_000,
   });
+  const { data: stageData, isError: stagesUnavailable } = useQuery<{
+    stages: { id: string; name?: string; display_name?: string }[];
+  }>({
+    queryKey: ["apollo-contact-stages"],
+    queryFn: async () => {
+      const response = await fetch(`${API}/admin/apollo/contact-stages`, { credentials: "include" });
+      if (!response.ok) throw new Error("Apollo stages unavailable");
+      return response.json();
+    },
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
 
   const mutation = useMutation({
     mutationFn: async ({ id, status }: { id: string; status: DemoStatus }) => {
@@ -74,6 +89,33 @@ export default function DemoRequestsPage() {
       toast.success("Lead status updated.");
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "Could not update lead status."),
+  });
+  const syncMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const response = await fetch(`${API}/admin/demo-requests/${id}/apollo-sync`, {
+        method: "POST", credentials: "include",
+      });
+      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error ?? "Could not sync to Apollo.");
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-demo-requests"] });
+      toast.success("Contact synced to Apollo.");
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+  const stageMutation = useMutation({
+    mutationFn: async ({ id, stageId }: { id: string; stageId: string }) => {
+      const response = await fetch(`${API}/admin/demo-requests/${id}/apollo-stage`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        credentials: "include", body: JSON.stringify({ stageId }),
+      });
+      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error ?? "Could not update Apollo stage.");
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-demo-requests"] });
+      toast.success("Apollo contact stage updated.");
+    },
+    onError: (error: Error) => toast.error(error.message),
   });
 
   const requests = data?.requests ?? [];
@@ -102,6 +144,7 @@ export default function DemoRequestsPage() {
         <strong>Scheduling note:</strong> “Preferred time” is the time the lead requested, not a confirmed appointment.
         The “Demo scheduled” pipeline status does not confirm a meeting. Confirm arrangements with the lead separately.
       </div>
+      {stagesUnavailable && <p className="text-sm text-amber-700" role="alert">Apollo stages are unavailable. Local lead management still works.</p>}
 
       <div className="relative max-w-md">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
@@ -178,6 +221,31 @@ export default function DemoRequestsPage() {
                   ))}
                 </SelectContent>
               </Select>
+              {request.apollo_contact_id ? (
+                <div className="w-[170px] space-y-1">
+                  <p className="text-[11px] font-medium text-emerald-700">Synced to Apollo</p>
+                  <Select value={request.apollo_stage_id ?? undefined}
+                    onValueChange={(stageId) => stageMutation.mutate({ id: request.id, stageId })}
+                    disabled={stageMutation.isPending || !stageData?.stages.length}>
+                    <SelectTrigger className="h-8 w-full text-xs" aria-label="Apollo contact stage">
+                      <SelectValue placeholder="Apollo stage" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {stageData?.stages.map((stage) => (
+                        <SelectItem key={stage.id} value={stage.id}>{stage.display_name ?? stage.name ?? stage.id}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              ) : (
+                <div className="w-[170px] space-y-1">
+                  <p className="text-[11px] font-medium text-amber-700">{request.apollo_sync_error ? "Apollo sync failed" : "Not synced to Apollo"}</p>
+                  <Button size="sm" variant="outline" className="h-8 w-full text-xs" disabled={syncMutation.isPending}
+                    onClick={() => syncMutation.mutate(request.id)}>
+                    <RefreshCw className="mr-1.5 h-3 w-3" /> Retry sync
+                  </Button>
+                </div>
+              )}
             </div>
           </article>
         ))}

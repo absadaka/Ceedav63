@@ -5,6 +5,9 @@ import request from "supertest";
 const { insert } = vi.hoisted(() => ({
   insert: vi.fn(),
 }));
+vi.mock("../services/apolloDemo.js", () => ({
+  syncApolloDemoRequest: vi.fn().mockResolvedValue(undefined),
+}));
 
 vi.mock("@workspace/db", () => ({
   db: { insert },

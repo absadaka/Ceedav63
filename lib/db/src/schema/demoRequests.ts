@@ -12,6 +12,9 @@ export const demoRequestsTable = pgTable("demo_requests", {
   notes: text("notes"),
   preferred_at: timestamp("preferred_at", { withTimezone: true }).notNull(),
   status: text("status").notNull().default("requested"),
+  apollo_contact_id: text("apollo_contact_id"),
+  apollo_stage_id: text("apollo_stage_id"),
+  apollo_sync_error: text("apollo_sync_error"),
   created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("demo_requests_email_idx").on(t.email), index("demo_requests_created_idx").on(t.created_at)]);
