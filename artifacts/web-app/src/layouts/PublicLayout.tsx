@@ -165,6 +165,9 @@ function PublicNav() {
             <Link href="/pricing" className={navLinkClass(location === "/pricing")}>
               Pricing
             </Link>
+            <Link href="/demo" className={navLinkClass(location === "/demo")} data-testid="link-nav-demo">
+              Book a demo
+            </Link>
           </nav>
         </div>
 
@@ -286,6 +289,9 @@ function PublicNav() {
           >
             Pricing
           </Link>
+          <Link href="/demo" className="block px-3 py-2.5 text-sm rounded-md text-foreground/80 hover:text-foreground hover:bg-muted" onClick={() => setMenuOpen(false)} data-testid="link-mobile-demo">
+            Book a demo
+          </Link>
           <div className="pt-3 space-y-2 border-t border-border mt-3">
             {user ? (
               <>
@@ -330,6 +336,7 @@ function PublicFooter() {
     ["Features",  "/features"],
     ["Solutions", "/solutions"],
     ["Pricing",   "/pricing"],
+    ["Book a demo", "/demo"],
     ["About",     "/about"],
   ];
 

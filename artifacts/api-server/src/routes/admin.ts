@@ -3,7 +3,7 @@ import { randomBytes, scryptSync, scrypt, timingSafeEqual, createHmac } from "cr
 import {
   db, tenantsTable, usersTable, auditLogsTable, featureFlagsTable,
   clientsTable, vehiclesTable, bookingsTable, jobsTable, invoicesTable,
-  planCatalogTable, supportTicketsTable,
+  planCatalogTable, supportTicketsTable, demoRequestsTable,
 } from "@workspace/db";
 import { invalidateAllTenants } from "../lib/authCache.js";
 import {
@@ -187,6 +187,63 @@ function resolveAdminIp(req: any) {
     ?? req.socket.remoteAddress
     ?? "unknown";
 }
+
+const DEMO_REQUEST_STATUSES = ["requested", "contacted", "demo_scheduled", "qualified", "won", "lost"] as const;
+type DemoRequestStatus = typeof DEMO_REQUEST_STATUSES[number];
+
+/* ─────────────────────────────────────────────────────────────────────────
+   GET /admin/demo-requests
+   Latest demo request leads for the platform admin inbox
+───────────────────────────────────────────────────────────────────────── */
+router.get("/admin/demo-requests", async (_req, res) => {
+  const requests = await db
+    .select({
+      id: demoRequestsTable.id,
+      name: demoRequestsTable.name,
+      email: demoRequestsTable.email,
+      phone: demoRequestsTable.phone,
+      workshop: demoRequestsTable.workshop,
+      team_size: demoRequestsTable.team_size,
+      notes: demoRequestsTable.notes,
+      preferred_at: demoRequestsTable.preferred_at,
+      status: demoRequestsTable.status,
+      created_at: demoRequestsTable.created_at,
+      updated_at: demoRequestsTable.updated_at,
+    })
+    .from(demoRequestsTable)
+    .orderBy(desc(demoRequestsTable.created_at))
+    .limit(100);
+
+  return res.json({ requests });
+});
+
+/* ─────────────────────────────────────────────────────────────────────────
+   PATCH /admin/demo-requests/:id/status
+   Update a lead's pipeline status (not appointment confirmation)
+───────────────────────────────────────────────────────────────────────── */
+router.patch("/admin/demo-requests/:id/status", async (req, res) => {
+  const { id } = req.params;
+  if (typeof id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+    return res.status(400).json({ error: "A valid demo request id is required." });
+  }
+  const status = (req.body as { status?: unknown })?.status;
+  if (typeof status !== "string" || !DEMO_REQUEST_STATUSES.includes(status as DemoRequestStatus)) {
+    return res.status(400).json({ error: `status must be one of: ${DEMO_REQUEST_STATUSES.join(", ")}` });
+  }
+
+  const [request] = await db
+    .update(demoRequestsTable)
+    .set({ status, updated_at: new Date() })
+    .where(eq(demoRequestsTable.id, id))
+    .returning({
+      id: demoRequestsTable.id,
+      status: demoRequestsTable.status,
+      updated_at: demoRequestsTable.updated_at,
+    });
+
+  if (!request) return res.status(404).json({ error: "Demo request not found." });
+  return res.json({ request });
+});
 
 /* ─────────────────────────────────────────────────────────────────────────
    GET /admin/stats

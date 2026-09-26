@@ -25,7 +25,7 @@ export function CtaBanner({
   primaryLabel   = "Start free trial",
   primaryHref    = "/register",
   secondaryLabel = "Book a demo",
-  secondaryHref  = "/pricing",
+  secondaryHref  = "/demo",
   withDarkBand   = false,
 }: CtaBannerProps) {
   const card = (
