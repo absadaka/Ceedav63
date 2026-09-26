@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
-import { Save, Mail, MessageSquare, Bell, Phone, CheckCircle2, XCircle } from "lucide-react";
+import { Save, Mail, MessageSquare, Bell, CheckCircle2, XCircle } from "lucide-react";
 
 import { getTenantSlug } from "@/lib/tenant";
 const TENANT = getTenantSlug();
@@ -57,15 +57,12 @@ export default function CommsPage() {
   const [form, setForm] = useState({
     email_from_name: "",
     email_reply_to: "",
-    sms_sender_id: "",
   });
 
-  const [smsEnabled, setSmsEnabled] = useState(false);
   const [waEnabled, setWaEnabled] = useState(false);
 
   const [notifications, setNotifications] = useState({
     booking_confirmation_email: true,
-    booking_confirmation_sms: false,
     booking_confirmation_whatsapp: true,
     job_status_email: true,
     job_status_whatsapp: true,
@@ -74,7 +71,7 @@ export default function CommsPage() {
     quote_email: true,
     quote_whatsapp: true,
     reminder_email: true,
-    reminder_sms: false,
+    reminder_whatsapp: false,
   });
 
   useEffect(() => {
@@ -83,20 +80,15 @@ export default function CommsPage() {
     setForm({
       email_from_name: s.email_from_name ?? "",
       email_reply_to:  s.email_reply_to  ?? "",
-      sms_sender_id:   s.sms_sender_id   ?? "",
     });
-    if (data.integrations?.sms) {
-      setSmsEnabled(data.integrations.sms.enabled ?? false);
-    }
     if (data.integrations?.whatsapp) {
       setWaEnabled(data.integrations.whatsapp.enabled ?? false);
     }
-    // Load per-event notification flags (server stores nested: { booking_confirmation: { email, sms, whatsapp }, ... })
+    // Load per-event notification flags while exposing email and WhatsApp only.
     const n = s.notifications ?? {};
     setNotifications((prev) => ({
       ...prev,
       booking_confirmation_email:    n.booking_confirmation?.email    ?? prev.booking_confirmation_email,
-      booking_confirmation_sms:      n.booking_confirmation?.sms      ?? prev.booking_confirmation_sms,
       booking_confirmation_whatsapp: n.booking_confirmation?.whatsapp ?? prev.booking_confirmation_whatsapp,
       job_status_email:              n.job_status?.email              ?? prev.job_status_email,
       job_status_whatsapp:           n.job_status?.whatsapp           ?? prev.job_status_whatsapp,
@@ -105,7 +97,7 @@ export default function CommsPage() {
       quote_email:                   n.quote?.email                   ?? prev.quote_email,
       quote_whatsapp:                n.quote?.whatsapp                ?? prev.quote_whatsapp,
       reminder_email:                n.reminder?.email                ?? prev.reminder_email,
-      reminder_sms:                  n.reminder?.sms                  ?? prev.reminder_sms,
+      reminder_whatsapp:             n.reminder?.whatsapp             ?? prev.reminder_whatsapp,
     }));
   }, [data]);
 
@@ -114,7 +106,6 @@ export default function CommsPage() {
       const nestedNotifications = {
         booking_confirmation: {
           email:    notifications.booking_confirmation_email,
-          sms:      notifications.booking_confirmation_sms,
           whatsapp: notifications.booking_confirmation_whatsapp,
         },
         job_status: {
@@ -131,7 +122,7 @@ export default function CommsPage() {
         },
         reminder: {
           email: notifications.reminder_email,
-          sms:   notifications.reminder_sms,
+          whatsapp: notifications.reminder_whatsapp,
         },
       };
       return fetch(`${API}/api/settings/comms?tenant=${TENANT}`, {
@@ -140,18 +131,6 @@ export default function CommsPage() {
       }).then(async (r) => { const d = await r.json(); if (!r.ok) throw new Error(d.error); return d; });
     },
     onSuccess: () => toast.success("Communication settings saved"),
-    onError: (e: Error) => toast.error(e.message),
-  });
-
-  const smsMutation = useMutation({
-    mutationFn: () => fetch(`${API}/api/settings/integrations/sms?tenant=${TENANT}`, {
-      method: "PATCH", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ enabled: smsEnabled }),
-    }).then(async (r) => { const d = await r.json(); if (!r.ok) throw new Error(d.error); return d; }),
-    onSuccess: () => {
-      toast.success("SMS settings saved");
-      queryClient.invalidateQueries({ queryKey: ["settings", TENANT] });
-    },
     onError: (e: Error) => toast.error(e.message),
   });
 
@@ -169,14 +148,13 @@ export default function CommsPage() {
 
   const saveAll = () => {
     commsMutation.mutate();
-    smsMutation.mutate();
     waMutation.mutate();
   };
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((p) => ({ ...p, [k]: e.target.value }));
 
-  const isSaving = commsMutation.isPending || smsMutation.isPending || waMutation.isPending;
+  const isSaving = commsMutation.isPending || waMutation.isPending;
 
   if (isLoading) {
     return (
@@ -198,7 +176,7 @@ export default function CommsPage() {
           <div>
             <h1 className="page-title">Communication setup</h1>
             <p className="text-sm text-muted-foreground mt-0.5">
-              Configure email, SMS, WhatsApp and notification delivery for your customers.
+              Configure email and WhatsApp notifications for your customers.
             </p>
           </div>
           <Button
@@ -237,31 +215,10 @@ export default function CommsPage() {
           </div>
         </Section>
 
-        {/* SMS */}
-        <Section
-          title="SMS"
-          description="Send SMS notifications to customers. Messages are sent from ceeda."
-          icon={Phone}
-          badge={<StatusBadge enabled={smsEnabled} />}
-        >
-          <div className="flex items-start justify-between gap-6">
-            <div>
-              <p className="text-sm font-medium text-foreground">Enable SMS notifications</p>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Booking confirmations, quotations, and invoices will be sent via SMS to customers who have a phone number.
-              </p>
-            </div>
-            <Switch
-              checked={smsEnabled}
-              onCheckedChange={setSmsEnabled}
-            />
-          </div>
-        </Section>
-
         {/* WhatsApp */}
         <Section
           title="WhatsApp"
-          description="Send WhatsApp messages to customers. Messages are sent from ceeda."
+          description="Configure WhatsApp messaging for customers. Delivery requires an authorized sender."
           icon={MessageSquare}
           badge={<StatusBadge enabled={waEnabled} />}
         >
@@ -269,7 +226,7 @@ export default function CommsPage() {
             <div>
               <p className="text-sm font-medium text-foreground">Enable WhatsApp notifications</p>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Booking confirmations, quotations, and invoices will be sent via WhatsApp to customers who have a phone number.
+                Enable WhatsApp notifications for selected events. A connected Bird sender is required; messages outside an open 24-hour customer service window also require an approved WhatsApp template.
               </p>
             </div>
             <Switch
@@ -287,7 +244,6 @@ export default function CommsPage() {
                 category: "Bookings",
                 rows: [
                   { key: "booking_confirmation_email",     label: "Booking confirmation",     channel: "Email" },
-                  { key: "booking_confirmation_sms",       label: "Booking confirmation",     channel: "SMS" },
                   { key: "booking_confirmation_whatsapp",  label: "Booking confirmation",     channel: "WhatsApp" },
                 ],
               },
@@ -310,8 +266,8 @@ export default function CommsPage() {
               {
                 category: "Reminders",
                 rows: [
-                  { key: "reminder_email", label: "Service due reminder", channel: "Email" },
-                  { key: "reminder_sms",   label: "Service due reminder", channel: "SMS" },
+                  { key: "reminder_email",     label: "Service due reminder", channel: "Email" },
+                  { key: "reminder_whatsapp",  label: "Service due reminder", channel: "WhatsApp" },
                 ],
               },
             ].map(({ category, rows }) => (

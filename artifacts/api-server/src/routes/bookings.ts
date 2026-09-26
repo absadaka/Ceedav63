@@ -7,7 +7,7 @@ import {
 } from "@workspace/db";
 import { getCachedTenantBySlug } from "../lib/authCache.js";
 import { sendEmail, bookingConfirmationEmailHtml } from "../services/email.js";
-import { sendSms, sendWhatsApp, bookingConfirmationSmsBody } from "../services/sms.js";
+import { sendWhatsApp, bookingConfirmationSmsBody } from "../services/sms.js";
 
 const router = Router();
 
@@ -378,7 +378,7 @@ router.post("/:id/status", async (req, res) => {
 
     let emailResult = null;
     if (status === "confirmed" && booking.client_id) {
-      const [client] = await db.select({ name: clientsTable.name, email: clientsTable.email, phone: clientsTable.phone })
+      const [client] = await db.select({ name: clientsTable.name, email: clientsTable.email, phone: clientsTable.phone, whatsapp: clientsTable.whatsapp })
         .from(clientsTable).where(eq(clientsTable.id, booking.client_id)).limit(1);
 
       let vehicleInfo: string | undefined;
@@ -407,10 +407,10 @@ router.post("/:id/status", async (req, res) => {
         });
       }
 
-      if (client?.phone) {
+      if (client?.whatsapp || client?.phone) {
         const body = bookingConfirmationSmsBody(msgOpts);
         const meta = {
-          to: client.phone,
+          to: client.whatsapp || client.phone!,
           body,
           tenantId: tenant.id,
           event: "booking_confirmation" as const,
@@ -418,7 +418,6 @@ router.post("/:id/status", async (req, res) => {
           relatedType: "booking" as const,
           relatedId: booking.id,
         };
-        await sendSms(meta);
         await sendWhatsApp(meta);
       }
     }

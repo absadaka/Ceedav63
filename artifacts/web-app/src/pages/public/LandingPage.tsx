@@ -60,7 +60,7 @@ const stats = [
 
 const journey = [
   { num: "01", title: "Check in",    body: "Advisor creates a booking in seconds. Vehicle details auto-fill from the CRM." },
-  { num: "02", title: "Quote",       body: "Drag services from catalogue. Set price. Send via SMS or email — customer approves with one tap." },
+  { num: "02", title: "Quote",       body: "Drag services from catalogue. Set price. Share by email or WhatsApp when your sender is configured and authorized — customers approve with one tap." },
   { num: "03", title: "Job card",    body: "Auto-created on approval. Technician sees it on their phone. Kanban board tracks status." },
   { num: "04", title: "Invoice",     body: "Generated automatically when job is marked complete. Sent to the customer in a click." },
 ];
@@ -95,7 +95,7 @@ const growStats = [
   {
     value: "89%",
     label: "Fewer no-shows",
-    body: "Reduce no-shows and last-minute cancellations by collecting deposits and sending SMS reminders automatically.",
+    body: "Reduce no-shows and last-minute cancellations by collecting deposits and sending email reminders, with WhatsApp reminders available when your sender is configured and authorized.",
   },
   {
     value: "20%",
@@ -129,7 +129,7 @@ const growStats = [
 function AnnouncementBanner() {
   return (
     <div className="hidden sm:flex text-white text-center py-2.5 px-4 text-sm font-medium items-center justify-center gap-2 bg-[#000000]">
-      <span className="hidden sm:inline">New: instant invoice delivery by SMS and email.</span>
+      <span className="hidden sm:inline">Share invoices by email or WhatsApp when your sender is configured and authorized.</span>
       <span className="sm:hidden">New: instant invoicing →</span>
       <Link href="/pricing" className="underline underline-offset-2 font-semibold inline-flex items-center gap-1 opacity-90 hover:opacity-100">
         See plans <ArrowRight className="w-3 h-3" />

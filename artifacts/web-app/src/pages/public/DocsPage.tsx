@@ -126,7 +126,7 @@ const SECTIONS: DocSection[] = [
   {
     id: "notifications", title: "Notifications", icon: Bell,
     subsections: [
-      { id: "notif-sms",      title: "SMS" },
+      { id: "notif-whatsapp", title: "WhatsApp" },
       { id: "notif-email",    title: "Email" },
     ],
   },
@@ -382,8 +382,9 @@ export default function DocsPage() {
                     and a slot on the calendar.
                   </li>
                   <li>
-                    Save. The customer gets an SMS confirmation, and the booking shows up on
-                    every advisor's dashboard.
+                    Save. The customer can receive an email confirmation, or a WhatsApp confirmation
+                    when WhatsApp notifications are enabled and your sender is authorized. The booking
+                    shows up on every advisor's dashboard.
                   </li>
                 </Steps>
                 <Note kind="success">
@@ -452,9 +453,9 @@ export default function DocsPage() {
 
                 <SubHeading id="bookings-confirmations" title="Confirmations & reminders" />
                 <p>
-                  When a booking is created, the customer gets a confirmation message via the
-                  channel they prefer (SMS or email). A reminder goes out 24 hours
-                  before the appointment.
+                  When a booking is created, a confirmation can be sent by email or by WhatsApp
+                  when the notification is enabled and your sender is authorized. Reminders can
+                  also be configured to go out 24 hours before the appointment.
                 </p>
               </Section>
 
@@ -551,7 +552,8 @@ export default function DocsPage() {
 
                 <SubHeading id="quote-approval" title="Customer approval" />
                 <p>
-                  Send the quote via SMS or email. The customer opens a private link
+                  Send the quote by email or by WhatsApp when your sender is configured and authorized.
+                  The customer opens a private link
                   and approves or rejects each line individually. You see the result in real time —
                   no phone calls required.
                 </p>
@@ -653,7 +655,7 @@ export default function DocsPage() {
                 <SubHeading id="settings-comms" title="Branding & comms" />
                 <p>
                   Upload your logo, set your brand colour, and customise the templates used for
-                  SMS and email messages.
+                  WhatsApp and email messages. WhatsApp delivery requires an authorized sender.
                 </p>
 
                 <SubHeading id="settings-billing" title="Billing & plan" />
@@ -688,11 +690,11 @@ export default function DocsPage() {
 
               {/* NOTIFICATIONS */}
               <Section id="notifications" title="Notifications" eyebrow="Customer comms">
-                <SubHeading id="notif-sms" title="SMS" />
+                <SubHeading id="notif-whatsapp" title="WhatsApp" />
                 <p>
-                  SMS is the primary channel for booking confirmations, quote approvals and
-                  invoice delivery. Per-message charges apply on usage above the included
-                  monthly allowance.
+                  Configure which events can trigger WhatsApp messages in communication settings.
+                  Messages can be delivered only when WhatsApp is enabled and your sender is
+                  authorized; availability may depend on sender setup.
                 </p>
 
                 <SubHeading id="notif-email" title="Email" />

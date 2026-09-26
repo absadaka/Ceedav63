@@ -7,7 +7,6 @@ import { cn } from "@/lib/utils";
 
 const ADDONS = [
   { id: "1", name: "WhatsApp Integration", description: "Send booking confirmations and updates via WhatsApp Business API.", price: 49, interval: "month", active: true, subscribers: 5, plans: ["professional", "enterprise"] },
-  { id: "2", name: "SMS Pack (500)", description: "500 outbound SMS messages per month for appointment reminders.", price: 29, interval: "month", active: true, subscribers: 8, plans: ["starter", "professional", "enterprise"] },
   { id: "3", name: "Multi-Branch", description: "Add additional workshop branches under a single tenant account.", price: 99, interval: "month/branch", active: true, subscribers: 2, plans: ["enterprise"] },
   { id: "4", name: "Advanced Reporting", description: "Custom dashboards, scheduled reports, and data exports.", price: 39, interval: "month", active: true, subscribers: 4, plans: ["professional", "enterprise"] },
   { id: "5", name: "Priority Support", description: "Dedicated support channel with 2-hour response SLA.", price: 79, interval: "month", active: false, subscribers: 0, plans: ["professional", "enterprise"] },

@@ -159,7 +159,7 @@ const PAGE_BODY: Record<string, string> = {
         <h2>The workshop journey</h2>
         <ol>
           <li><strong>Check in</strong> — Advisor creates a booking in seconds. Vehicle details auto-fill from the CRM.</li>
-          <li><strong>Quote</strong> — Drag services from catalogue. Set price. Send via SMS or email — customer approves with one tap.</li>
+          <li><strong>Quote</strong> — Drag services from catalogue. Set price. Share via WhatsApp or email — customer approves with one tap.</li>
           <li><strong>Job card</strong> — Auto-created on approval. Technician sees it on their phone. Kanban board tracks status.</li>
           <li><strong>Invoice</strong> — Generated automatically when job is marked complete. Sent to the customer in a click.</li>
         </ol>
@@ -222,10 +222,10 @@ const PAGE_BODY: Record<string, string> = {
       <section>
         <article id="bookings">
           <h2>Bookings that fit how your shop actually runs.</h2>
-          <p>Take walk-ins, phone bookings and online requests in one calendar. Assign bays, send confirmations by SMS, and turn any booking into a job in one tap.</p>
+          <p>Take walk-ins, phone bookings and online requests in one calendar. Assign bays, share confirmations via WhatsApp, and turn any booking into a job in one tap.</p>
           <ul>
             <li>Day, week and bay views with drag-to-reschedule</li>
-            <li>SMS &amp; email confirmations and reminders</li>
+            <li>WhatsApp &amp; email confirmations and reminders</li>
             <li>Convert a booking to a service job in one click</li>
             <li>Block off bays for breaks, training or downtime</li>
           </ul>
@@ -242,7 +242,7 @@ const PAGE_BODY: Record<string, string> = {
         </article>
         <article id="quick-repair">
           <h2>Quick repairs without the paperwork.</h2>
-          <p>For oil changes, tyre swaps and small jobs that don't need a full inspection. Add parts, share a quote by SMS, get it approved and invoice — all in under a minute.</p>
+          <p>For oil changes, tyre swaps and small jobs that don't need a full inspection. Add parts, share a quote by WhatsApp, get it approved and invoice — all in under a minute.</p>
           <ul>
             <li>Lightweight workflow: parts → quote → invoice</li>
             <li>Reusable service catalogue with pre-set prices</li>
@@ -252,7 +252,7 @@ const PAGE_BODY: Record<string, string> = {
         </article>
         <article id="quotations">
           <h2>Quotations your customers actually understand.</h2>
-          <p>Build itemised estimates with parts, labour, tax and discounts. Share via SMS or email and watch in real time as the customer approves or rejects each line.</p>
+          <p>Build itemised estimates with parts, labour, tax and discounts. Share via WhatsApp or email and watch in real time as the customer approves or rejects each line.</p>
           <ul>
             <li>Drag-and-drop line items with VAT/tax handled automatically</li>
             <li>Customer-facing approval page with line-level accept/reject</li>
@@ -272,7 +272,7 @@ const PAGE_BODY: Record<string, string> = {
         </article>
         <article id="invoices">
           <h2>Invoices that match the work you actually did.</h2>
-          <p>Auto-generated from approved quotes and completed jobs, with VAT, discounts and deposits handled. Share branded PDFs over SMS or email in a click.</p>
+          <p>Auto-generated from approved quotes and completed jobs, with VAT, discounts and deposits handled. Share branded PDFs over WhatsApp or email in a click.</p>
           <ul>
             <li>Auto-sync with the related job and quotation</li>
             <li>PDF and HTML versions on a tenant-branded template</li>
@@ -323,7 +323,7 @@ const PAGE_BODY: Record<string, string> = {
         </article>
         <article id="auto-detailing">
           <h2>For detailing studios and ceramic coating shops.</h2>
-          <p>Package your services, schedule by bay and capture the perfect before/after gallery for every customer — ready to share by SMS, email or social.</p>
+          <p>Package your services, schedule by bay and capture the perfect before/after gallery for every customer — ready to share by WhatsApp, email or social.</p>
           <ul>
             <li>Service packages: wash, polish, paint correction, coating</li>
             <li>Photo galleries attached to every job</li>
@@ -347,7 +347,7 @@ const PAGE_BODY: Record<string, string> = {
           <ul>
             <li>One-tap oil + filter packages with set prices</li>
             <li>Walk-in friendly check-in (no booking required)</li>
-            <li>Service stickers and next-due reminders by SMS</li>
+            <li>Service stickers and next-due reminders via WhatsApp</li>
             <li>Daily takings report at the end of every shift</li>
           </ul>
         </article>
@@ -406,7 +406,7 @@ const PAGE_BODY: Record<string, string> = {
       <section>
         <h2>A digital platform built for car services — not adapted from something else.</h2>
         <p>Most workshop software was designed in the West, for Western workflows, and bolted onto the Gulf market as an afterthought. Businesses here deserve software that understands how they actually work — Arabic-speaking clients, WhatsApp-first communication, the way a booking flows from inspection to quotation to job to invoice in a single visit.</p>
-        <p>We're building the operating system for automotive service businesses across the Gulf and beyond. Every feature we ship — bookings, job tracking, live inspections, instant invoicing, customer comms via SMS and WhatsApp — comes from watching real shops and listening to what they actually need.</p>
+        <p>We're building the operating system for automotive service businesses across the Gulf and beyond. Every feature we ship — bookings, job tracking, live inspections, instant invoicing, customer comms via WhatsApp — comes from watching real shops and listening to what they actually need.</p>
       </section>
       <section>
         <h2>Our principles</h2>

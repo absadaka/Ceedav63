@@ -30,10 +30,10 @@ const FEATURES: Feature[] = [
     eyebrow: "Front desk",
     title: "Bookings that fit how your shop actually runs.",
     description:
-      "Take walk-ins, phone bookings and online requests in one calendar. Assign bays, send confirmations by SMS, and turn any booking into a job in one tap.",
+      "Take walk-ins, phone bookings and online requests in one calendar. Assign bays, send email confirmations or WhatsApp confirmations when your sender is configured and authorized, and turn any booking into a job in one tap.",
     bullets: [
       "Day, week and bay views with drag-to-reschedule",
-      "SMS & email confirmations and reminders",
+      "Email confirmations and reminders, with WhatsApp available when your sender is configured and authorized",
       "Convert a booking to a service job in one click",
       "Block off bays for breaks, training or downtime",
     ],
@@ -62,7 +62,7 @@ const FEATURES: Feature[] = [
     eyebrow: "Express lane",
     title: "Quick repairs without the paperwork.",
     description:
-      "For oil changes, tyre swaps and small jobs that don't need a full inspection. Add parts, share a quote by SMS, get it approved and invoice — all in under a minute.",
+      "For oil changes, tyre swaps and small jobs that don't need a full inspection. Add parts, share a quote by email or WhatsApp when your sender is configured and authorized, get it approved and invoice — all in under a minute.",
     bullets: [
       "Lightweight workflow: parts → quote → invoice",
       "Reusable service catalogue with pre-set prices",
@@ -78,7 +78,7 @@ const FEATURES: Feature[] = [
     eyebrow: "Sales",
     title: "Quotations your customers actually understand.",
     description:
-      "Build itemised estimates with parts, labour, tax and discounts. Share via SMS or email and watch in real time as the customer approves or rejects each line.",
+      "Build itemised estimates with parts, labour, tax and discounts. Share via email or WhatsApp when your sender is configured and authorized, then watch in real time as the customer approves or rejects each line.",
     bullets: [
       "Drag-and-drop line items with VAT/tax handled automatically",
       "Customer-facing approval page with line-level accept/reject",
@@ -110,7 +110,7 @@ const FEATURES: Feature[] = [
     eyebrow: "Billing",
     title: "Invoices that match the work you actually did.",
     description:
-      "Auto-generated from approved quotes and completed jobs, with VAT, discounts and deposits handled. Share branded PDFs over SMS or email in a click.",
+      "Auto-generated from approved quotes and completed jobs, with VAT, discounts and deposits handled. Share branded PDFs by email or WhatsApp when your sender is configured and authorized.",
     bullets: [
       "Auto-sync with the related job and quotation",
       "PDF and HTML versions on a tenant-branded template",
@@ -593,7 +593,7 @@ function InvoicesVisual() {
           ))}
         </div>
         <div className="flex items-center gap-2 text-[11px] text-foreground/60">
-          <Clock className="h-3 w-3" /> Sent · SMS · 2 days ago
+          <Clock className="h-3 w-3" /> Sent · WhatsApp · 2 days ago
         </div>
       </div>
     </div>

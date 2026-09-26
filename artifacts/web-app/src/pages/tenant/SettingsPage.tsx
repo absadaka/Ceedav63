@@ -57,7 +57,7 @@ const CARDS: Card[] = [
   },
   {
     title: "Communications",
-    description: "Email, SMS and notification trigger configuration.",
+    description: "Email, WhatsApp and notification trigger configuration.",
     href: "/settings/comms",
     icon: MessageSquare,
     iconBg: "bg-sky-50",

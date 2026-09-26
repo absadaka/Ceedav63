@@ -25,7 +25,7 @@ const SLIDES = [
   {
     url: "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=1400&q=85&auto=format&fit=crop",
     headline: "Get paid faster",
-    sub: "Send invoices via WhatsApp. Collect payment online.",
+    sub: "Share invoices by WhatsApp when your sender is configured and authorized. Collect payment online.",
   },
 ];
 

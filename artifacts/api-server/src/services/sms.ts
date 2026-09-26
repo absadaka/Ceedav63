@@ -9,7 +9,7 @@ import {
   type NotificationsConfig,
 } from "@workspace/db";
 import { and, eq } from "drizzle-orm";
-import { sendBirdSms, sendBirdWhatsApp } from "./birdClient";
+import { sendBirdWhatsApp } from "./birdClient";
 
 /* ─────────────────────────────────────────────────────────────────────────
    GATING — per-tenant integration on/off + per-event channel toggle
@@ -17,7 +17,7 @@ import { sendBirdSms, sendBirdWhatsApp } from "./birdClient";
 
 async function isTenantChannelEnabled(
   tenantId: string,
-  channel: "sms" | "whatsapp",
+  channel: "whatsapp",
 ): Promise<boolean> {
   const [row] = await db
     .select({ enabled: integrationsTable.enabled })
@@ -115,16 +115,10 @@ export type SendResult =
   | { success: true; sid: string }
   | { success: false; reason: string };
 
-export async function sendSms(params: SendCommonParams & { to: string; body: string; tenantId: string }): Promise<SendResult> {
-  return sendViaBird({ ...params, channel: "sms" });
-}
-
 export async function sendWhatsApp(params: SendCommonParams & { to: string; body: string; tenantId: string }): Promise<SendResult> {
-  return sendViaBird({ ...params, channel: "whatsapp" });
-}
-
-async function sendViaBird(p: SendCommonParams & { channel: "sms" | "whatsapp" }): Promise<SendResult> {
-  const { channel, to, body, tenantId, event, skipGating } = p;
+  const { to, body, tenantId, event, skipGating } = params;
+  const channel = "whatsapp" as const;
+  const p = { ...params, channel };
   const tag = `[${channel}]`;
 
   // 1) Integration on/off
@@ -151,9 +145,7 @@ async function sendViaBird(p: SendCommonParams & { channel: "sms" | "whatsapp" }
   const toFmt = normalizePhone(to);
 
   try {
-    const message = channel === "sms"
-      ? await sendBirdSms(toFmt, body)
-      : await sendBirdWhatsApp(toFmt, body);
+    const message = await sendBirdWhatsApp(toFmt, body);
     console.log(`${tag} accepted by Bird for ${to}: ID=${message.id}`);
     await logCustomerMessage({ ...logMeta(p), status: "sent", providerMessageId: message.id });
     return { success: true, sid: message.id };

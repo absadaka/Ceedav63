@@ -516,11 +516,6 @@ const DEFAULT_FLAGS = [
     description: "Enable multiple workshop branches per tenant account",
   },
   {
-    key: "sms_notifications",
-    label: "SMS Notifications",
-    description: "Enable Twilio SMS for booking reminders and status updates",
-  },
-  {
     key: "public_site",
     label: "Public Booking Site",
     description: "Customer-facing public booking and quote request pages",
@@ -535,10 +530,10 @@ router.get("/admin/flags", async (_req, res) => {
       DEFAULT_FLAGS.map((f) => ({ ...f, enabled: false, rollout_pct: "0" })),
     ).onConflictDoNothing();
     const seeded = await db.select().from(featureFlagsTable).orderBy(featureFlagsTable.key);
-    return res.json({ flags: seeded });
+    return res.json({ flags: seeded.filter((flag) => flag.key !== "sms_notifications") });
   }
 
-  return res.json({ flags });
+  return res.json({ flags: flags.filter((flag) => flag.key !== "sms_notifications") });
 });
 
 /* ─────────────────────────────────────────────────────────────────────────
@@ -547,6 +542,7 @@ router.get("/admin/flags", async (_req, res) => {
 ───────────────────────────────────────────────────────────────────────── */
 router.patch("/admin/flags/:key", async (req, res) => {
   const { key } = req.params;
+  if (key === "sms_notifications") return res.status(400).json({ error: "SMS notifications are no longer supported" });
   const { enabled, rollout_pct } = req.body as { enabled?: boolean; rollout_pct?: string };
 
   const patch: Record<string, unknown> = { updated_at: new Date() };

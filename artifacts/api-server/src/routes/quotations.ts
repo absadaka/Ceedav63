@@ -12,7 +12,7 @@ import { retryOnSeqConflict, withTenantSeqLock } from "../lib/seqInsert.js";
 import { quoteAdvancePaymentsTable } from "@workspace/db";
 import { syncDraftInvoicesForQuotation } from "./invoices.js";
 import { sendEmail, quotationEmailHtml, generateQuoteActionToken, verifyQuoteActionToken, quoteActionResultHtml, absoluteAssetUrl } from "../services/email.js";
-import { sendSms, sendWhatsApp, quotationSmsBody } from "../services/sms.js";
+import { sendWhatsApp, quotationSmsBody } from "../services/sms.js";
 import { quotationPdfHtml } from "../services/pdfTemplates.js";
 import { getUncachableStripeClient } from "../services/stripeClient.js";
 import { createDocToken, verifyDocToken, createPaymentReceiptToken } from "../lib/docToken.js";
@@ -1190,6 +1190,13 @@ ${quotation.notes ? `<div style="margin-top:24px;padding:14px 16px;background:#f
 /* ─── POST /quotations/:id/send ───────────────────────────────────────────── */
 router.post("/:id/send", async (req, res) => {
   try {
+    const requested = req.body?.channels;
+    if (requested !== undefined && (typeof requested !== "object" || requested === null || Array.isArray(requested)
+      || Object.keys(requested).some((key) => !["email", "whatsapp"].includes(key))
+      || (requested.email !== true && requested.whatsapp !== true))) {
+      return res.status(400).json({ error: "Select email or WhatsApp; SMS is not supported" });
+    }
+    const channels = requested ?? { email: true, whatsapp: true };
     const slug   = (req.query.tenant as string) ?? "demo-workshop";
     const tenant = await resolveTenant(slug);
     if (!tenant) return res.status(404).json({ error: "Tenant not found" });
@@ -1203,7 +1210,7 @@ router.post("/:id/send", async (req, res) => {
     if (!quotation) return res.status(404).json({ error: "Quotation not found" });
 
     const [client] = quotation.client_id
-      ? await db.select({ name: clientsTable.name, email: clientsTable.email, phone: clientsTable.phone })
+      ? await db.select({ name: clientsTable.name, email: clientsTable.email, phone: clientsTable.phone, whatsapp: clientsTable.whatsapp })
           .from(clientsTable).where(eq(clientsTable.id, quotation.client_id)).limit(1)
       : [null];
 
@@ -1232,7 +1239,7 @@ router.post("/:id/send", async (req, res) => {
     const approveUrl = `${baseUrl}/api/quotations/email-action?token=${approveToken}&tenant=${slug}`;
     const rejectUrl = `${baseUrl}/api/quotations/email-action?token=${rejectToken}&tenant=${slug}`;
 
-    if (client?.email) {
+    if (channels.email && client?.email) {
       const html = quotationEmailHtml({
         shopName: tenant.name ?? "Workshop",
         logoUrl: absoluteAssetUrl(tenant.logo_url),
@@ -1262,7 +1269,8 @@ router.post("/:id/send", async (req, res) => {
       });
     }
 
-    if (client?.phone) {
+    let whatsappResult: Awaited<ReturnType<typeof sendWhatsApp>> | null = null;
+    if (channels.whatsapp && (client?.whatsapp || client?.phone)) {
       const smsBody = quotationSmsBody({
         shopName: tenant.name ?? "Workshop",
         quoteRef: quotation.ref,
@@ -1273,7 +1281,7 @@ router.post("/:id/send", async (req, res) => {
         rejectUrl,
       });
       const meta = {
-        to: client.phone,
+        to: client.whatsapp || client.phone!,
         body: smsBody,
         tenantId: tenant.id,
         event: "quote" as const,
@@ -1281,11 +1289,16 @@ router.post("/:id/send", async (req, res) => {
         relatedType: "quotation" as const,
         relatedId: quotation.id,
       };
-      await sendSms(meta);
-      await sendWhatsApp(meta);
+      whatsappResult = await sendWhatsApp(meta);
     }
 
-    res.json({ quotation, sent: true, emailSent: emailResult?.success ?? false });
+    res.json({
+      quotation, sent: true, emailSent: emailResult?.success ?? false,
+      whatsappSent: whatsappResult?.success ?? false,
+      whatsappError: channels.whatsapp && !whatsappResult
+        ? "Customer has no WhatsApp or phone number"
+        : whatsappResult && !whatsappResult.success ? whatsappResult.reason : null,
+    });
   } catch (e: any) {
     console.error("POST /quotations/:id/send", e);
     res.status(500).json({ error: e.message });

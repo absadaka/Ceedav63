@@ -81,7 +81,7 @@ const SOLUTIONS: Solution[] = [
     eyebrow: "Detailing & Ceramic",
     title: "For detailing studios and ceramic coating shops.",
     description:
-      "Package your services, schedule by bay and capture the perfect before/after gallery for every customer — ready to share by SMS, email or social.",
+      "Package your services, schedule by bay and capture the perfect before/after gallery for every customer — ready to share by email, social or WhatsApp when your sender is configured and authorized.",
     bullets: [
       "Service packages: wash, polish, paint correction, coating",
       "Photo galleries attached to every job",
@@ -123,7 +123,7 @@ const SOLUTIONS: Solution[] = [
     bullets: [
       "One-tap oil + filter packages with set prices",
       "Walk-in friendly check-in (no booking required)",
-      "Service stickers and next-due reminders by SMS",
+      "Service stickers and next-due reminders by email, with WhatsApp available when your sender is configured and authorized",
       "Daily takings report at the end of every shift",
     ],
     icon: Droplets,
@@ -219,7 +219,7 @@ const SOLUTIONS: Solution[] = [
       "Calendar with travel time between jobs",
       "Mobile-first job cards on the technician app",
       "On-site photos, signatures and digital invoices",
-      "Send branded invoices by SMS or email on the spot",
+      "Send branded invoices by email or WhatsApp when your sender is configured and authorized",
     ],
     icon: MapPin,
     accent: "bg-cyan-50",

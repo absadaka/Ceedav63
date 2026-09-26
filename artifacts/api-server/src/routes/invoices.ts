@@ -11,7 +11,7 @@ import {
 import { getCachedTenantBySlug } from "../lib/authCache.js";
 import { retryOnSeqConflict, withTenantSeqLock, type SeqTx } from "../lib/seqInsert.js";
 import { sendEmail, invoiceEmailHtml, absoluteAssetUrl } from "../services/email.js";
-import { sendSms, sendWhatsApp, invoiceSmsBody } from "../services/sms.js";
+import { sendWhatsApp, invoiceSmsBody } from "../services/sms.js";
 import { getUncachableStripeClient } from "../services/stripeClient.js";
 import { invoicePdfHtml } from "../services/pdfTemplates.js";
 import { createDocToken, verifyDocToken, createPaymentReceiptToken } from "../lib/docToken.js";
@@ -948,6 +948,13 @@ router.post("/:id/sync", async (req, res) => {
 ─────────────────────────────────────────────────────────────────────────── */
 router.post("/:id/send", async (req, res) => {
   try {
+    const requested = req.body?.channels;
+    if (requested !== undefined && (typeof requested !== "object" || requested === null || Array.isArray(requested)
+      || Object.keys(requested).some((key) => !["email", "whatsapp"].includes(key))
+      || (requested.email !== true && requested.whatsapp !== true))) {
+      return res.status(400).json({ error: "Select email or WhatsApp; SMS is not supported" });
+    }
+    const channels = requested ?? { email: true, whatsapp: true };
     const slug   = (req.query.tenant as string) ?? "demo-workshop";
     const tenant = await resolveTenant(slug);
     if (!tenant) return res.status(404).json({ error: "Tenant not found" });
@@ -960,7 +967,7 @@ router.post("/:id/send", async (req, res) => {
     if (!inv) return res.status(404).json({ error: "Invoice not found" });
 
     const [client] = inv.client_id
-      ? await db.select({ name: clientsTable.name, email: clientsTable.email, phone: clientsTable.phone })
+      ? await db.select({ name: clientsTable.name, email: clientsTable.email, phone: clientsTable.phone, whatsapp: clientsTable.whatsapp })
           .from(clientsTable).where(eq(clientsTable.id, inv.client_id)).limit(1)
       : [null];
 
@@ -1014,7 +1021,7 @@ router.post("/:id/send", async (req, res) => {
       jobReportNotes = rNotes.map(n => n.note);
     }
 
-    if (client?.email) {
+    if (channels.email && client?.email) {
       const html = invoiceEmailHtml({
         shopName: tenant.name,
         logoUrl: absoluteAssetUrl(tenant.logo_url),
@@ -1043,7 +1050,8 @@ router.post("/:id/send", async (req, res) => {
       });
     }
 
-    if (client?.phone) {
+    let whatsappResult: Awaited<ReturnType<typeof sendWhatsApp>> | null = null;
+    if (channels.whatsapp && (client?.whatsapp || client?.phone)) {
       const smsBody = invoiceSmsBody({
         shopName: tenant.name,
         invoiceRef: inv.ref,
@@ -1055,7 +1063,7 @@ router.post("/:id/send", async (req, res) => {
         advanceFromQuotation: inv.advance_from_quotation ?? null,
       });
       const meta = {
-        to: client.phone,
+          to: client.whatsapp || client.phone!,
         body: smsBody,
         tenantId: tenant.id,
         event: "invoice" as const,
@@ -1063,11 +1071,16 @@ router.post("/:id/send", async (req, res) => {
         relatedType: "invoice" as const,
         relatedId: inv.id,
       };
-      await sendSms(meta);
-      await sendWhatsApp(meta);
+        whatsappResult = await sendWhatsApp(meta);
     }
 
-    return res.json({ invoice: inv, emailSent: emailResult?.success ?? false });
+    return res.json({
+      invoice: inv, emailSent: emailResult?.success ?? false,
+      whatsappSent: whatsappResult?.success ?? false,
+      whatsappError: channels.whatsapp && !whatsappResult
+        ? "Customer has no WhatsApp or phone number"
+        : whatsappResult && !whatsappResult.success ? whatsappResult.reason : null,
+    });
   } catch (err) {
     console.error("POST /invoices/:id/send", err);
     return res.status(500).json({ error: "Internal server error" });
