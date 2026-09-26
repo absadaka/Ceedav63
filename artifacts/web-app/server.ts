@@ -53,6 +53,13 @@ const ROUTE_META: Record<string, RouteMeta> = {
     canonical: "https://www.ceeda.me/pricing",
     ogImage: DEFAULT_OG_IMAGE,
   },
+  "/demo": {
+    title: "Request a Product Demo — ceeda Workshop Software",
+    description:
+      "See how ceeda helps independent workshops manage bookings, jobs, customers and invoices. Share your details and request a preferred demo time in Dubai.",
+    canonical: "https://www.ceeda.me/demo",
+    ogImage: DEFAULT_OG_IMAGE,
+  },
   "/features": {
     title: "Features — ceeda Garage Management Software",
     description:
@@ -477,6 +484,12 @@ const PAGE_BODY: Record<string, string> = {
         <a href="/legal#terms">Terms of Service</a>
         <a href="/legal#privacy">Privacy Policy</a>
       </nav>
+    </main>`,
+  "/demo": `
+    <main>
+      <h1>Request a ceeda product demo</h1>
+      <p>Tell us about your workshop and request a preferred time for a one-to-one walkthrough of ceeda. Demo requests are reviewed before a meeting is confirmed.</p>
+      <a href="/demo">Request a demo</a>
     </main>`,
 };
 

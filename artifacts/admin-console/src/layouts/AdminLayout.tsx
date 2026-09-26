@@ -85,6 +85,7 @@ const adminSections: NavSection[] = [
     title: "Support",
     items: [
       { label: "Impersonate",   href: "/impersonate", icon: UserSearch, roles: SUPPORT_ROLES },
+      { label: "Demo requests", href: "/demo-requests", icon: FileText, roles: SUPPORT_ROLES },
       { label: "Tickets",       href: "/tickets",     icon: LifeBuoy,   roles: [...SUPPORT_ROLES, "platform_readonly"] },
       { label: "System Health", href: "/health",      icon: Activity,   roles: [...SUPPORT_ROLES, "platform_readonly"] },
     ],
@@ -128,6 +129,7 @@ export const ROUTE_ROLES: Record<string, PlatformRole[]> = {
   "/subscriptions/revenue":  FINANCE_ROLES,
   "/subscriptions/churn":    FINANCE_ROLES,
   "/impersonate":            SUPPORT_ROLES,
+  "/demo-requests":          SUPPORT_ROLES,
   "/tickets":                [...SUPPORT_ROLES, "platform_readonly"],
   "/health":                 [...SUPPORT_ROLES, "platform_readonly"],
   "/analytics/traffic":      [...FINANCE_ROLES, "platform_readonly"],

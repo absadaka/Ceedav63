@@ -9,3 +9,4 @@
 - [Tenant plan column is text](tenant-plan-column.md) — tenants.plan is free-form text validated against plan_catalog; never reintroduce a hard-coded plan enum/union
 - [Unpatched image-size advisories](image-size-security-fork.md) — upstream has no fixed release for its infinite-loop CVEs; keep the compatible security fork
 - [Bird regional messaging API](bird-regional-messaging.md) — use regional Platform API endpoints for bk_* keys; legacy workspace/channel routes are incompatible
+- [Apollo demo scheduling](apollo-demo-scheduling.md) — locally chosen demo times are preferences, not bookings, until a live Apollo Meetings calendar reserves them

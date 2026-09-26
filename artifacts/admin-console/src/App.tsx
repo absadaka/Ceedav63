@@ -15,6 +15,7 @@ import FlagsPage from "@/pages/FlagsPage";
 import ImpersonatePage from "@/pages/ImpersonatePage";
 import SystemHealthPage from "@/pages/SystemHealthPage";
 import SupportTicketsPage from "@/pages/SupportTicketsPage";
+import DemoRequestsPage from "@/pages/DemoRequestsPage";
 import PlansPage from "@/pages/subscriptions/PlansPage";
 import CouponsPage from "@/pages/subscriptions/CouponsPage";
 import InvoiceHistoryPage from "@/pages/subscriptions/InvoiceHistoryPage";
@@ -98,6 +99,7 @@ function ProtectedRouter() {
         <GuardedRoute path="/flags"       component={FlagsPage} />
         <GuardedRoute path="/impersonate" component={ImpersonatePage} />
         <GuardedRoute path="/tickets"     component={SupportTicketsPage} />
+        <GuardedRoute path="/demo-requests" component={DemoRequestsPage} />
         <GuardedRoute path="/health"      component={SystemHealthPage} />
         <GuardedRoute path="/subscriptions/plans"    component={PlansPage} />
         <GuardedRoute path="/subscriptions/coupons"  component={CouponsPage} />

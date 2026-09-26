@@ -25,6 +25,7 @@ const LegalPage     = lazy(() => import("@/pages/public/LegalPage"));
 const AboutPage     = lazy(() => import("@/pages/public/AboutPage"));
 const AuthPage      = lazy(() => import("@/pages/public/AuthPage"));
 const RegisterPage  = lazy(() => import("@/pages/public/RegisterPage"));
+const DemoPage      = lazy(() => import("@/pages/public/DemoPage"));
 
 // Tenant auth pages (/:tenant/*)
 const TenantLoginPage    = lazy(() => import("@/pages/auth/TenantLoginPage"));
@@ -104,7 +105,7 @@ const queryClient = new QueryClient({
 
 /* ─── Route zone detection ───────────────────────────────────────────────── */
 
-const PUBLIC_PATHS = ["/", "/pricing", "/features", "/solutions", "/legal", "/about", "/docs", "/auth", "/register"];
+const PUBLIC_PATHS = ["/", "/pricing", "/features", "/solutions", "/legal", "/about", "/docs", "/auth", "/register", "/demo"];
 
 const LEGACY_APP_PREFIXES = [
   "dashboard", "customers", "clients", "vehicles", "bookings", "inspections", "quotations", "jobs",
@@ -300,6 +301,7 @@ function AppRouter() {
           <Route path="/docs"      component={DocsPage} />
           <Route path="/legal"     component={LegalPage} />
           <Route path="/about"     component={AboutPage} />
+          <Route path="/demo"      component={DemoPage} />
           <Route component={NotFoundPage} />
         </Switch>
       </Suspense>
@@ -318,7 +320,7 @@ function RoleRedirect({ tenantSlug, role }: { tenantSlug?: string; role?: string
   return null;
 }
 
-export default function App() {
+function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
@@ -330,3 +332,5 @@ export default function App() {
     </QueryClientProvider>
   );
 }
+
+export default App;

@@ -11,6 +11,24 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /demo-requests:
+    post:
+      operationId: requestDemo
+      summary: Request a Ceeda product demo
+      description: Saves a lead and preferred meeting time. This does not confirm a calendar booking.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DemoRequestInput"
+      responses:
+        "201":
+          description: Demo request received
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DemoRequestReceipt"
   /healthz:
     get:
       operationId: healthCheck
@@ -26,6 +44,26 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    DemoRequestInput:
+      type: object
+      required: [name, email, phone, workshop, preferredAt, consent]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 120 }
+        email: { type: string, maxLength: 254 }
+        phone: { type: string, minLength: 7, maxLength: 30 }
+        workshop: { type: string, minLength: 2, maxLength: 160 }
+        teamSize: { type: string, maxLength: 40 }
+        notes: { type: string, maxLength: 1000 }
+        preferredAt: { type: string, format: date-time }
+        consent: { type: boolean, const: true }
+        website: { type: string, maxLength: 200 }
+    DemoRequestReceipt:
+      type: object
+      required: [id, status, preferredAt]
+      properties:
+        id: { type: string }
+        status: { type: string, enum: [requested] }
+        preferredAt: { type: string, format: date-time }
     HealthStatus:
       type: object
       properties:

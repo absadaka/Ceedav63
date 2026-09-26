@@ -7,6 +7,7 @@ import googleAuthRouter from "./routes/authGoogle.js";
 import { handleStripeWebhook } from "./routes/stripeWebhook.js";
 import paymentSuccessRouter from "./routes/paymentSuccess.js";
 import advanceSuccessRouter from "./routes/advanceSuccess.js";
+import demoRequestsRouter from "./routes/demoRequests.js";
 import { tenantMiddleware } from "./middleware/requireTenant.js";
 
 const app: Express = express();
@@ -29,6 +30,7 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Public routes (no tenant middleware)
+app.use("/api", demoRequestsRouter);
 app.use("/api/payment-success", paymentSuccessRouter);
 app.use("/api/advance-success", advanceSuccessRouter);
 
