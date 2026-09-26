@@ -129,7 +129,7 @@ export default function AboutPage() {
             <p className="text-foreground/70 leading-relaxed text-lg">
               We're building the operating system for automotive service businesses
               across the Gulf and beyond. Every feature we ship — bookings, job tracking,
-              live inspections, instant invoicing, customer comms via SMS and WhatsApp —
+              live inspections, instant invoicing, customer comms via email and WhatsApp when configured and authorized —
               comes from watching real shops and listening to what they actually need.
             </p>
           </div>

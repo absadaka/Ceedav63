@@ -104,6 +104,7 @@ router.get("/settings", async (req: AuthRequest, res) => {
 
   const integrationMap: Record<string, object> = {};
   for (const intg of integrations) {
+    if (intg.type === "sms") continue; // Preserve historical settings without offering SMS.
     const cfg = (intg.config ?? {}) as Record<string, string>;
     integrationMap[intg.type] = {
       enabled: intg.enabled,
@@ -340,7 +341,7 @@ router.patch("/settings/comms", async (req: AuthRequest, res) => {
   const tenant = await getTenant(slug);
   if (!tenant) return res.status(404).json({ error: "Tenant not found" });
 
-  const { email_from_name, email_reply_to, sms_sender_id, notifications } = req.body;
+  const { email_from_name, email_reply_to, notifications } = req.body;
 
   // Light validation for notifications shape
   let notifPayload: object | undefined;
@@ -349,7 +350,7 @@ router.patch("/settings/comms", async (req: AuthRequest, res) => {
       return res.status(400).json({ error: "notifications must be an object" });
     }
     const allowedEvents = new Set(["booking_confirmation", "job_status", "invoice", "quote", "reminder"]);
-    const allowedChannels = new Set(["email", "sms", "whatsapp"]);
+    const allowedChannels = new Set(["email", "whatsapp"]);
     const cleaned: Record<string, Record<string, boolean>> = {};
     for (const [evt, chs] of Object.entries(notifications)) {
       if (!allowedEvents.has(evt) || typeof chs !== "object" || chs === null) continue;
@@ -367,7 +368,6 @@ router.patch("/settings/comms", async (req: AuthRequest, res) => {
     .set({
       ...(email_from_name !== undefined && { email_from_name }),
       ...(email_reply_to  !== undefined && { email_reply_to }),
-      ...(sms_sender_id   !== undefined && { sms_sender_id }),
       ...(notifPayload    !== undefined && { notifications: notifPayload }),
       updated_at: new Date(),
     })
@@ -385,7 +385,7 @@ router.patch("/settings/integrations/:type", async (req: AuthRequest, res) => {
   if (!slug) return res.status(400).json({ error: "tenant required" });
 
   const { type } = req.params;
-  if (!["stripe", "whatsapp", "sms"].includes(type)) {
+  if (!["stripe", "whatsapp"].includes(type)) {
     return res.status(400).json({ error: "Invalid integration type" });
   }
 

@@ -256,12 +256,12 @@ function SendPaymentLinkDialog({ invoiceRef, clientName, open, onClose }: {
             <ExternalLink className="w-8 h-8 mx-auto text-muted-foreground/30" />
             <p className="text-sm font-medium text-muted-foreground">Stripe payment link</p>
             <p className="text-xs text-muted-foreground/60">
-              Stripe integration is abstracted and ready. Connect your Stripe account in Settings → Payments to enable online payment links via WhatsApp or email.
+              Stripe integration is abstracted and ready. Connect your Stripe account in Settings → Payments to enable online payment links via email or WhatsApp when your sender is configured and authorized.
             </p>
           </div>
           <div className="flex gap-2">
             <Button variant="outline" className="flex-1 gap-1.5" disabled>
-              <Send className="w-3.5 h-3.5" />Send via WhatsApp
+              <Send className="w-3.5 h-3.5" />WhatsApp (when authorized)
             </Button>
             <Button variant="outline" className="flex-1 gap-1.5" disabled>
               <Send className="w-3.5 h-3.5" />Send via email
@@ -297,10 +297,15 @@ export default function InvoiceDetailPage() {
   const sendMutation = useMutation({
     mutationFn: () => fetch(`${API}/api/invoices/${id}/send?tenant=${TENANT}`, { method: "POST" })
       .then(r => { if (!r.ok) throw new Error(); return r.json(); }),
-    onSuccess: () => {
+    onSuccess: (result) => {
       qc.invalidateQueries({ queryKey: ["invoice", id] });
       qc.invalidateQueries({ queryKey: ["invoices"] });
-      toast.success("Invoice marked as sent");
+      if (result.emailSent || result.whatsappSent) {
+        toast.success(result.whatsappSent ? "Invoice accepted by WhatsApp" : "Invoice emailed to customer");
+      } else {
+        toast.error(result.whatsappError ?? "Invoice was not delivered to any channel");
+      }
+      if (result.whatsappError && result.emailSent) toast.error(`WhatsApp not sent: ${result.whatsappError}`);
     },
     onError: () => toast.error("Failed to update status"),
   });

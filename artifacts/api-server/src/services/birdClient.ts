@@ -19,7 +19,7 @@ function requireConfig(name: string): string {
 }
 
 async function sendBirdMessage(
-  path: "/sms/messages" | "/whatsapp/messages",
+  path: "/whatsapp/messages",
   payload: Record<string, unknown>,
 ): Promise<{ id: string }> {
   const accessKey = requireConfig("BIRD_ACCESS_KEY");
@@ -59,15 +59,6 @@ async function sendBirdMessage(
 
   if (!result.id) throw new Error("bird_response_missing_message_id");
   return { id: result.id };
-}
-
-export async function sendBirdSms(to: string, body: string): Promise<{ id: string }> {
-  return sendBirdMessage("/sms/messages", {
-    to,
-    from: requireConfig("BIRD_SMS_SENDER"),
-    text: body,
-    category: "transactional",
-  });
 }
 
 export async function sendBirdWhatsApp(to: string, body: string): Promise<{ id: string }> {

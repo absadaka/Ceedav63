@@ -183,7 +183,7 @@ vi.mock("../lib/seqInsert.js", () => ({
   withTenantSeqLock:  vi.fn((_: unknown, fn: () => unknown) => fn()),
 }));
 vi.mock("../services/sms.js", () => ({
-  sendSms: vi.fn(), sendWhatsApp: vi.fn(),
+  sendWhatsApp: vi.fn(),
   jobStatusSmsBody: vi.fn(() => ""), NOTIFIABLE_JOB_STATUSES: [],
 }));
 vi.mock("../lib/objectStorage.js", () => ({

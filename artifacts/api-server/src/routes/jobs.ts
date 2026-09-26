@@ -11,7 +11,7 @@ import {
 } from "@workspace/db";
 import { getCachedTenantBySlug } from "../lib/authCache.js";
 import { retryOnSeqConflict, withTenantSeqLock } from "../lib/seqInsert.js";
-import { sendSms, sendWhatsApp, jobStatusSmsBody, NOTIFIABLE_JOB_STATUSES } from "../services/sms.js";
+import { sendWhatsApp, jobStatusSmsBody, NOTIFIABLE_JOB_STATUSES } from "../services/sms.js";
 import { ObjectStorageService } from "../lib/objectStorage.js";
 import type { AuthRequest } from "../middleware/requireTenant.js";
 
@@ -939,12 +939,12 @@ router.post("/:id/status", async (req, res) => {
     // Notify customer on meaningful status changes (gated by tenant_settings.notifications.job_status)
     if (NOTIFIABLE_JOB_STATUSES.has(status) && status !== existing.status && job.client_id) {
       const [client] = await db
-        .select({ name: clientsTable.name, phone: clientsTable.phone })
+        .select({ name: clientsTable.name, phone: clientsTable.phone, whatsapp: clientsTable.whatsapp })
         .from(clientsTable)
         .where(eq(clientsTable.id, job.client_id))
         .limit(1);
 
-      if (client?.phone) {
+      if (client?.whatsapp || client?.phone) {
         let vehicleInfo: string | undefined;
         if (job.vehicle_id) {
           const [v] = await db
@@ -964,7 +964,7 @@ router.post("/:id/status", async (req, res) => {
           note,
         });
         const meta = {
-          to:           client.phone,
+          to:           client.whatsapp || client.phone!,
           body,
           tenantId:     tenant.id,
           event:        "job_status" as const,
@@ -973,7 +973,6 @@ router.post("/:id/status", async (req, res) => {
           relatedId:    job.id,
           sentByUserId: changed_by ?? null,
         };
-        await sendSms(meta);
         await sendWhatsApp(meta);
       }
     }

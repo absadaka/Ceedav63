@@ -4,7 +4,7 @@ import {
   Edit, Trash2, MoreHorizontal, Play, Square, UserPlus, Upload,
   Link as LinkIcon, X, Receipt, FileText, Search, ClipboardList, Pencil, ArrowRight,
   Loader2, DollarSign, Wallet, CircleX, ClipboardCheck, Eye, Calculator, Hammer, Send, Truck, Building2, CreditCard,
-  MessageSquare, Mail, Phone, RefreshCw, Download, Globe,
+  Mail, Phone, RefreshCw, Download, Globe,
 } from "lucide-react";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { createPortal } from "react-dom";
@@ -804,7 +804,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   const [detailsForm, setDetailsForm] = useState({ vin: "", mileage: "", bay: "", estCompletion: "__none", technician: "__none" });
   const [detailsSavePending, setDetailsSavePending] = useState(false);
   const [showShareInvoice, setShowShareInvoice] = useState(false);
-  const [shareChannels, setShareChannels] = useState<{ sms: boolean; whatsapp: boolean; email: boolean }>({ sms: false, whatsapp: false, email: false });
+  const [shareChannels, setShareChannels] = useState<{ whatsapp: boolean; email: boolean }>({ whatsapp: false, email: false });
   const [markPaidOpen, setMarkPaidOpen] = useState(false);
   const [markPaidInvoiceId, setMarkPaidInvoiceId] = useState<string | null>(null);
   const [markPaidMethod, setMarkPaidMethod] = useState("cash");
@@ -941,14 +941,23 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   });
 
   const sendInvoiceMutation = useMutation({
-    mutationFn: (invoiceId: string) => fetch(`${API}/api/invoices/${invoiceId}/send?tenant=${TENANT}`, {
+    mutationFn: (request: string | { invoiceId: string; channels: { whatsapp: boolean; email: boolean } }) => fetch(`${API}/api/invoices/${typeof request === "string" ? request : request.invoiceId}/send?tenant=${TENANT}`, {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(typeof request === "string" ? {} : { channels: request.channels }),
     }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
-    onSuccess: () => {
+    onSuccess: (result, request) => {
       qc.invalidateQueries({ queryKey: ["job", id] });
       qc.invalidateQueries({ queryKey: ["invoices"] });
-      moveStatus("invoiced");
-      toast.success("Invoice sent to customer");
+      if (result.emailSent || result.whatsappSent) {
+        moveStatus("invoiced");
+        toast.success(result.whatsappSent ? "Invoice accepted by WhatsApp" : "Invoice emailed to customer");
+      } else {
+        toast.error(result.whatsappError ?? "Invoice was not delivered to any channel");
+      }
+      if (typeof request !== "string" && result.whatsappError && result.emailSent) {
+        toast.error(`WhatsApp not sent: ${result.whatsappError}`);
+      }
     },
     onError: () => toast.error("Failed to send invoice"),
   });
@@ -1013,17 +1022,22 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   });
 
   const shareQuotationMutation = useMutation({
-    mutationFn: (channels: { whatsapp: boolean; sms: boolean; email: boolean }) =>
+    mutationFn: (channels: { whatsapp: boolean; email: boolean }) =>
       fetch(`${API}/api/quotations/${quotation?.id}/send?tenant=${TENANT}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ channels }),
       }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
-    onSuccess: () => {
+    onSuccess: (result) => {
       qc.invalidateQueries({ queryKey: ["job", id] });
-      toast.success("Quotation shared successfully");
+      if (result.emailSent || result.whatsappSent) {
+        toast.success(result.whatsappSent ? "Quotation accepted by WhatsApp" : "Quotation emailed to customer");
+      } else {
+        toast.error(result.whatsappError ?? "Quotation was not delivered to any channel");
+      }
+      if (result.whatsappError && result.emailSent) toast.error(`WhatsApp not sent: ${result.whatsappError}`);
       setShowShareModal(false);
-      setShareChannels({ whatsapp: false, sms: false, email: false });
+      setShareChannels({ whatsapp: false, email: false });
     },
     onError: () => toast.error("Failed to share quotation"),
   });
@@ -1567,7 +1581,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                           <button
                             onClick={() => {
                               if (hasInvoice) {
-                                setShareChannels({ sms: false, whatsapp: false, email: false });
+                                setShareChannels({ whatsapp: false, email: false });
                                 setShowShareInvoice(true);
                               } else {
                                 createInvoiceMutation.mutate();
@@ -1596,7 +1610,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                           {inv && (
                             <button
                               onClick={() => {
-                                setShareChannels({ sms: false, whatsapp: false, email: false });
+                                setShareChannels({ whatsapp: false, email: false });
                                 setShowShareInvoice(true);
                               }}
                               disabled={sendInvoiceMutation.isPending}
@@ -1698,8 +1712,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
               </DialogHeader>
               <div className="space-y-3 py-2">
                 {([
-                  { key: "sms" as const, label: "SMS", icon: <MessageSquare className="w-4 h-4" />, desc: "Send via text message" },
-                  { key: "whatsapp" as const, label: "WhatsApp", icon: <Phone className="w-4 h-4" />, desc: "Send via WhatsApp" },
+                  { key: "whatsapp" as const, label: "WhatsApp", icon: <Phone className="w-4 h-4" />, desc: "Requires an authorized sender" },
                   { key: "email" as const, label: "Email", icon: <Mail className="w-4 h-4" />, desc: "Send via email" },
                 ]).map(ch => (
                   <label
@@ -1737,11 +1750,11 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                 <Button variant="outline" size="sm" onClick={() => setShowShareInvoice(false)}>Cancel</Button>
                 <Button
                   size="sm"
-                  disabled={!shareChannels.sms && !shareChannels.whatsapp && !shareChannels.email || sendInvoiceMutation.isPending}
+                  disabled={!shareChannels.whatsapp && !shareChannels.email || sendInvoiceMutation.isPending}
                   onClick={() => {
                     const inv = (invoices as any[])[0];
                     if (inv) {
-                      sendInvoiceMutation.mutate(inv.id);
+                      sendInvoiceMutation.mutate({ invoiceId: inv.id, channels: shareChannels });
                       setShowShareInvoice(false);
                     }
                   }}
@@ -2962,7 +2975,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
       </Dialog>
 
       {/* Share Quotation Modal */}
-      <Dialog open={showShareModal} onOpenChange={(v) => { if (!v) { setShowShareModal(false); setShareChannels({ whatsapp: false, sms: false, email: false }); } }}>
+      <Dialog open={showShareModal} onOpenChange={(v) => { if (!v) { setShowShareModal(false); setShareChannels({ whatsapp: false, email: false }); } }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Share Quotation</DialogTitle>
@@ -2972,8 +2985,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
           </DialogHeader>
           <div className="space-y-3 py-2">
             {[
-              { key: "whatsapp" as const, label: "WhatsApp", desc: job.client_phone ? `Send to ${job.client_phone}` : "No phone number on file", icon: "💬", disabled: !job.client_phone },
-              { key: "sms" as const,      label: "SMS",      desc: job.client_phone ? `Send to ${job.client_phone}` : "No phone number on file", icon: "📱", disabled: !job.client_phone },
+              { key: "whatsapp" as const, label: "WhatsApp", desc: job.client_phone ? `${job.client_phone} · requires an authorized sender` : "No phone number on file", icon: "💬", disabled: !job.client_phone },
               { key: "email" as const,    label: "Email",    desc: job.client_email ? `Send to ${job.client_email}` : "No email on file",         icon: "📧", disabled: !job.client_email },
             ].map(ch => (
               <button
@@ -3002,9 +3014,9 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
             ))}
           </div>
           <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => { setShowShareModal(false); setShareChannels({ whatsapp: false, sms: false, email: false }); }}>Cancel</Button>
+            <Button variant="outline" onClick={() => { setShowShareModal(false); setShareChannels({ whatsapp: false, email: false }); }}>Cancel</Button>
             <Button
-              disabled={!shareChannels.whatsapp && !shareChannels.sms && !shareChannels.email || shareQuotationMutation.isPending}
+              disabled={!shareChannels.whatsapp && !shareChannels.email || shareQuotationMutation.isPending}
               onClick={() => shareQuotationMutation.mutate(shareChannels)}
             >
               {shareQuotationMutation.isPending ? <><Loader2 className="w-4 h-4 animate-spin mr-1.5" />Sharing…</> : "Share Quotation"}

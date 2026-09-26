@@ -1,7 +1,7 @@
 import {
   ArrowLeft, Zap, User, Car, Plus,
   Trash2, Package, CheckCircle2,
-  Search, Wrench, Receipt, Send, MessageSquare, Phone, Mail, CreditCard, RefreshCw, Download,
+  Search, Wrench, Receipt, Send, Phone, Mail, CreditCard, RefreshCw, Download,
   AlertTriangle, Wallet, Globe,
 } from "lucide-react";
 import { useState, useEffect, useRef, useCallback } from "react";
@@ -341,7 +341,7 @@ export default function QuickRepairDetailPage() {
   const [stepAdminDialog, setStepAdminDialog] = useState(false);
   const [stepAdminTarget, setStepAdminTarget] = useState<{ key: string; label: string; direction: "back" | "forward" } | null>(null);
   const [showShareInvoice, setShowShareInvoice] = useState(false);
-  const [shareChannels, setShareChannels] = useState({ sms: false, whatsapp: false, email: false });
+  const [shareChannels, setShareChannels] = useState({ whatsapp: false, email: false });
   const [markPaidOpen, setMarkPaidOpen] = useState(false);
   const [markPaidMethod, setMarkPaidMethod] = useState("cash");
   const [markPaidPending, setMarkPaidPending] = useState(false);
@@ -458,14 +458,21 @@ export default function QuickRepairDetailPage() {
   });
 
   const sendInvoiceMutation = useMutation({
-    mutationFn: (invoiceId: string) => fetch(`${API}/api/invoices/${invoiceId}/send?tenant=${TENANT}`, {
+    mutationFn: (request: string | { invoiceId: string; channels: { whatsapp: boolean; email: boolean } }) => fetch(`${API}/api/invoices/${typeof request === "string" ? request : request.invoiceId}/send?tenant=${TENANT}`, {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(typeof request === "string" ? {} : { channels: request.channels }),
     }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
-    onSuccess: () => {
+    onSuccess: (result) => {
       qc.invalidateQueries({ queryKey: ["quick-repair", id] });
       qc.invalidateQueries({ queryKey: ["invoices"] });
-      statusMut.mutate({ status: "invoiced" });
-      toast.success("Invoice sent to customer");
+      if (result.emailSent || result.whatsappSent) {
+        statusMut.mutate({ status: "invoiced" });
+        toast.success(result.whatsappSent ? "Invoice accepted by WhatsApp" : "Invoice emailed to customer");
+      } else {
+        toast.error(result.whatsappError ?? "Invoice was not delivered to any channel");
+      }
+      if (result.whatsappError && result.emailSent) toast.error(`WhatsApp not sent: ${result.whatsappError}`);
     },
     onError: () => toast.error("Failed to send invoice"),
   });
@@ -668,7 +675,7 @@ export default function QuickRepairDetailPage() {
                     className="gap-1.5"
                     onClick={() => {
                       if (hasInvoice) {
-                        setShareChannels({ sms: false, whatsapp: false, email: false });
+                        setShareChannels({ whatsapp: false, email: false });
                         setShowShareInvoice(true);
                       } else {
                         createInvoiceMutation.mutate();
@@ -691,7 +698,7 @@ export default function QuickRepairDetailPage() {
                       variant="outline"
                       className="gap-1.5"
                       onClick={() => {
-                        setShareChannels({ sms: false, whatsapp: false, email: false });
+                        setShareChannels({ whatsapp: false, email: false });
                         setShowShareInvoice(true);
                       }}
                       disabled={sendInvoiceMutation.isPending}
@@ -1318,8 +1325,7 @@ export default function QuickRepairDetailPage() {
           </DialogHeader>
           <div className="space-y-3 py-2">
             {([
-              { key: "sms" as const, label: "SMS", icon: <MessageSquare className="w-4 h-4" />, desc: "Send via text message" },
-              { key: "whatsapp" as const, label: "WhatsApp", icon: <Phone className="w-4 h-4" />, desc: "Send via WhatsApp" },
+              { key: "whatsapp" as const, label: "WhatsApp", icon: <Phone className="w-4 h-4" />, desc: "Requires an authorized sender" },
               { key: "email" as const, label: "Email", icon: <Mail className="w-4 h-4" />, desc: "Send via email" },
             ]).map(ch => (
               <label
@@ -1357,11 +1363,11 @@ export default function QuickRepairDetailPage() {
             <Button variant="outline" size="sm" onClick={() => setShowShareInvoice(false)}>Cancel</Button>
             <Button
               size="sm"
-              disabled={!shareChannels.sms && !shareChannels.whatsapp && !shareChannels.email || sendInvoiceMutation.isPending}
+              disabled={!shareChannels.whatsapp && !shareChannels.email || sendInvoiceMutation.isPending}
               onClick={() => {
                 const inv = invoices[0];
                 if (inv) {
-                  sendInvoiceMutation.mutate(inv.id);
+                  sendInvoiceMutation.mutate({ invoiceId: inv.id, channels: shareChannels });
                   setShowShareInvoice(false);
                 }
               }}
