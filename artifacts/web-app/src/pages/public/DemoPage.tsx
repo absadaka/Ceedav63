@@ -253,7 +253,7 @@ export default function DemoPage() {
               <div className="mt-9 border-t border-[#e4e7e3] pt-7">
                 <label className="flex cursor-pointer items-start gap-3 text-sm leading-6 text-[#535e6b]" htmlFor="demo-consent">
                   <input id="demo-consent" type="checkbox" required checked={fields.consent} onChange={(e) => updateField("consent", e.target.checked)} className="mt-1 h-4 w-4 shrink-0 accent-[#161aff]" aria-invalid={!!errors.consent} aria-describedby={errors.consent ? "demo-consent-error" : undefined} data-testid="checkbox-demo-consent" />
-                  <span>I agree to Ceeda using my details to respond to this demo request. Read our <Link href="/legal#privacy" className="font-semibold text-[#161aff] underline underline-offset-2" data-testid="link-demo-privacy">Privacy Policy</Link>.</span>
+                  <span>I agree to Ceeda using my details to respond to this demo request and manage the lead in Apollo CRM. Read our <Link href="/legal#privacy" className="font-semibold text-[#161aff] underline underline-offset-2" data-testid="link-demo-privacy">Privacy Policy</Link>.</span>
                 </label>
                 {errors.consent && <p className="mt-2 text-xs text-[#b03434]" id="demo-consent-error" role="alert">{errors.consent}</p>}
                 {requestDemo.isError && <div role="alert" className="mt-5 rounded-lg border border-[#f0cccc] bg-[#fff4f1] px-4 py-3 text-sm text-[#992e2e]" data-testid="status-demo-error">We couldn't send your request. Your details are still here; please check your connection and try again.</div>}
