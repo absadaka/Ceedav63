@@ -144,7 +144,7 @@ export default function DemoPage() {
           <div className="mt-9 grid gap-12 lg:grid-cols-[1.35fr_.65fr] lg:items-end">
             <div className="demo-enter" style={{ animationDelay: "80ms" }}>
               <h1 className="demo-display max-w-[760px] text-[clamp(3.3rem,7.5vw,6.75rem)] font-semibold leading-[.98]">
-                Let's talk <span className="text-[#777aff]">shop.</span>
+                Let's Book a <span className="text-[#777aff]">Demo.</span>
               </h1>
               <p className="mt-7 max-w-[570px] text-lg leading-relaxed text-[#b8c1d0] md:text-xl">
                 Tell us about your workshop. We'll show you how Ceeda fits your day-to-day, from the first booking to the final invoice.
