@@ -3,8 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import {
   CalendarCheck, Plus, Search, Calendar, Clock,
-  User, Car, ChevronRight, MoreHorizontal, CheckCircle2,
-  List, ChevronLeft,
+  User, Car, ChevronRight, MoreHorizontal, CheckCircle2, List,
 } from "lucide-react";
 import { Button }   from "@/components/ui/button";
 import { Input }    from "@/components/ui/input";
@@ -18,6 +17,7 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import BookingDrawer, { type BookingRow } from "@/components/BookingDrawer";
+import { DayCalendar, MonthCalendar, WeekCalendar } from "./BookingCalendars";
 import { cn } from "@/lib/utils";
 
 import { getTenantSlug } from "@/lib/tenant";
@@ -25,9 +25,9 @@ const TENANT = getTenantSlug();
 const API     = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 const STATUS_META: Record<string, { label: string; color: string; dot: string }> = {
-  pending:     { label: "Pending",     color: "bg-yellow-100 text-yellow-800 border-yellow-200", dot: "bg-yellow-400" },
-  confirmed:   { label: "Confirmed",   color: "bg-blue-100 text-blue-800 border-blue-200",       dot: "bg-blue-400" },
-  checked_in:  { label: "Checked In",  color: "bg-indigo-100 text-indigo-800 border-indigo-200", dot: "bg-indigo-400" },
+  pending:     { label: "Pending",     color: "bg-[#fff0d8] text-[#754513] border-[#f4ca84]", dot: "bg-[#d18a35]" },
+  confirmed:   { label: "Confirmed",   color: "bg-[#d9f2fb] text-[#174e65] border-[#a6d7eb]", dot: "bg-[#4aa5c7]" },
+  checked_in:  { label: "Checked In",  color: "bg-[#d6f5ec] text-[#155a4b] border-[#a3dfd1]", dot: "bg-[#40a890]" },
 };
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -40,8 +40,6 @@ const DATE_PRESETS = [
   { value: "this_week", label: "This week" },
   { value: "all",       label: "All dates" },
 ];
-
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function d0(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -89,298 +87,11 @@ function fmt(iso: string) {
     + " · " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 }
 
-function fmtTime(iso: string) {
-  return new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-}
-
-function StatCard({ label, value, color }: { label: string; value: number; color: string }) {
+function StatCard({ label, value, color }: { label: string; value: number | string; color: string }) {
   return (
-    <div className="rounded-lg border border-border bg-background px-5 py-4 flex flex-col gap-1">
-      <span className="text-xs text-muted-foreground">{label}</span>
-      <span className={`text-2xl font-bold tabular-nums ${color}`}>{value}</span>
-    </div>
-  );
-}
-
-/* ─── Calendar View ────────────────────────────────────────────────────── */
-function CalendarView({
-  year, month, rows, onNavigate, onBookingClick,
-}: {
-  year: number; month: number; rows: BookingRow[];
-  onNavigate: (dir: -1 | 1) => void;
-  onBookingClick: (row: BookingRow) => void;
-}) {
-  const firstDay = new Date(year, month, 1).getDay();
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const today = d0(new Date());
-
-  const monthLabel = new Date(year, month, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
-
-  const byDay = new Map<string, BookingRow[]>();
-  for (const row of rows) {
-    const key = d0(new Date(row.scheduled_at));
-    if (!byDay.has(key)) byDay.set(key, []);
-    byDay.get(key)!.push(row);
-  }
-
-  const cells: (number | null)[] = [
-    ...Array(firstDay).fill(null),
-    ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
-  ];
-  while (cells.length % 7 !== 0) cells.push(null);
-
-  return (
-    <div className="rounded-lg border border-border bg-background overflow-hidden">
-      {/* Calendar header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onNavigate(-1)}>
-          <ChevronLeft className="w-4 h-4" />
-        </Button>
-        <span className="text-sm font-semibold">{monthLabel}</span>
-        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onNavigate(1)}>
-          <ChevronRight className="w-4 h-4" />
-        </Button>
-      </div>
-
-      {/* Day labels */}
-      <div className="grid grid-cols-7 border-b border-border">
-        {WEEKDAYS.map(wd => (
-          <div key={wd} className="px-2 py-1.5 text-center text-[11px] font-medium text-muted-foreground">
-            {wd}
-          </div>
-        ))}
-      </div>
-
-      {/* Day grid */}
-      <div className="grid grid-cols-7 divide-x divide-border">
-        {Array.from({ length: cells.length / 7 }, (_, rowIdx) => (
-          cells.slice(rowIdx * 7, rowIdx * 7 + 7).map((day, colIdx) => {
-            const key = day ? `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}` : null;
-            const dayRows = key ? (byDay.get(key) ?? []) : [];
-            const isToday = key === today;
-            const visible = dayRows.slice(0, 3);
-            const overflow = dayRows.length - visible.length;
-
-            return (
-              <div
-                key={`${rowIdx}-${colIdx}`}
-                className={cn(
-                  "min-h-[96px] p-1.5 border-b border-border relative",
-                  !day && "bg-muted/20",
-                )}
-              >
-                {day && (
-                  <>
-                    <span className={cn(
-                      "inline-flex items-center justify-center w-6 h-6 text-xs font-medium rounded-full mb-1",
-                      isToday ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
-                    )}>
-                      {day}
-                    </span>
-                    <div className="space-y-0.5">
-                      {visible.map(row => {
-                        const sm = STATUS_META[row.status] ?? { color: "bg-gray-100 text-gray-700", dot: "bg-gray-400" };
-                        return (
-                          <button
-                            key={row.id}
-                            className={cn(
-                              "w-full text-left rounded px-1.5 py-0.5 flex items-center gap-1 text-[11px] font-medium truncate",
-                              sm.color,
-                              "border hover:opacity-80 transition-opacity",
-                            )}
-                            onClick={() => onBookingClick(row)}
-                          >
-                            <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", sm.dot)} />
-                            <span className="truncate">{fmtTime(row.scheduled_at)} {row.client_name ?? "Walk-in"}</span>
-                          </button>
-                        );
-                      })}
-                      {overflow > 0 && (
-                        <p className="text-[10px] text-muted-foreground px-1">+{overflow} more</p>
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
-            );
-          })
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/* ─── Weekly Calendar View ─────────────────────────────────────────────── */
-
-/** Compute hour rows dynamically: always show 07:00–19:00 as a floor,
- *  then expand to include any booking hour that falls outside that range. */
-function getHours(rows: BookingRow[]): number[] {
-  let minH = 7, maxH = 19;
-  for (const r of rows) {
-    const h = new Date(r.scheduled_at).getHours();
-    if (h < minH) minH = h;
-    if (h > maxH) maxH = h;
-  }
-  return Array.from({ length: maxH - minH + 1 }, (_, i) => i + minH);
-}
-
-function WeeklyCalendarView({
-  anchorDate, rows, onNavigate, onBookingClick,
-}: {
-  anchorDate: Date; rows: BookingRow[];
-  onNavigate: (dir: -1 | 1) => void;
-  onBookingClick: (row: BookingRow) => void;
-}) {
-  const startOfWeek = new Date(anchorDate);
-  startOfWeek.setDate(startOfWeek.getDate() - startOfWeek.getDay());
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(startOfWeek);
-    d.setDate(d.getDate() + i);
-    return d;
-  });
-  const today = d0(new Date());
-
-  const byDayHour = new Map<string, BookingRow[]>();
-  for (const row of rows) {
-    const d = new Date(row.scheduled_at);
-    const key = `${d0(d)}-${d.getHours()}`;
-    if (!byDayHour.has(key)) byDayHour.set(key, []);
-    byDayHour.get(key)!.push(row);
-  }
-
-  const hours = getHours(rows);
-  const weekLabel = `${days[0].toLocaleDateString("en-GB", { day: "numeric", month: "short" })} – ${days[6].toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`;
-
-  return (
-    <div className="rounded-lg border border-border bg-background overflow-hidden">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onNavigate(-1)}>
-          <ChevronLeft className="w-4 h-4" />
-        </Button>
-        <span className="text-sm font-semibold">{weekLabel}</span>
-        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onNavigate(1)}>
-          <ChevronRight className="w-4 h-4" />
-        </Button>
-      </div>
-
-      <div className="overflow-auto max-h-[600px]">
-        <table className="w-full border-collapse text-xs">
-          <thead className="sticky top-0 z-10 bg-background">
-            <tr className="border-b border-border">
-              <th className="w-16 px-2 py-2 text-[10px] font-medium text-muted-foreground text-left border-r border-border" />
-              {days.map(d => {
-                const isToday = d0(d) === today;
-                return (
-                  <th key={d0(d)} className={cn("px-1 py-2 text-center border-r border-border last:border-r-0", isToday && "bg-primary/5")}>
-                    <span className="text-[10px] font-medium text-muted-foreground block">{WEEKDAYS[d.getDay()]}</span>
-                    <span className={cn(
-                      "inline-flex items-center justify-center w-6 h-6 text-xs font-semibold rounded-full mt-0.5",
-                      isToday ? "bg-primary text-primary-foreground" : "text-foreground",
-                    )}>{d.getDate()}</span>
-                  </th>
-                );
-              })}
-            </tr>
-          </thead>
-          <tbody>
-            {hours.map(hour => (
-              <tr key={hour} className="border-b border-border last:border-0">
-                <td className="px-2 py-1 text-[10px] text-muted-foreground font-medium align-top border-r border-border whitespace-nowrap">
-                  {String(hour).padStart(2, "0")}:00
-                </td>
-                {days.map(d => {
-                  const key = `${d0(d)}-${hour}`;
-                  const items = byDayHour.get(key) ?? [];
-                  const isToday = d0(d) === today;
-                  return (
-                    <td key={key} className={cn("px-0.5 py-0.5 align-top border-r border-border last:border-r-0 min-h-[40px]", isToday && "bg-primary/[0.02]")}>
-                      {items.map(row => {
-                        const sm = STATUS_META[row.status] ?? { color: "bg-gray-100 text-gray-700", dot: "bg-gray-400" };
-                        return (
-                          <button
-                            key={row.id}
-                            className={cn("w-full text-left rounded px-1 py-0.5 mb-0.5 flex items-center gap-0.5 text-[10px] font-medium truncate border hover:opacity-80 transition-opacity", sm.color)}
-                            onClick={() => onBookingClick(row)}
-                          >
-                            <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", sm.dot)} />
-                            <span className="truncate">{fmtTime(row.scheduled_at)} {row.client_name ?? "Walk-in"}</span>
-                          </button>
-                        );
-                      })}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
-/* ─── Daily Calendar View ─────────────────────────────────────────────── */
-function DailyCalendarView({
-  anchorDate, rows, onNavigate, onBookingClick,
-}: {
-  anchorDate: Date; rows: BookingRow[];
-  onNavigate: (dir: -1 | 1) => void;
-  onBookingClick: (row: BookingRow) => void;
-}) {
-  const today = d0(new Date());
-  const isToday = d0(anchorDate) === today;
-  const dayLabel = anchorDate.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-
-  const byHour = new Map<number, BookingRow[]>();
-  for (const row of rows) {
-    const h = new Date(row.scheduled_at).getHours();
-    if (!byHour.has(h)) byHour.set(h, []);
-    byHour.get(h)!.push(row);
-  }
-
-  const hours = getHours(rows);
-
-  return (
-    <div className="rounded-lg border border-border bg-background overflow-hidden">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onNavigate(-1)}>
-          <ChevronLeft className="w-4 h-4" />
-        </Button>
-        <span className={cn("text-sm font-semibold", isToday && "text-primary")}>{dayLabel}{isToday && " (Today)"}</span>
-        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onNavigate(1)}>
-          <ChevronRight className="w-4 h-4" />
-        </Button>
-      </div>
-
-      <div className="divide-y divide-border">
-        {hours.map(hour => {
-          const items = byHour.get(hour) ?? [];
-          return (
-            <div key={hour} className="flex min-h-[48px]">
-              <div className="w-20 shrink-0 px-3 py-2 text-xs text-muted-foreground font-medium border-r border-border">
-                {String(hour).padStart(2, "0")}:00
-              </div>
-              <div className="flex-1 p-1 space-y-1">
-                {items.map(row => {
-                  const sm = STATUS_META[row.status] ?? { color: "bg-gray-100 text-gray-700", dot: "bg-gray-400" };
-                  return (
-                    <button
-                      key={row.id}
-                      className={cn("w-full text-left rounded-md px-3 py-2 flex items-center gap-2 text-sm font-medium border hover:opacity-80 transition-opacity", sm.color)}
-                      onClick={() => onBookingClick(row)}
-                    >
-                      <span className={cn("w-2 h-2 rounded-full shrink-0", sm.dot)} />
-                      <span className="font-semibold">{fmtTime(row.scheduled_at)}</span>
-                      <span className="truncate">{row.client_name ?? "Walk-in"}</span>
-                      {row.plate_number && <span className="text-xs font-mono opacity-70 ml-auto">{row.plate_number}</span>}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+    <div className="flex min-w-0 items-center gap-3 rounded-xl border border-[#dce9e5] bg-[#fbfdfb] px-3 py-3 sm:px-5 sm:py-4">
+      <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-sm font-bold tabular-nums sm:h-11 sm:w-11 sm:text-lg", color)} data-testid={`text-bookings-${label.toLowerCase().replaceAll(" ", "-")}`}>{value}</span>
+      <span className="text-xs font-semibold text-[#547079] sm:text-sm">{label}</span>
     </div>
   );
 }
@@ -391,7 +102,7 @@ export default function BookingsPage() {
   const qc = useQueryClient();
 
   const [viewMode,     setViewMode]     = useState<"list" | "calendar">("calendar");
-  const [calMode,      setCalMode]      = useState<"day" | "week" | "month">("week");
+  const [calMode,      setCalMode]      = useState<"day" | "week" | "month">("day");
   const [search,       setSearch]       = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [datePreset,   setDatePreset]   = useState("all");
@@ -419,9 +130,13 @@ export default function BookingsPage() {
     limit: "100",
   });
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["bookings", search, statusFilter, datePreset, viewMode, calMode, calYear, calMonth, d0(calDate)],
-    queryFn: () => fetch(`${API}/api/bookings?${params}`).then(r => r.json()),
+    queryFn: async () => {
+      const response = await fetch(`${API}/api/bookings?${params}`);
+      if (!response.ok) throw new Error(`Failed to load bookings (${response.status})`);
+      return response.json();
+    },
     refetchInterval: 60_000,
   });
 
@@ -440,13 +155,18 @@ export default function BookingsPage() {
   const monthStartStr = d0(new Date(now.getFullYear(), now.getMonth(), 1));
   const monthEndStr   = d0(new Date(now.getFullYear(), now.getMonth() + 1, 1));
 
-  const { data: todayData }     = useQuery({ queryKey: ["bk-count-today",   TENANT], queryFn: () => fetch(`${API}/api/bookings?${periodParams(todayStr,     tomorrowStr)}`).then(r => r.json()), refetchInterval: 60_000 });
-  const { data: weekData }      = useQuery({ queryKey: ["bk-count-week",    TENANT], queryFn: () => fetch(`${API}/api/bookings?${periodParams(weekStartStr,  weekEndStr)}`).then(r => r.json()),  refetchInterval: 60_000 });
-  const { data: monthData }     = useQuery({ queryKey: ["bk-count-month",   TENANT], queryFn: () => fetch(`${API}/api/bookings?${periodParams(monthStartStr, monthEndStr)}`).then(r => r.json()), refetchInterval: 60_000 });
+  async function periodCount(from: string, to: string): Promise<{ total: number }> {
+    const response = await fetch(`${API}/api/bookings?${periodParams(from, to)}`);
+    if (!response.ok) throw new Error(`Failed to load booking count (${response.status})`);
+    return response.json();
+  }
+  const { data: todayData }     = useQuery({ queryKey: ["bk-count-today",   TENANT], queryFn: () => periodCount(todayStr, tomorrowStr), refetchInterval: 60_000 });
+  const { data: weekData }      = useQuery({ queryKey: ["bk-count-week",    TENANT], queryFn: () => periodCount(weekStartStr, weekEndStr), refetchInterval: 60_000 });
+  const { data: monthData }     = useQuery({ queryKey: ["bk-count-month",   TENANT], queryFn: () => periodCount(monthStartStr, monthEndStr), refetchInterval: 60_000 });
 
-  const countToday = todayData?.total  ?? 0;
-  const countWeek  = weekData?.total   ?? 0;
-  const countMonth = monthData?.total  ?? 0;
+  const countToday = todayData?.total  ?? "—";
+  const countWeek  = weekData?.total   ?? "—";
+  const countMonth = monthData?.total  ?? "—";
 
   const transition = useMutation({
     mutationFn: ({ id, status }: { id: string; status: string }) =>
@@ -542,47 +262,54 @@ export default function BookingsPage() {
       return new Date(d.getFullYear(), d.getMonth(), d.getDate() + dir);
     });
   };
+  const openNew = () => { setEditing(null); setDrawerOpen(true); };
 
   return (
-    <div>
-      <div className="-mx-6 -mt-6 px-6 pt-6 pb-4 bg-white space-y-5">
-        <div className="flex items-center justify-between">
-          <h1 className="page-title">Bookings</h1>
-          <Button size="sm" className="gap-1.5" onClick={() => { setEditing(null); setDrawerOpen(true); }}>
-            <Plus className="w-4 h-4" />New booking
+    <div className="-mx-6 -my-6 min-h-[100dvh] bg-[#f2f8f5] text-[#263e48]">
+      <div className="border-b border-[#dce9e5] bg-[#fbfdfb] px-5 pb-5 pt-7 sm:px-8 sm:pt-8">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <div className="mb-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.16em] text-[#43887d]"><span className="h-1.5 w-1.5 rounded-full bg-[#4cb59b]" /> Workshop / Schedule</div>
+            <h1 className="text-[28px] font-bold tracking-[-.04em] text-[#183b43] sm:text-[34px]">Bookings</h1>
+            <p className="mt-1 text-sm text-[#738c90]">A clear view of what’s coming through the workshop.</p>
+          </div>
+          <Button data-testid="button-new-booking" size="sm" className="h-10 gap-2 rounded-lg bg-[#194e56] px-4 font-semibold text-white hover:bg-[#276972]" onClick={openNew}>
+            <Plus className="h-4 w-4" /> New booking
           </Button>
         </div>
       </div>
 
-      <div className="-mx-6 h-6 bg-gradient-to-b from-white to-[#f2f3ff]" />
-
-      <div className="-mx-6 -mb-6 px-6 pb-6 bg-[#f2f3ff] space-y-5">
+      <div className="space-y-5 px-5 py-6 sm:px-8 sm:py-7">
 
       {/* Stat strip */}
-      <div className="grid grid-cols-3 gap-3">
-        <StatCard label="Today"      value={countToday} color="text-primary" />
-        <StatCard label="This week"  value={countWeek}  color="text-blue-600" />
-        <StatCard label="This month" value={countMonth} color="text-indigo-600" />
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
+        <StatCard label="Today"      value={countToday} color="bg-[#d7f2e9] text-[#1b7564]" />
+        <StatCard label="This week"  value={countWeek}  color="bg-[#d9f2fb] text-[#236a83]" />
+        <StatCard label="This month" value={countMonth} color="bg-[#fce5ed] text-[#a34d6d]" />
       </div>
 
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#dce9e5] bg-[#fbfdfb] p-2.5 sm:p-3">
         {/* View toggle */}
-        <div className="flex items-center rounded-md border border-border overflow-hidden">
+        <div className="flex items-center rounded-lg border border-[#dce7e4] bg-[#f2f7f4] p-0.5">
           <button
             className={cn(
-              "flex items-center gap-1.5 px-3 h-8 text-sm transition-colors",
-              viewMode === "list" ? "bg-muted font-medium" : "hover:bg-muted/50 text-muted-foreground",
+              "flex items-center gap-1.5 rounded-md px-3 h-8 text-xs font-semibold transition-colors",
+              viewMode === "list" ? "bg-[#d9eee7] text-[#155b52]" : "hover:bg-[#e8f3ef] text-[#6d8588]",
             )}
+            aria-pressed={viewMode === "list"}
+            data-testid="button-view-list"
             onClick={() => setViewMode("list")}
           >
             <List className="w-3.5 h-3.5" />List
           </button>
           <button
             className={cn(
-              "flex items-center gap-1.5 px-3 h-8 text-sm border-l border-border transition-colors",
-              viewMode === "calendar" ? "bg-muted font-medium" : "hover:bg-muted/50 text-muted-foreground",
+              "flex items-center gap-1.5 rounded-md px-3 h-8 text-xs font-semibold transition-colors",
+              viewMode === "calendar" ? "bg-[#d9eee7] text-[#155b52]" : "hover:bg-[#e8f3ef] text-[#6d8588]",
             )}
+            aria-pressed={viewMode === "calendar"}
+            data-testid="button-view-calendar"
             onClick={() => setViewMode("calendar")}
           >
             <Calendar className="w-3.5 h-3.5" />Calendar
@@ -590,14 +317,16 @@ export default function BookingsPage() {
         </div>
 
         {viewMode === "calendar" && (
-          <div className="flex items-center rounded-md border border-border overflow-hidden">
+          <div className="flex items-center rounded-lg border border-[#dce7e4] bg-[#f2f7f4] p-0.5">
             {(["day", "week", "month"] as const).map(m => (
               <button
                 key={m}
                 className={cn(
-                  "px-3 h-8 text-sm capitalize transition-colors border-l border-border first:border-l-0",
-                  calMode === m ? "bg-muted font-medium" : "hover:bg-muted/50 text-muted-foreground",
+                  "rounded-md px-3 h-8 text-xs font-semibold capitalize transition-colors",
+                  calMode === m ? "bg-[#194e56] text-white" : "hover:bg-[#e8f3ef] text-[#6d8588]",
                 )}
+                aria-pressed={calMode === m}
+                data-testid={`button-calendar-${m}`}
                 onClick={() => setCalMode(m)}
               >
                 {m === "day" ? "Day" : m === "week" ? "Week" : "Month"}
@@ -607,25 +336,27 @@ export default function BookingsPage() {
         )}
 
         {viewMode === "calendar" && (
-          <Button variant="outline" size="sm" className="h-8 text-sm" onClick={() => setCalDate(new Date())}>
+          <Button data-testid="button-calendar-today" variant="outline" size="sm" className="h-9 rounded-lg border-[#dce7e4] bg-[#fbfdfb] text-xs font-semibold text-[#335a60]" onClick={() => setCalDate(new Date())}>
             Today
           </Button>
         )}
 
         {viewMode === "list" && (
           <>
-            <div className="relative w-60">
+            <div className="relative w-full sm:w-60">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
               <Input
                 placeholder="Search bookings…"
-                className="pl-9 h-8 text-sm"
+                aria-label="Search bookings"
+                data-testid="input-search-bookings"
+                className="pl-9 h-9 rounded-lg border-[#dce7e4] bg-[#fbfdfb] text-sm"
                 value={search}
                 onChange={e => handleSearch(e.target.value)}
               />
             </div>
 
             <Select value={datePreset} onValueChange={setDatePreset}>
-              <SelectTrigger className="h-8 w-36 text-sm">
+              <SelectTrigger data-testid="select-booking-date" className="h-9 w-36 rounded-lg border-[#dce7e4] bg-[#fbfdfb] text-xs">
                 <Calendar className="w-3.5 h-3.5 mr-1.5" />
                 <SelectValue />
               </SelectTrigger>
@@ -637,7 +368,7 @@ export default function BookingsPage() {
         )}
 
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="h-8 w-36 text-sm"><SelectValue placeholder="All statuses" /></SelectTrigger>
+          <SelectTrigger data-testid="select-booking-status" className="h-9 w-36 rounded-lg border-[#dce7e4] bg-[#fbfdfb] text-xs"><SelectValue placeholder="All statuses" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
             {Object.entries(STATUS_META).map(([v, m]) => (
@@ -648,40 +379,50 @@ export default function BookingsPage() {
       </div>
 
       {/* ── Calendar View ── */}
-      {viewMode === "calendar" ? (
+      {isError ? (
+        <div className="rounded-2xl border border-[#e9cfc6] bg-[#fff8f4] px-6 py-14 text-center" role="alert">
+          <CalendarCheck className="mx-auto mb-3 h-8 w-8 text-[#af7266]" />
+          <h2 className="font-semibold text-[#623f39]">We couldn’t load bookings</h2>
+          <p className="mt-1 text-sm text-[#926e64]">Check your connection and try again.</p>
+          <Button data-testid="button-retry-bookings" variant="outline" className="mt-4" onClick={() => refetch()}>Try again</Button>
+        </div>
+      ) : viewMode === "calendar" ? (
         isLoading ? (
-          <div className="rounded-lg border border-border bg-background p-8 flex items-center justify-center">
-            <Skeleton className="h-64 w-full" />
+          <div className="rounded-2xl border border-[#dae7e3] bg-[#fbfdfb] p-5" aria-label="Loading schedule">
+            <Skeleton className="mb-5 h-8 w-56 bg-[#e5efeb]" />
+            <div className="grid grid-cols-3 gap-3 sm:grid-cols-7">{Array.from({ length: 21 }, (_, i) => <Skeleton key={i} className="h-20 bg-[#e5efeb]" />)}</div>
           </div>
         ) : calMode === "month" ? (
-          <CalendarView
-            year={calYear}
-            month={calMonth}
+          <MonthCalendar
+            anchorDate={calDate}
             rows={rows}
             onNavigate={navigateCal}
             onBookingClick={row => navigate(`/bookings/${row.id}`)}
+            onNewBooking={openNew}
           />
         ) : calMode === "week" ? (
-          <WeeklyCalendarView
+          <WeekCalendar
             anchorDate={calDate}
             rows={rows}
             onNavigate={navigateCal}
             onBookingClick={row => navigate(`/bookings/${row.id}`)}
+            onNewBooking={openNew}
           />
         ) : (
-          <DailyCalendarView
+          <DayCalendar
             anchorDate={calDate}
             rows={rows}
             onNavigate={navigateCal}
             onBookingClick={row => navigate(`/bookings/${row.id}`)}
+            onNewBooking={openNew}
           />
         )
       ) : (
         /* ── List / Table View ── */
-        <div className="rounded-lg border border-border bg-background overflow-hidden">
-          <table className="w-full text-sm">
+        <div className="overflow-x-auto rounded-2xl border border-[#dae7e3] bg-[#fbfdfb] shadow-[0_8px_30px_rgba(42,81,77,.04)]" role="region" aria-label="Booking list" tabIndex={0}>
+          <table className="w-full min-w-[660px] text-sm">
             <thead>
-              <tr className="border-b border-border bg-muted/40">
+              <tr className="border-b border-[#e3ebe7] bg-[#eff7f2]">
                 <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground">Date & time</th>
                 <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground">Customer</th>
                 <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground hidden md:table-cell">Vehicle</th>
@@ -706,10 +447,10 @@ export default function BookingsPage() {
                     <tr>
                       <td colSpan={7} className="px-4 py-20 text-center">
                         <div className="flex flex-col items-center gap-3">
-                          <CalendarCheck className="w-10 h-10 text-muted-foreground/20" />
-                          <p className="text-[15px] font-medium text-muted-foreground">No bookings found</p>
-                          <p className="text-sm text-muted-foreground/70">Try a different date range or create a new booking.</p>
-                          <Button size="sm" className="mt-1 gap-1.5" onClick={() => { setEditing(null); setDrawerOpen(true); }}>
+                          <span className="rounded-2xl bg-[#dff1e9] p-4 text-[#28796d]"><CalendarCheck className="h-7 w-7" /></span>
+                          <p className="text-[15px] font-semibold text-[#254750]">No bookings found</p>
+                          <p className="text-sm text-[#738c90]">Try a different date range or create a new booking.</p>
+                          <Button size="sm" className="mt-1 gap-1.5 bg-[#194e56] text-white hover:bg-[#276972]" onClick={openNew}>
                             <Plus className="w-4 h-4" />New booking
                           </Button>
                         </div>
@@ -722,8 +463,12 @@ export default function BookingsPage() {
                     return (
                       <tr
                         key={row.id}
-                        className={`border-b border-border last:border-0 cursor-pointer transition-colors ${isDeleted ? "opacity-50 bg-muted/20 hover:bg-muted/30" : "hover:bg-muted/30"}`}
+                        className={`border-b border-[#e7eeea] last:border-0 cursor-pointer transition-colors ${isDeleted ? "opacity-50 bg-[#f2f5f3] hover:bg-[#e9f3ee]" : "hover:bg-[#edf7f1]"}`}
+                        data-testid={`row-booking-${row.id}`}
+                        tabIndex={0}
+                        aria-label={`View booking ${row.ref} for ${row.client_name ?? "Walk-in"}`}
                         onClick={() => navigate(`/bookings/${row.id}`)}
+                        onKeyDown={e => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); navigate(`/bookings/${row.id}`); } }}
                       >
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-1.5 text-xs font-medium">
@@ -765,7 +510,7 @@ export default function BookingsPage() {
                         <td className="px-4 py-3 text-right" onClick={e => e.stopPropagation()}>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon" className="h-7 w-7">
+                              <Button data-testid={`button-booking-actions-${row.id}`} aria-label={`Actions for ${row.ref}`} variant="ghost" size="icon" className="h-7 w-7">
                                 <MoreHorizontal className="w-4 h-4" />
                               </Button>
                             </DropdownMenuTrigger>
