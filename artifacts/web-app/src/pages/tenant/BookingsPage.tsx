@@ -96,9 +96,9 @@ function fmt(iso: string) {
 
 function StatCard({ label, value, color }: { label: string; value: number | string; color: string }) {
   return (
-    <div className="flex min-w-0 items-center gap-3 rounded-xl border border-[#dce9e5] bg-[#fbfdfb] px-3 py-3 sm:px-5 sm:py-4">
+    <div className="flex min-w-0 items-center gap-3 rounded-xl border border-[#dfe2f1] bg-white px-3 py-3 sm:px-5 sm:py-4">
       <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-sm font-bold tabular-nums sm:h-11 sm:w-11 sm:text-lg", color)} data-testid={`text-bookings-${label.toLowerCase().replaceAll(" ", "-")}`}>{value}</span>
-      <span className="text-xs font-semibold text-[#547079] sm:text-sm">{label}</span>
+      <span className="text-xs font-semibold text-[#596185] sm:text-sm">{label}</span>
     </div>
   );
 }
@@ -312,15 +312,15 @@ export default function BookingsPage() {
   const openNew = () => { setEditing(null); setDrawerOpen(true); };
 
   return (
-    <div className="-mx-6 -my-6 min-h-[100dvh] bg-[#f2f8f5] text-[#263e48]">
-      <div className="border-b border-[#dce9e5] bg-[#fbfdfb] px-5 pb-5 pt-7 sm:px-8 sm:pt-8">
+    <div className="-mx-6 -my-6 min-h-[100dvh] bg-[#f2f3ff] text-[#242b55]">
+      <div className="border-b border-[#e5e7f3] bg-white px-5 pb-5 pt-7 sm:px-8 sm:pt-8">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <div className="mb-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.16em] text-[#43887d]"><span className="h-1.5 w-1.5 rounded-full bg-[#4cb59b]" /> Workshop / Schedule</div>
-            <h1 className="text-[28px] font-bold tracking-[-.04em] text-[#183b43] sm:text-[34px]">Bookings</h1>
-            <p className="mt-1 text-sm text-[#738c90]">A clear view of what’s coming through the workshop.</p>
+            <div className="mb-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.16em] text-primary"><span className="h-1.5 w-1.5 rounded-full bg-primary" /> Workshop / Schedule</div>
+            <h1 className="text-[28px] font-bold tracking-[-.04em] text-[#1d2355] sm:text-[34px]">Bookings</h1>
+            <p className="mt-1 text-sm text-[#6b7192]">A clear view of what’s coming through the workshop.</p>
           </div>
-          <Button data-testid="button-new-booking" size="sm" className="h-10 gap-2 rounded-lg bg-[#194e56] px-4 font-semibold text-white hover:bg-[#276972]" onClick={openNew}>
+          <Button data-testid="button-new-booking" size="sm" className="h-10 gap-2 rounded-lg px-4 font-semibold" onClick={openNew}>
             <Plus className="h-4 w-4" /> New booking
           </Button>
         </div>
@@ -330,19 +330,19 @@ export default function BookingsPage() {
 
       {/* Stat strip */}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
-        <StatCard label="Today"      value={countToday} color="bg-[#d7f2e9] text-[#1b7564]" />
-        <StatCard label="This week"  value={countWeek}  color="bg-[#d9f2fb] text-[#236a83]" />
-        <StatCard label="This month" value={countMonth} color="bg-[#fce5ed] text-[#a34d6d]" />
+        <StatCard label="Today"      value={countToday} color="bg-[#e5e7ff] text-primary" />
+        <StatCard label="This week"  value={countWeek}  color="bg-[#e4edff] text-[#315fbc]" />
+        <StatCard label="This month" value={countMonth} color="bg-[#eeebff] text-[#6850b3]" />
       </div>
 
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#dce9e5] bg-[#fbfdfb] p-2.5 sm:p-3">
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#dfe2f1] bg-white p-2.5 sm:p-3">
         {/* View toggle */}
-        <div className="flex items-center rounded-lg border border-[#dce7e4] bg-[#f2f7f4] p-0.5">
+        <div className="flex items-center rounded-lg border border-[#dfe2f1] bg-[#f5f6ff] p-0.5">
           <button
             className={cn(
               "flex items-center gap-1.5 rounded-md px-3 h-8 text-xs font-semibold transition-colors",
-              viewMode === "list" ? "bg-[#d9eee7] text-[#155b52]" : "hover:bg-[#e8f3ef] text-[#6d8588]",
+              viewMode === "list" ? "bg-[#e5e7ff] text-primary" : "hover:bg-[#ebedff] text-[#656c8c]",
             )}
             aria-pressed={viewMode === "list"}
             data-testid="button-view-list"
@@ -353,7 +353,7 @@ export default function BookingsPage() {
           <button
             className={cn(
               "flex items-center gap-1.5 rounded-md px-3 h-8 text-xs font-semibold transition-colors",
-              viewMode === "calendar" ? "bg-[#d9eee7] text-[#155b52]" : "hover:bg-[#e8f3ef] text-[#6d8588]",
+              viewMode === "calendar" ? "bg-[#e5e7ff] text-primary" : "hover:bg-[#ebedff] text-[#656c8c]",
             )}
             aria-pressed={viewMode === "calendar"}
             data-testid="button-view-calendar"
@@ -364,13 +364,13 @@ export default function BookingsPage() {
         </div>
 
         {viewMode === "calendar" && (
-          <div className="flex items-center rounded-lg border border-[#dce7e4] bg-[#f2f7f4] p-0.5">
+          <div className="flex items-center rounded-lg border border-[#dfe2f1] bg-[#f5f6ff] p-0.5">
             {(["day", "week", "month"] as const).map(m => (
               <button
                 key={m}
                 className={cn(
                   "rounded-md px-3 h-8 text-xs font-semibold capitalize transition-colors",
-                  calMode === m ? "bg-[#194e56] text-white" : "hover:bg-[#e8f3ef] text-[#6d8588]",
+                  calMode === m ? "bg-primary text-white" : "hover:bg-[#ebedff] text-[#656c8c]",
                 )}
                 aria-pressed={calMode === m}
                 data-testid={`button-calendar-${m}`}
@@ -383,12 +383,12 @@ export default function BookingsPage() {
         )}
 
         {viewMode === "calendar" && (
-          <Button data-testid="button-calendar-today" variant="outline" size="sm" className="h-9 rounded-lg border-[#dce7e4] bg-[#fbfdfb] text-xs font-semibold text-[#335a60]" onClick={() => { dateChosenByUser.current = true; setAutoSelectedDate(false); setCalDate(new Date()); }}>
+          <Button data-testid="button-calendar-today" variant="outline" size="sm" className="h-9 rounded-lg border-[#dfe2f1] bg-white text-xs font-semibold text-[#343d65]" onClick={() => { dateChosenByUser.current = true; setAutoSelectedDate(false); setCalDate(new Date()); }}>
             Today
           </Button>
         )}
         {viewMode === "calendar" && autoSelectedDate && (
-          <span className="text-xs text-[#547079]">Showing a day with bookings</span>
+          <span className="text-xs text-[#596185]">Showing a day with bookings</span>
         )}
 
         {viewMode === "list" && (
@@ -399,14 +399,14 @@ export default function BookingsPage() {
                 placeholder="Search bookings…"
                 aria-label="Search bookings"
                 data-testid="input-search-bookings"
-                className="pl-9 h-9 rounded-lg border-[#dce7e4] bg-[#fbfdfb] text-sm"
+                className="pl-9 h-9 rounded-lg border-[#dfe2f1] bg-white text-sm"
                 value={search}
                 onChange={e => handleSearch(e.target.value)}
               />
             </div>
 
             <Select value={datePreset} onValueChange={setDatePreset}>
-              <SelectTrigger data-testid="select-booking-date" className="h-9 w-36 rounded-lg border-[#dce7e4] bg-[#fbfdfb] text-xs">
+              <SelectTrigger data-testid="select-booking-date" className="h-9 w-36 rounded-lg border-[#dfe2f1] bg-white text-xs">
                 <Calendar className="w-3.5 h-3.5 mr-1.5" />
                 <SelectValue />
               </SelectTrigger>
@@ -418,7 +418,7 @@ export default function BookingsPage() {
         )}
 
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger data-testid="select-booking-status" className="h-9 w-36 rounded-lg border-[#dce7e4] bg-[#fbfdfb] text-xs"><SelectValue placeholder="All statuses" /></SelectTrigger>
+          <SelectTrigger data-testid="select-booking-status" className="h-9 w-36 rounded-lg border-[#dfe2f1] bg-white text-xs"><SelectValue placeholder="All statuses" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
             {Object.entries(STATUS_META).map(([v, m]) => (
@@ -430,12 +430,12 @@ export default function BookingsPage() {
 
       {/* ── Calendar View ── */}
       {isError ? (
-        <div className="rounded-2xl border border-[#e9cfc6] bg-[#fff8f4] px-6 py-14 text-center" role="alert">
-          <CalendarCheck className="mx-auto mb-3 h-8 w-8 text-[#af7266]" />
+        <div className={cn("rounded-2xl border px-6 py-14 text-center", error instanceof BookingRequestError && error.status === 401 ? "border-[#dfe2f1] bg-white" : "border-[#e9cfc6] bg-[#fff8f4]")} role="alert">
+          <CalendarCheck className={cn("mx-auto mb-3 h-8 w-8", error instanceof BookingRequestError && error.status === 401 ? "text-primary" : "text-[#af7266]")} />
           {error instanceof BookingRequestError && error.status === 401 ? (
             <>
-              <h2 className="font-semibold text-[#623f39]">Sign in to see your bookings</h2>
-              <p className="mt-1 text-sm text-[#926e64]">Your workshop schedule is private. Sign in to load it.</p>
+              <h2 className="font-semibold text-[#1d2355]">Sign in to see your bookings</h2>
+              <p className="mt-1 text-sm text-[#6b7192]">Your workshop schedule is private. Sign in to load it.</p>
               <Button className="mt-4" onClick={() => navigate(`/${TENANT}/login`)}>Sign in</Button>
             </>
           ) : (
@@ -448,9 +448,9 @@ export default function BookingsPage() {
         </div>
       ) : viewMode === "calendar" ? (
         isLoading ? (
-          <div className="rounded-2xl border border-[#dae7e3] bg-[#fbfdfb] p-5" aria-label="Loading schedule">
-            <Skeleton className="mb-5 h-8 w-56 bg-[#e5efeb]" />
-            <div className="grid grid-cols-3 gap-3 sm:grid-cols-7">{Array.from({ length: 21 }, (_, i) => <Skeleton key={i} className="h-20 bg-[#e5efeb]" />)}</div>
+          <div className="rounded-2xl border border-[#dfe2f1] bg-white p-5" aria-label="Loading schedule">
+            <Skeleton className="mb-5 h-8 w-56 bg-[#eceeff]" />
+            <div className="grid grid-cols-3 gap-3 sm:grid-cols-7">{Array.from({ length: 21 }, (_, i) => <Skeleton key={i} className="h-20 bg-[#eceeff]" />)}</div>
           </div>
         ) : calMode === "month" ? (
           <MonthCalendar
@@ -482,10 +482,10 @@ export default function BookingsPage() {
         )
       ) : (
         /* ── List / Table View ── */
-        <div className="overflow-x-auto rounded-2xl border border-[#dae7e3] bg-[#fbfdfb] shadow-[0_8px_30px_rgba(42,81,77,.04)]" role="region" aria-label="Booking list" tabIndex={0}>
+        <div className="overflow-x-auto rounded-2xl border border-[#dfe2f1] bg-white shadow-[0_8px_30px_rgba(29,38,101,.04)]" role="region" aria-label="Booking list" tabIndex={0}>
           <table className="w-full min-w-[660px] text-sm">
             <thead>
-              <tr className="border-b border-[#e3ebe7] bg-[#eff7f2]">
+              <tr className="border-b border-[#e6e8f4] bg-[#f7f8ff]">
                 <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground">Date & time</th>
                 <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground">Customer</th>
                 <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground hidden md:table-cell">Vehicle</th>
@@ -510,10 +510,10 @@ export default function BookingsPage() {
                     <tr>
                       <td colSpan={7} className="px-4 py-20 text-center">
                         <div className="flex flex-col items-center gap-3">
-                          <span className="rounded-2xl bg-[#dff1e9] p-4 text-[#28796d]"><CalendarCheck className="h-7 w-7" /></span>
-                          <p className="text-[15px] font-semibold text-[#254750]">No bookings found</p>
-                          <p className="text-sm text-[#738c90]">Try a different date range or create a new booking.</p>
-                          <Button size="sm" className="mt-1 gap-1.5 bg-[#194e56] text-white hover:bg-[#276972]" onClick={openNew}>
+                          <span className="rounded-2xl bg-[#e8eaff] p-4 text-primary"><CalendarCheck className="h-7 w-7" /></span>
+                          <p className="text-[15px] font-semibold text-[#1d2355]">No bookings found</p>
+                          <p className="text-sm text-[#6b7192]">Try a different date range or create a new booking.</p>
+                          <Button size="sm" className="mt-1 gap-1.5" onClick={openNew}>
                             <Plus className="w-4 h-4" />New booking
                           </Button>
                         </div>
@@ -526,7 +526,7 @@ export default function BookingsPage() {
                     return (
                       <tr
                         key={row.id}
-                        className={`border-b border-[#e7eeea] last:border-0 cursor-pointer transition-colors ${isDeleted ? "opacity-50 bg-[#f2f5f3] hover:bg-[#e9f3ee]" : "hover:bg-[#edf7f1]"}`}
+                        className={`border-b border-[#e9eaf4] last:border-0 cursor-pointer transition-colors ${isDeleted ? "opacity-50 bg-[#f4f5f9] hover:bg-[#edf0ff]" : "hover:bg-[#f0f2ff]"}`}
                         data-testid={`row-booking-${row.id}`}
                         tabIndex={0}
                         aria-label={`View booking ${row.ref} for ${row.client_name ?? "Walk-in"}`}
