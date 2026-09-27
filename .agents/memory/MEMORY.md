@@ -12,3 +12,4 @@
 - [Apollo demo scheduling](apollo-demo-scheduling.md) — locally chosen demo times are preferences, not bookings, until a live Apollo Meetings calendar reserves them
 - [Workspace-scoped package installs](workspace-package-install.md) — package helper cannot target a pnpm workspace member; use a filtered add after its root-add guard
 - [Tenant preview authentication](tenant-preview-auth.md) — protected tenant shell renders in app preview without session, but API returns 401; data-filled UI needs separate verification
+- [Bookings visual language](bookings-visual-language.md) — CEEDA blue page chrome with multicolored cards by time and status; avoid green page theme
