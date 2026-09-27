@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import {
@@ -21,8 +21,15 @@ import { DayCalendar, MonthCalendar, WeekCalendar } from "./BookingCalendars";
 import { cn } from "@/lib/utils";
 
 import { getTenantSlug } from "@/lib/tenant";
+import { getSession } from "@/hooks/useAuth";
 const TENANT = getTenantSlug();
 const API     = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+class BookingRequestError extends Error {
+  constructor(public status: number) {
+    super(`Failed to load bookings (${status})`);
+  }
+}
 
 const STATUS_META: Record<string, { label: string; color: string; dot: string }> = {
   pending:     { label: "Pending",     color: "bg-[#fff0d8] text-[#754513] border-[#f4ca84]", dot: "bg-[#d18a35]" },
@@ -107,11 +114,48 @@ export default function BookingsPage() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [datePreset,   setDatePreset]   = useState("all");
   const [calDate,      setCalDate]      = useState(() => new Date());
+  const [autoSelectedDate, setAutoSelectedDate] = useState(false);
+  const dateChosenByUser = useRef(false);
   const [drawerOpen,   setDrawerOpen]   = useState(false);
   const [editing,      setEditing]      = useState<BookingRow | null>(null);
 
   const calYear  = calDate.getFullYear();
   const calMonth = calDate.getMonth();
+
+  // Find a real booked day for the initial day calendar, without changing a date
+  // the user has already selected. If no future bookings exist, show the latest one.
+  const { data: firstBookedDay } = useQuery({
+    queryKey: ["bookings-initial-day", TENANT],
+    enabled: !!getSession(),
+    staleTime: 60_000,
+    retry: (failures, error) => !(error instanceof BookingRequestError && error.status === 401) && failures < 2,
+    queryFn: async () => {
+      const upcomingParams = new URLSearchParams({ tenant: TENANT, date_from: d0(new Date()), limit: "100" });
+      const upcomingResponse = await fetch(`${API}/api/bookings?${upcomingParams}`);
+      if (!upcomingResponse.ok) throw new BookingRequestError(upcomingResponse.status);
+      const upcoming: { rows: BookingRow[] } = await upcomingResponse.json();
+      const next = upcoming.rows
+        .filter(row => !row.deleted_at)
+        .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime())[0];
+      if (next) return next.scheduled_at;
+
+      const latestParams = new URLSearchParams({ tenant: TENANT, limit: "100" });
+      const latestResponse = await fetch(`${API}/api/bookings?${latestParams}`);
+      if (!latestResponse.ok) throw new BookingRequestError(latestResponse.status);
+      const latest: { rows: BookingRow[] } = await latestResponse.json();
+      return latest.rows.find(row => !row.deleted_at)?.scheduled_at ?? null;
+    },
+  });
+
+  useEffect(() => {
+    if (!firstBookedDay || dateChosenByUser.current) return;
+    const bookedDate = new Date(firstBookedDay);
+    if (d0(bookedDate) !== d0(calDate)) {
+      setCalDate(bookedDate);
+      setAutoSelectedDate(true);
+    }
+    dateChosenByUser.current = true;
+  }, [firstBookedDay, calDate]);
 
   const range = viewMode === "calendar"
     ? calMode === "month"
@@ -130,13 +174,14 @@ export default function BookingsPage() {
     limit: "100",
   });
 
-  const { data, isLoading, isError, refetch } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["bookings", search, statusFilter, datePreset, viewMode, calMode, calYear, calMonth, d0(calDate)],
     queryFn: async () => {
       const response = await fetch(`${API}/api/bookings?${params}`);
-      if (!response.ok) throw new Error(`Failed to load bookings (${response.status})`);
+      if (!response.ok) throw new BookingRequestError(response.status);
       return response.json();
     },
+    retry: (failures, requestError) => !(requestError instanceof BookingRequestError && requestError.status === 401) && failures < 2,
     refetchInterval: 60_000,
   });
 
@@ -256,6 +301,8 @@ export default function BookingsPage() {
   const handleSearch = useCallback((v: string) => setSearch(v), []);
 
   const navigateCal = (dir: -1 | 1) => {
+    dateChosenByUser.current = true;
+    setAutoSelectedDate(false);
     setCalDate(d => {
       if (calMode === "month") return new Date(d.getFullYear(), d.getMonth() + dir, 1);
       if (calMode === "week")  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + dir * 7);
@@ -327,7 +374,7 @@ export default function BookingsPage() {
                 )}
                 aria-pressed={calMode === m}
                 data-testid={`button-calendar-${m}`}
-                onClick={() => setCalMode(m)}
+                onClick={() => { dateChosenByUser.current = true; setAutoSelectedDate(false); setCalMode(m); }}
               >
                 {m === "day" ? "Day" : m === "week" ? "Week" : "Month"}
               </button>
@@ -336,9 +383,12 @@ export default function BookingsPage() {
         )}
 
         {viewMode === "calendar" && (
-          <Button data-testid="button-calendar-today" variant="outline" size="sm" className="h-9 rounded-lg border-[#dce7e4] bg-[#fbfdfb] text-xs font-semibold text-[#335a60]" onClick={() => setCalDate(new Date())}>
+          <Button data-testid="button-calendar-today" variant="outline" size="sm" className="h-9 rounded-lg border-[#dce7e4] bg-[#fbfdfb] text-xs font-semibold text-[#335a60]" onClick={() => { dateChosenByUser.current = true; setAutoSelectedDate(false); setCalDate(new Date()); }}>
             Today
           </Button>
+        )}
+        {viewMode === "calendar" && autoSelectedDate && (
+          <span className="text-xs text-[#547079]">Showing a day with bookings</span>
         )}
 
         {viewMode === "list" && (
@@ -382,9 +432,19 @@ export default function BookingsPage() {
       {isError ? (
         <div className="rounded-2xl border border-[#e9cfc6] bg-[#fff8f4] px-6 py-14 text-center" role="alert">
           <CalendarCheck className="mx-auto mb-3 h-8 w-8 text-[#af7266]" />
-          <h2 className="font-semibold text-[#623f39]">We couldn’t load bookings</h2>
-          <p className="mt-1 text-sm text-[#926e64]">Check your connection and try again.</p>
-          <Button data-testid="button-retry-bookings" variant="outline" className="mt-4" onClick={() => refetch()}>Try again</Button>
+          {error instanceof BookingRequestError && error.status === 401 ? (
+            <>
+              <h2 className="font-semibold text-[#623f39]">Sign in to see your bookings</h2>
+              <p className="mt-1 text-sm text-[#926e64]">Your workshop schedule is private. Sign in to load it.</p>
+              <Button className="mt-4" onClick={() => navigate(`/${TENANT}/login`)}>Sign in</Button>
+            </>
+          ) : (
+            <>
+              <h2 className="font-semibold text-[#623f39]">We couldn’t load bookings</h2>
+              <p className="mt-1 text-sm text-[#926e64]">Check your connection and try again.</p>
+              <Button data-testid="button-retry-bookings" variant="outline" className="mt-4" onClick={() => refetch()}>Try again</Button>
+            </>
+          )}
         </div>
       ) : viewMode === "calendar" ? (
         isLoading ? (
@@ -399,6 +459,7 @@ export default function BookingsPage() {
             onNavigate={navigateCal}
             onBookingClick={row => navigate(`/bookings/${row.id}`)}
             onNewBooking={openNew}
+            onViewAllBookings={() => setViewMode("list")}
           />
         ) : calMode === "week" ? (
           <WeekCalendar
@@ -407,6 +468,7 @@ export default function BookingsPage() {
             onNavigate={navigateCal}
             onBookingClick={row => navigate(`/bookings/${row.id}`)}
             onNewBooking={openNew}
+            onViewAllBookings={() => setViewMode("list")}
           />
         ) : (
           <DayCalendar
@@ -415,6 +477,7 @@ export default function BookingsPage() {
             onNavigate={navigateCal}
             onBookingClick={row => navigate(`/bookings/${row.id}`)}
             onNewBooking={openNew}
+            onViewAllBookings={() => setViewMode("list")}
           />
         )
       ) : (

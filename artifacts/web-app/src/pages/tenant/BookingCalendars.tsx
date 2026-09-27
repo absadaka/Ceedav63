@@ -8,6 +8,7 @@ type CalendarProps = {
   onNavigate: (dir: -1 | 1) => void;
   onBookingClick: (row: BookingRow) => void;
   onNewBooking: () => void;
+  onViewAllBookings: () => void;
 };
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -55,13 +56,16 @@ function CalendarHeader({ label, onNavigate }: { label: string; onNavigate: (dir
   );
 }
 
-function EmptySchedule({ onNewBooking, label = "No bookings scheduled" }: { onNewBooking: () => void; label?: string }) {
+function EmptySchedule({ onNewBooking, onViewAllBookings, label = "No bookings scheduled" }: { onNewBooking: () => void; onViewAllBookings: () => void; label?: string }) {
   return (
     <div className="flex min-h-[340px] flex-col items-center justify-center px-6 py-16 text-center" data-testid="status-empty-schedule">
       <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#e2f4ed] text-[#237a72]"><CalendarDays className="h-7 w-7" /></div>
       <h3 className="text-base font-bold text-[#203b46]">{label}</h3>
-      <p className="mt-1 max-w-xs text-sm text-[#728790]">There are no appointments for this period. Pick another date or add a booking.</p>
-      <button type="button" data-testid="button-empty-new-booking" onClick={onNewBooking} className="mt-5 rounded-lg bg-[#174d55] px-4 py-2 text-sm font-semibold text-[#f7fbf8] hover:bg-[#23656d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#174d55]">New booking</button>
+      <p className="mt-1 max-w-xs text-sm text-[#728790]">There are no appointments for this period. Your bookings may be on another date.</p>
+      <div className="mt-5 flex flex-wrap justify-center gap-2">
+        <button type="button" data-testid="button-empty-view-all" onClick={onViewAllBookings} className="rounded-lg bg-[#174d55] px-4 py-2 text-sm font-semibold text-[#f7fbf8] hover:bg-[#23656d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#174d55]">View all bookings</button>
+        <button type="button" data-testid="button-empty-new-booking" onClick={onNewBooking} className="rounded-lg border border-[#bbd7ce] px-4 py-2 text-sm font-semibold text-[#174d55] hover:bg-[#e8f4f0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#174d55]">New booking</button>
+      </div>
     </div>
   );
 }
@@ -77,7 +81,7 @@ function hoursFor(rows: BookingRow[]) {
   return Array.from({ length: last - first + 1 }, (_, i) => first + i);
 }
 
-export function MonthCalendar({ anchorDate, rows, onNavigate, onBookingClick, onNewBooking }: CalendarProps) {
+export function MonthCalendar({ anchorDate, rows, onNavigate, onBookingClick, onNewBooking, onViewAllBookings }: CalendarProps) {
   const year = anchorDate.getFullYear(), month = anchorDate.getMonth();
   const firstDay = new Date(year, month, 1).getDay();
   const count = new Date(year, month + 1, 0).getDate();
@@ -91,7 +95,7 @@ export function MonthCalendar({ anchorDate, rows, onNavigate, onBookingClick, on
   return (
     <section className="overflow-hidden rounded-2xl border border-[#dae7e3] bg-[#fbfdfb] shadow-[0_8px_30px_rgba(42,81,77,.04)]">
       <CalendarHeader label={anchorDate.toLocaleDateString("en-GB", { month: "long", year: "numeric" })} onNavigate={onNavigate} />
-      {rows.length === 0 ? <EmptySchedule onNewBooking={onNewBooking} /> : (
+      {rows.length === 0 ? <EmptySchedule onNewBooking={onNewBooking} onViewAllBookings={onViewAllBookings} /> : (
         <div className="overflow-x-auto" role="region" aria-label="Month schedule" tabIndex={0}>
           <div className="min-w-[770px]">
             <div className="grid grid-cols-7 border-b border-[#e5eceb] bg-[#f4f9f6]">{WEEKDAYS.map(day => <span key={day} className="px-3 py-2 text-center text-[11px] font-bold uppercase tracking-[.12em] text-[#6f8788]">{day}</span>)}</div>
@@ -111,7 +115,7 @@ export function MonthCalendar({ anchorDate, rows, onNavigate, onBookingClick, on
   );
 }
 
-export function WeekCalendar({ anchorDate, rows, onNavigate, onBookingClick, onNewBooking }: CalendarProps) {
+export function WeekCalendar({ anchorDate, rows, onNavigate, onBookingClick, onNewBooking, onViewAllBookings }: CalendarProps) {
   const start = new Date(anchorDate.getFullYear(), anchorDate.getMonth(), anchorDate.getDate() - anchorDate.getDay());
   const days = Array.from({ length: 7 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
   const label = `${days[0].toLocaleDateString("en-GB", { day: "numeric", month: "short" })} – ${days[6].toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`;
@@ -124,7 +128,7 @@ export function WeekCalendar({ anchorDate, rows, onNavigate, onBookingClick, onN
   return (
     <section className="overflow-hidden rounded-2xl border border-[#dae7e3] bg-[#fbfdfb] shadow-[0_8px_30px_rgba(42,81,77,.04)]">
       <CalendarHeader label={label} onNavigate={onNavigate} />
-      {rows.length === 0 ? <EmptySchedule onNewBooking={onNewBooking} /> : (
+      {rows.length === 0 ? <EmptySchedule onNewBooking={onNewBooking} onViewAllBookings={onViewAllBookings} /> : (
         <div className="max-h-[720px] overflow-auto" role="region" aria-label="Week schedule, scroll to see all days and times" tabIndex={0}>
           <table className="w-full min-w-[950px] table-fixed border-collapse text-xs">
             <thead className="sticky top-0 z-10 bg-[#f4f9f6]"><tr><th scope="col" className="w-[74px] border-b border-r border-[#e3ebe7] px-2 py-3 text-left text-[10px] uppercase tracking-widest text-[#829397]">Time</th>{days.map(d => <th scope="col" key={dateKey(d)} className={cn("border-b border-r border-[#e3ebe7] px-2 py-3 text-center", dateKey(d) === dateKey(new Date()) && "bg-[#e4f5ed]")}><span className="block text-[10px] font-bold uppercase tracking-widest text-[#748a8b]">{WEEKDAYS[d.getDay()]}</span><span className={cn("mt-1 inline-flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold text-[#314d56]", dateKey(d) === dateKey(new Date()) && "bg-[#1d736f] text-white")}>{d.getDate()}</span></th>)}</tr></thead>
@@ -136,7 +140,7 @@ export function WeekCalendar({ anchorDate, rows, onNavigate, onBookingClick, onN
   );
 }
 
-export function DayCalendar({ anchorDate, rows, onNavigate, onBookingClick, onNewBooking }: CalendarProps) {
+export function DayCalendar({ anchorDate, rows, onNavigate, onBookingClick, onNewBooking, onViewAllBookings }: CalendarProps) {
   const label = anchorDate.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   // Only advisors represented in real bookings become columns; null assignments have their own lane.
   const advisors = new Map<string, string>();
@@ -151,7 +155,7 @@ export function DayCalendar({ anchorDate, rows, onNavigate, onBookingClick, onNe
   return (
     <section className="overflow-hidden rounded-2xl border border-[#dae7e3] bg-[#fbfdfb] shadow-[0_8px_30px_rgba(42,81,77,.04)]">
       <CalendarHeader label={label} onNavigate={onNavigate} />
-      {rows.length === 0 ? <EmptySchedule onNewBooking={onNewBooking} label="A clear schedule for this day" /> : (
+      {rows.length === 0 ? <EmptySchedule onNewBooking={onNewBooking} onViewAllBookings={onViewAllBookings} label="A clear schedule for this day" /> : (
         <div className="max-h-[760px] overflow-auto" role="region" aria-label="Day schedule by advisor, scroll to see all advisors and times" tabIndex={0}>
           <table className="w-full table-fixed border-collapse text-xs" style={{ minWidth: `${Math.max(540, 80 + lanes.length * 224)}px` }}>
             <thead className="sticky top-0 z-10 bg-[#f4f9f6]"><tr><th scope="col" className="w-20 border-b border-r border-[#e3ebe7] px-3 py-3 text-left text-[10px] font-bold uppercase tracking-widest text-[#829397]">Time</th>{lanes.map(([id, name]) => <th key={id} scope="col" className="border-b border-r border-[#e3ebe7] px-3 py-3 text-left"><span className="flex items-center gap-2 text-xs font-bold text-[#2e4b55]"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#d8eee8] text-[#25746d]"><UserRound className="h-3.5 w-3.5" /></span>{name}</span></th>)}</tr></thead>
