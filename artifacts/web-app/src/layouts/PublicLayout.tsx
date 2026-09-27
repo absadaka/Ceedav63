@@ -459,7 +459,8 @@ function PublicFooter() {
         </div>
 
         <p className="text-xs text-slate-500 mt-10 border-t border-white/5 pt-6">
-          © {new Date().getFullYear()} ceeda
+          © {new Date().getFullYear()} ceeda{" "}
+          <span className="text-[10px]">*a OneShift Technologies Company</span>
         </p>
       </div>
     </footer>
