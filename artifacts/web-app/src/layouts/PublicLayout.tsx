@@ -105,23 +105,23 @@ function FeaturesMegaMenu() {
             <ColumnList items={featuresCol1} />
             <ColumnList items={featuresCol2} />
             <div className="rounded-xl border border-border bg-white p-3 flex flex-col gap-2 min-w-[180px] justify-start">
-              <Link href="/register" onClick={() => setOpen(false)}>
-                <Button
+              <Button asChild
                   size="sm"
                   className="w-full bg-[#161aff] hover:bg-[#0e12cc] text-white border-0 font-medium"
                 >
+                <Link href="/register" onClick={() => setOpen(false)}>
                   Start free trial
-                </Button>
-              </Link>
-              <Link href="/features" onClick={() => setOpen(false)}>
-                <Button
+                </Link>
+              </Button>
+              <Button asChild
                   size="sm"
                   variant="outline"
                   className="w-full border-border bg-white text-foreground hover:bg-muted/60"
                 >
+                <Link href="/features" onClick={() => setOpen(false)}>
                   Browse all features
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             </div>
           </div>
         </div>
@@ -185,56 +185,56 @@ function PublicNav() {
           )}
           {user ? (
             <>
-              <Link href={dashboardHref}>
-                <Button
+              <Button asChild
                   variant="outline"
                   size="sm"
                   className="border-border bg-white text-foreground hover:bg-muted/60 font-medium gap-1.5"
                 >
+                <Link href={dashboardHref}>
                   <LayoutGrid className="h-3.5 w-3.5" />
                   Dashboard
-                </Button>
-              </Link>
-              <Link href={logoutHref}>
-                <Button
+                </Link>
+              </Button>
+              <Button asChild
                   size="sm"
                   className="bg-[#161aff] hover:bg-[#0e12cc] text-white border-0 gap-1.5"
                 >
+                <Link href={logoutHref}>
                   <LogOut className="h-3.5 w-3.5" />
                   Log out
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             </>
           ) : (
             <>
-              <Link href="/auth">
-                <Button
+              <Button asChild
                   variant="outline"
                   size="sm"
                   className="border-border bg-white text-foreground hover:bg-muted/60 font-medium"
                 >
+                <Link href="/auth">
                   Sign in
-                </Button>
-              </Link>
-              <Link href="/register">
-                <Button
+                </Link>
+              </Button>
+              <Button asChild
                   size="sm"
                   className="bg-[#161aff] hover:bg-[#0e12cc] text-white border-0"
                 >
+                <Link href="/register">
                   Create your shop
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             </>
           )}
         </div>
 
         <div className="md:hidden flex items-center gap-2">
           {!user && (
-            <Link href="/register">
-              <Button size="sm" className="bg-[#161aff] hover:bg-[#0e12cc] text-white border-0 text-[11px] px-2 h-6 min-h-0 rounded">
+            <Button asChild size="sm" className="bg-[#161aff] hover:bg-[#0e12cc] text-white border-0 text-[11px] px-2 h-6 min-h-0 rounded">
+              <Link href="/register">
                 Sign up
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           )}
           <button
             className="p-2 text-muted-foreground hover:text-foreground transition-colors rounded-md"
@@ -295,27 +295,27 @@ function PublicNav() {
           <div className="pt-3 space-y-2 border-t border-border mt-3">
             {user ? (
               <>
-                <Link href={dashboardHref} onClick={() => setMenuOpen(false)}>
-                  <Button variant="outline" size="sm" className="w-full gap-1.5">
+                <Button asChild variant="outline" size="sm" className="w-full gap-1.5">
+                  <Link href={dashboardHref} onClick={() => setMenuOpen(false)}>
                     <LayoutGrid className="h-3.5 w-3.5" />
                     Dashboard
-                  </Button>
-                </Link>
-                <Link href={logoutHref} onClick={() => setMenuOpen(false)}>
-                  <Button size="sm" className="w-full bg-[#161aff] hover:bg-[#0e12cc] text-white border-0 gap-1.5">
+                  </Link>
+                </Button>
+                <Button asChild size="sm" className="w-full bg-[#161aff] hover:bg-[#0e12cc] text-white border-0 gap-1.5">
+                  <Link href={logoutHref} onClick={() => setMenuOpen(false)}>
                     <LogOut className="h-3.5 w-3.5" />
                     Log out
-                  </Button>
-                </Link>
+                  </Link>
+                </Button>
               </>
             ) : (
               <>
-                <Link href="/auth" onClick={() => setMenuOpen(false)}>
-                  <Button variant="outline" size="sm" className="w-full">Sign in</Button>
-                </Link>
-                <Link href="/register" onClick={() => setMenuOpen(false)}>
-                  <Button size="sm" className="w-full bg-[#161aff] hover:bg-[#0e12cc] text-white border-0">Create your shop</Button>
-                </Link>
+                <Button asChild variant="outline" size="sm" className="w-full">
+                  <Link href="/auth" onClick={() => setMenuOpen(false)}>Sign in</Link>
+                </Button>
+                <Button asChild size="sm" className="w-full bg-[#161aff] hover:bg-[#0e12cc] text-white border-0">
+                  <Link href="/register" onClick={() => setMenuOpen(false)}>Create your shop</Link>
+                </Button>
               </>
             )}
           </div>

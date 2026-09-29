@@ -185,15 +185,11 @@ function HeroSection() {
           </h1>
 
           <div className="flex flex-col sm:flex-row items-start gap-4 mb-0">
-            <Link href="/register">
-              <button className="inline-flex items-center gap-2 px-6 py-2.5 sm:px-12 sm:py-4 rounded-full bg-emerald-300 text-gray-950 text-[11px] sm:text-sm font-medium hover:bg-emerald-400 transition-colors">
+            <Link href="/register" className="inline-flex items-center gap-2 px-6 py-2.5 sm:px-12 sm:py-4 rounded-full bg-emerald-300 text-gray-950 text-[11px] sm:text-sm font-medium hover:bg-emerald-400 transition-colors">
                 Get started <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-              </button>
             </Link>
-            <Link href="/pricing">
-              <button className="inline-flex items-center gap-2 px-6 py-2.5 sm:px-12 sm:py-4 rounded-full border-2 border-gray-900 text-gray-900 text-[11px] sm:text-sm font-medium hover:bg-gray-900 hover:text-white transition-colors">
+            <Link href="/pricing" className="inline-flex items-center gap-2 px-6 py-2.5 sm:px-12 sm:py-4 rounded-full border-2 border-gray-900 text-gray-900 text-[11px] sm:text-sm font-medium hover:bg-gray-900 hover:text-white transition-colors">
                 See pricing <ChevronRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-              </button>
             </Link>
           </div>
         </div>
@@ -458,11 +454,11 @@ function JourneySection() {
         </div>
 
         <div className="text-center mt-12">
-          <Link href="/register">
-            <Button size="lg" className="gap-2 shadow-md shadow-primary/20">
+          <Button asChild size="lg" className="gap-2 shadow-md shadow-primary/20">
+            <Link href="/register">
               Start your workshop today <ArrowRight className="w-4 h-4" />
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </div>
       </div>
     </section>

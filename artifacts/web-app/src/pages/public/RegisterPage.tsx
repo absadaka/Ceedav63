@@ -316,10 +316,10 @@ function GoogleIcon() {
 
 /* ─── Wizard field ──────────────────────────────────────────────────────── */
 
-function WizardField({ label, optional, children }: { label: string; optional?: boolean; children: React.ReactNode }) {
+function WizardField({ id, label, optional, children }: { id: string; label: string; optional?: boolean; children: React.ReactNode }) {
   return (
     <div className="space-y-1.5">
-      <label className="text-sm font-medium text-gray-700">
+      <label htmlFor={id} className="text-sm font-medium text-gray-700">
         {label}{optional && <span className="text-gray-400 font-normal ml-1">(Optional)</span>}
       </label>
       {children}
@@ -394,8 +394,9 @@ function Step1Account({
           <div className="flex-1 border-t border-gray-200" />
         </div>
 
-        <WizardField label="Full name">
+        <WizardField id="signup-name" label="Full name">
           <Input
+            id="signup-name"
             placeholder="Ahmed Al-Rashidi" value={name}
             onChange={(e) => setName(e.target.value)}
             className="h-12 rounded-xl border-gray-200 text-base"
@@ -403,8 +404,9 @@ function Step1Account({
           />
         </WizardField>
 
-        <WizardField label="Email address">
+        <WizardField id="signup-email" label="Email address">
           <Input
+            id="signup-email"
             type="email" placeholder="you@workshop.com" value={email}
             onChange={(e) => handleEmailChange(e.target.value)}
             className={cn("h-12 rounded-xl text-base", emailError ? "border-red-400 focus-visible:ring-red-300" : "border-gray-200")}
@@ -419,17 +421,19 @@ function Step1Account({
           )}
         </WizardField>
 
-        <WizardField label="Password">
+        <WizardField id="signup-password" label="Password">
           <div className="relative">
             <Input
+              id="signup-password"
               type={showPw ? "text" : "password"} placeholder="Min. 8 characters"
               value={password} onChange={(e) => setPassword(e.target.value)}
               className="h-12 rounded-xl border-gray-200 text-base pr-10"
               autoComplete="new-password" required minLength={8}
             />
             <button type="button" onClick={() => setShowPw((v) => !v)}
+              aria-label={showPw ? "Hide password" : "Show password"}
               className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
-              {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              {showPw ? <EyeOff aria-hidden="true" className="w-4 h-4" /> : <Eye aria-hidden="true" className="w-4 h-4" />}
             </button>
           </div>
         </WizardField>
@@ -461,13 +465,14 @@ function Step2ShopType({
           desc="We'll pre-load the right services and settings for your shop."
         />
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <div role="group" aria-label="Workshop type" className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           {SHOP_TYPES.map((t) => {
             const active = shopType === t.id;
             return (
               <button
                 key={t.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setShopType(t.id)}
                 className={cn(
                   "relative flex flex-col gap-3 p-5 rounded-2xl border-2 text-left transition-all min-h-[110px]",
@@ -477,7 +482,7 @@ function Step2ShopType({
                 )}
               >
                 {active && (
-                  <span className="absolute top-2.5 right-2.5 bg-primary text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
+                    <span aria-hidden="true" className="absolute top-2.5 right-2.5 bg-primary text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
                     Selected
                   </span>
                 )}
@@ -524,8 +529,9 @@ function Step3Business({
           desc="This is the brand name your clients will see. Your billing and legal name can be added later."
         />
 
-        <WizardField label="Business name">
+        <WizardField id="signup-business" label="Business name">
           <Input
+            id="signup-business"
             placeholder="Al-Rashidi Auto Services" value={shopName}
             onChange={(e) => setShopName(e.target.value)}
             className="h-12 rounded-xl border-gray-200 text-base"
@@ -533,16 +539,18 @@ function Step3Business({
           />
         </WizardField>
 
-        <WizardField label="Website" optional>
+        <WizardField id="signup-website" label="Website" optional>
           <Input
+            id="signup-website"
             placeholder="www.yoursite.com" value={phone}
             onChange={(e) => setPhone(e.target.value)}
             className="h-12 rounded-xl border-gray-200 text-base"
           />
         </WizardField>
 
-        <WizardField label="Address" optional>
+        <WizardField id="signup-address" label="Address" optional>
           <Input
+            id="signup-address"
             placeholder="Workshop address / area" value={address}
             onChange={(e) => setAddress(e.target.value)}
             className="h-12 rounded-xl border-gray-200 text-base"
@@ -554,15 +562,17 @@ function Step3Business({
         </NativeSelect>
 
         <div className="grid grid-cols-2 gap-3">
-          <WizardField label="Technicians">
+          <WizardField id="signup-technicians" label="Technicians">
             <Input
+              id="signup-technicians"
               type="number" min={1} max={500} value={technicians}
               onChange={(e) => setTechnicians(Math.max(1, parseInt(e.target.value) || 1))}
               className="h-12 rounded-xl border-gray-200 text-base"
             />
           </WizardField>
-          <WizardField label="Total staff">
+          <WizardField id="signup-staff" label="Total staff">
             <Input
+              id="signup-staff"
               type="number" min={1} max={1000} value={workers}
               onChange={(e) => setWorkers(Math.max(1, parseInt(e.target.value) || 1))}
               className="h-12 rounded-xl border-gray-200 text-base"
@@ -603,11 +613,11 @@ function Step4Locale({
         </NativeSelect>
 
         <div className="space-y-2">
-          <label className="text-sm font-medium text-gray-700">Document language</label>
-          <div className="grid grid-cols-3 gap-2">
+          <p id="document-language-label" className="text-sm font-medium text-gray-700">Document language</p>
+          <div role="group" aria-labelledby="document-language-label" className="grid grid-cols-3 gap-2">
             {LOCALES.map((l) => (
               <button
-                key={l.code} type="button" onClick={() => setLocale(l.code)}
+                key={l.code} type="button" onClick={() => setLocale(l.code)} aria-pressed={locale === l.code}
                 className={cn(
                   "py-3 px-2 rounded-xl border-2 text-sm font-medium transition-all text-center",
                   locale === l.code
@@ -683,7 +693,7 @@ function Step5Services({
               )}
             >
               <div className="flex items-start gap-3">
-                <Switch checked={svc.enabled} onCheckedChange={(v) => update(svc.key, "enabled", v)} className="mt-0.5 shrink-0" />
+                <Switch aria-label={`Enable ${svc.name || "service"}`} checked={svc.enabled} onCheckedChange={(v) => update(svc.key, "enabled", v)} className="mt-0.5 shrink-0" />
                 <div className="flex-1 min-w-0">
                   <input
                     type="text" value={svc.name}
@@ -803,13 +813,13 @@ function Step6Launch({
         </div>
 
         {/* Plan */}
-        <label className="text-sm font-medium text-gray-700 block mb-3">Choose your plan</label>
-        <div className="space-y-2.5 mb-5">
+        <p id="signup-plan-label" className="text-sm font-medium text-gray-700 block mb-3">Choose your plan</p>
+        <div role="group" aria-labelledby="signup-plan-label" className="space-y-2.5 mb-5">
           {plans.map((p) => {
             const priceLabel = p.monthly_price !== null ? "Free trial" : "Custom";
             const priceNote  = p.monthly_price !== null ? `then $${p.monthly_price}/mo` : "contact sales";
             return (
-              <button key={p.plan_key} type="button" onClick={() => setPlan(p.plan_key)}
+              <button key={p.plan_key} type="button" onClick={() => setPlan(p.plan_key)} aria-pressed={plan === p.plan_key}
                 className={cn(
                   "w-full text-left p-4 rounded-xl border-2 transition-all",
                   plan === p.plan_key ? "border-primary bg-primary/5" : "border-gray-200 bg-white hover:bg-gray-50",

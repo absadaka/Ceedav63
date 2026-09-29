@@ -189,16 +189,16 @@ export default function AboutPage() {
           Join 200+ shops across the UAE already running on ceeda
         </p>
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
-          <Link href="/register">
-            <Button size="lg" className="bg-[#161aff] hover:bg-[#0e12cc] text-white border-0 gap-2">
+          <Button asChild size="lg" className="bg-[#161aff] hover:bg-[#0e12cc] text-white border-0 gap-2">
+            <Link href="/register">
               Create your shop <ArrowRight className="w-4 h-4" />
-            </Button>
-          </Link>
-          <Link href="/pricing">
-            <Button size="lg" variant="outline" className="gap-2">
+            </Link>
+          </Button>
+          <Button asChild size="lg" variant="outline" className="gap-2">
+            <Link href="/pricing">
               See pricing
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </div>
       </section>
 
