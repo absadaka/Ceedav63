@@ -34,9 +34,11 @@ interface RouteMeta {
   description: string;
   canonical: string;
   ogImage?: string;
+  ogLocale?: string;
 }
 
 const DEFAULT_OG_IMAGE = "https://www.ceeda.me/opengraph.jpg";
+const DEFAULT_OG_LOCALE = "en_AE";
 
 const ROUTE_META: Record<string, RouteMeta> = {
   "/": {
@@ -509,6 +511,7 @@ function injectMeta(html: string, routePath: string): string {
     // Open Graph
     `<meta property="og:type" content="website" />`,
     `<meta property="og:site_name" content="ceeda" />`,
+    `<meta property="og:locale" content="${esc(meta.ogLocale ?? DEFAULT_OG_LOCALE)}" />`,
     `<meta property="og:title" content="${esc(meta.title)}" />`,
     `<meta property="og:description" content="${esc(meta.description)}" />`,
     `<meta property="og:url" content="${esc(meta.canonical)}" />`,
