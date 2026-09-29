@@ -38,8 +38,6 @@ function planColor(p: Plan) {
 export default function PricingPage() {
   const [annual, setAnnual] = useState(false);
 
-  // FAQPage schema is now a static <script> block in index.html
-
   const { data, isLoading } = useQuery<{ plans: Plan[] }>({
     queryKey: ["public-plans"],
     queryFn: () => fetch(`${API}/api/plans`).then((r) => r.json()),
