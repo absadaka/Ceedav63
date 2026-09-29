@@ -35,6 +35,7 @@ interface RouteMeta {
   canonical: string;
   ogImage?: string;
   ogLocale?: string;
+  noindex?: boolean;
 }
 
 const DEFAULT_OG_IMAGE = "https://www.ceeda.me/opengraph.jpg";
@@ -96,6 +97,21 @@ const ROUTE_META: Record<string, RouteMeta> = {
       "Terms of service, privacy policy, and legal information for ceeda garage management software.",
     canonical: "https://www.ceeda.me/legal",
     ogImage: DEFAULT_OG_IMAGE,
+  },
+  "/register": {
+    title: "Create Your Workshop Account — ceeda",
+    description:
+      "Create your ceeda workshop account. Set up your garage, add services, and choose a plan to manage bookings, jobs, and invoices in one place.",
+    canonical: "https://www.ceeda.me/register",
+    ogImage: DEFAULT_OG_IMAGE,
+  },
+  "/auth": {
+    title: "Sign In to Your Workshop — ceeda",
+    description:
+      "Sign in to ceeda to manage your workshop's bookings, job cards, customers, and invoices. New to ceeda? Create your workshop account.",
+    canonical: "https://www.ceeda.me/auth",
+    ogImage: DEFAULT_OG_IMAGE,
+    noindex: true,
   },
 };
 
@@ -493,12 +509,31 @@ const PAGE_BODY: Record<string, string> = {
       <p>Tell us about your workshop and request a preferred time for a one-to-one walkthrough of ceeda. Demo requests are reviewed before a meeting is confirmed.</p>
       <a href="/demo">Request a demo</a>
     </main>`,
+  "/register": `
+    <main>
+      <h1>Create your ceeda workshop account</h1>
+      <p>Get your automotive workshop set up with ceeda. Start by creating your account, then select your shop type, add business details and services, and choose a plan to launch your workshop.</p>
+      <p>All plans include a 14-day free trial. No credit card is required to get started.</p>
+      <a href="/register">Create your workshop account</a>
+      <a href="/pricing">Compare plans</a>
+      <a href="/auth">Already have an account? Sign in</a>
+    </main>`,
+  "/auth": `
+    <main>
+      <h1>Sign in to ceeda</h1>
+      <p>Access your workshop's bookings, jobs, customers, and invoices by signing in to your ceeda account.</p>
+      <a href="/register">New to ceeda? Create your workshop account</a>
+      <a href="/">Back to ceeda home</a>
+    </main>`,
 };
 
-/* ─── HTML meta injection ─────────────────────────────────────────────────── */
-
+function publicRoutePath(routePath: string): string {
+  if (routePath === "/auth" || routePath.startsWith("/auth/")) return "/auth";
+  if (routePath === "/register/") return "/register";
+  return routePath;
+}
 function injectMeta(html: string, routePath: string): string {
-  const meta = ROUTE_META[routePath] ?? FALLBACK_META;
+  const meta = ROUTE_META[publicRoutePath(routePath)] ?? FALLBACK_META;
 
   // Escape for safe insertion into HTML attribute values
   const esc = (s: string) =>
@@ -508,6 +543,7 @@ function injectMeta(html: string, routePath: string): string {
     `<title>${esc(meta.title)}</title>`,
     `<meta name="description" content="${esc(meta.description)}" />`,
     `<link rel="canonical" href="${esc(meta.canonical)}" />`,
+    ...(meta.noindex ? [`<meta name="robots" content="noindex, follow" />`] : []),
     // Open Graph
     `<meta property="og:type" content="website" />`,
     `<meta property="og:site_name" content="ceeda" />`,
@@ -552,7 +588,11 @@ function isBot(userAgent: string | undefined): boolean {
 
 function injectBody(html: string, routePath: string, userAgent?: string): string {
   if (!isBot(userAgent)) return html;
-  const body = PAGE_BODY[routePath];
+  // Auth subroutes include reset and OAuth callbacks; don't describe them as sign-in.
+  const bodyPath = routePath === "/auth/" || routePath === "/register/"
+    ? publicRoutePath(routePath)
+    : routePath;
+  const body = PAGE_BODY[bodyPath];
   if (!body) return html;
   // Replace the empty root div with one that contains the static content.
   // The `data-ssr` attribute is a marker so client-side code could detect it.
@@ -568,7 +608,7 @@ const app = express();
 
 // robots.txt — must be text/plain; served before Vite or static middleware
 app.get("/robots.txt", (_req, res) => {
-  const file = path.resolve(__dirname, "public/robots.txt");
+  const file = path.resolve(__dirname, "public/sitemap.xml");
   res.type("text/plain").sendFile(file);
 });
 
@@ -600,12 +640,9 @@ if (isDev) {
         "utf-8",
       );
       // Vite applies its own transforms (e.g. HMR client injection)
-      const template = await vite.transformIndexHtml(
-        req.originalUrl,
-        rawTemplate,
-      );
-      const withMeta = injectMeta(template, req.path);
-      const html = injectBody(withMeta, req.path, req.headers["user-agent"]);
+  const template = fs.readFileSync(path.resolve(distDir, "index.html"), "utf-8");
+    const withMeta = injectMeta(template, req.path);
+    const html = injectBody(withMeta, req.path, req.headers["user-agent"]);
       res.status(200).set({ "Content-Type": "text/html" }).end(html);
     } catch (err) {
       // Let Vite fix the stack trace

@@ -3,9 +3,6 @@ Allow: /
 
 # Block internal application routes
 Disallow: /api/
-Disallow: /auth
-Disallow: /auth/
-Disallow: /register
 Disallow: /dashboard
 Disallow: /customers
 Disallow: /clients

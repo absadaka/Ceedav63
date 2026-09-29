@@ -5,7 +5,8 @@ CEEDA is a multi-tenant B2B SaaS platform for automotive workshop management (bo
 
 ## In scope
 - Public marketing pages: `/`, `/pricing`, `/features`, `/solutions`, `/docs`, `/about`, `/legal`
-- `/register` and `/auth` (public-facing, relevant for crawlability)
+- `/register` (public conversion entry point, indexable and included in the sitemap)
+- `/auth` (public sign-in entry point, crawlable but `noindex, follow`; not in the sitemap). The same noindex policy covers `/auth/*` reset and callback URLs, which should not appear in search results.
 
 ## Out of scope
 - Authenticated tenant app pages (`/:tenant/admin/*`, `/:tenant/account/*`, `/dashboard`, `/jobs`, etc.)
@@ -23,7 +24,7 @@ CEEDA is a multi-tenant B2B SaaS platform for automotive workshop management (bo
 - Workshop billing software
 
 ## Rendering mode
-- **SPA (React + Vite / Wouter)** — all pages rendered client-side. No SSR or SSG. Crawlers see an empty `<div id="root"></div>` from the initial HTML.
+- **SPA (React + Vite / Wouter)** — visitors render client-side. The Express server injects per-route metadata and static body content for known public routes when crawlers request them; visitors receive the empty root for React to mount.
 
 ## Dismissed categories
 - (None yet)
