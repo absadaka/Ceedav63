@@ -40,3 +40,11 @@ VITE_POSTHOG_KEY = "phc_BK3m8rXkpL75jCLYVT9rfdJiZeKcM6kCYSsTfjsPdM4z"
 [userenv.production]
 APP_URL = "https://www.ceeda.me"
 API_URL = "https://www.ceeda.me"
+
+[[ports]]
+localPort = 8080
+externalPort = 8080
+
+[[ports]]
+localPort = 19195
+externalPort = 80
