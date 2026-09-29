@@ -374,7 +374,7 @@ export default function SolutionsPage() {
                       className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-[#161aff] group-hover:underline"
                       aria-label={`Learn more about ${s.label}`}
                     >
-                      Learn more
+                      Learn more about {s.label}
                       <ArrowRight className="h-3 w-3" />
                     </span>
                   </div>

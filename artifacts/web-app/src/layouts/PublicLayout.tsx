@@ -336,6 +336,7 @@ function PublicFooter() {
     ["Features",  "/features"],
     ["Solutions", "/solutions"],
     ["Pricing",   "/pricing"],
+    ["Documentation", "/docs"],
     ["Book a demo", "/demo"],
     ["About",     "/about"],
   ];
@@ -401,7 +402,7 @@ function PublicFooter() {
 
           {/* Product column */}
           <div className="lg:col-span-2 lg:col-start-6">
-            <p className="text-sm font-semibold text-white mb-5">Product</p>
+            <h2 className="text-sm font-semibold text-white mb-5">Product</h2>
             <ul className="space-y-3">
               {productLinks.map(([label, href]) => (
                 <li key={label}>
@@ -419,7 +420,7 @@ function PublicFooter() {
 
           {/* Solutions column */}
           <div className="lg:col-span-2">
-            <p className="text-sm font-semibold text-white mb-5">Solutions</p>
+            <h2 className="text-sm font-semibold text-white mb-5">Solutions</h2>
             <ul className="space-y-3">
               {solutionsLinks.map(([label, href]) => (
                 <li key={label}>
@@ -436,7 +437,7 @@ function PublicFooter() {
 
           {/* Legal column */}
           <div className="lg:col-span-2">
-            <p className="text-sm font-semibold text-white mb-5">Legal</p>
+            <h2 className="text-sm font-semibold text-white mb-5">Legal</h2>
             <ul className="space-y-3">
               <li>
                 <Link

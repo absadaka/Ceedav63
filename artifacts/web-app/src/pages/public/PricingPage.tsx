@@ -182,7 +182,7 @@ export default function PricingPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-8">
             {faqs.map(([q, a]) => (
               <div key={q}>
-                <p className="text-[14px] font-semibold text-foreground mb-2">{q}</p>
+                <h3 className="text-[14px] font-semibold text-foreground mb-2">{q}</h3>
                 <p className="text-sm text-muted-foreground leading-relaxed">{a}</p>
               </div>
             ))}
