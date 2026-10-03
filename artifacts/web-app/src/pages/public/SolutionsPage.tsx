@@ -303,17 +303,17 @@ export default function SolutionsPage() {
               process.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Link href="/register">
-                <Button size="lg" className="bg-[#161aff] hover:bg-[#1216cc] text-white border-0 font-medium shadow-sm">
+              <Button asChild size="lg" className="bg-[#161aff] hover:bg-[#1216cc] text-white border-0 font-medium shadow-sm">
+                <Link href="/register">
                   Start free trial
                   <ArrowRight className="w-4 h-4 ml-1.5" />
-                </Button>
-              </Link>
-              <Link href="/pricing">
-                <Button size="lg" variant="outline" className="border-border bg-white text-foreground hover:bg-muted/60">
+                </Link>
+              </Button>
+              <Button asChild size="lg" variant="outline" className="border-border bg-white text-foreground hover:bg-muted/60">
+                <Link href="/pricing">
                   See pricing
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             </div>
           </div>
 
@@ -374,7 +374,7 @@ export default function SolutionsPage() {
                       className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-[#161aff] group-hover:underline"
                       aria-label={`Learn more about ${s.label}`}
                     >
-                      Learn more
+                      Learn more about {s.label}
                       <ArrowRight className="h-3 w-3" />
                     </span>
                   </div>
@@ -405,17 +405,17 @@ export default function SolutionsPage() {
             shop runs.
           </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-            <Link href="/register">
-              <Button size="lg" className="bg-[#161aff] hover:bg-[#1216cc] text-white border-0 font-medium shadow-sm">
+            <Button asChild size="lg" className="bg-[#161aff] hover:bg-[#1216cc] text-white border-0 font-medium shadow-sm">
+              <Link href="/register">
                 Start free trial
                 <ArrowRight className="w-4 h-4 ml-1.5" />
-              </Button>
-            </Link>
-            <Link href="/features">
-              <Button size="lg" variant="outline" className="border-border bg-white text-foreground hover:bg-muted/60">
+              </Link>
+            </Button>
+            <Button asChild size="lg" variant="outline" className="border-border bg-white text-foreground hover:bg-muted/60">
+              <Link href="/features">
                 Explore features
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           </div>
         </div>
       </section>
@@ -461,17 +461,17 @@ function SolutionSection({ solution, index }: { solution: Solution; index: numbe
               ))}
             </ul>
             <div className="mt-7 flex items-center gap-3">
-              <Link href="/register">
-                <Button size="sm" className="bg-[#161aff] hover:bg-[#1216cc] text-white border-0 font-medium">
+              <Button asChild size="sm" className="bg-[#161aff] hover:bg-[#1216cc] text-white border-0 font-medium">
+                <Link href="/register">
                   Start free trial
                   <ArrowRight className="w-3.5 h-3.5 ml-1" />
-                </Button>
-              </Link>
-              <Link href="/features">
-                <Button size="sm" variant="outline" className="border-border bg-white text-foreground hover:bg-muted/60">
+                </Link>
+              </Button>
+              <Button asChild size="sm" variant="outline" className="border-border bg-white text-foreground hover:bg-muted/60">
+                <Link href="/features">
                   See features
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             </div>
           </div>
 

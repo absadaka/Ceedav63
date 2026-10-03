@@ -206,8 +206,10 @@ export default function DocsPage() {
           {/* ─── Left sidebar ────────────────────────────────────────── */}
           <aside className="hidden lg:block w-64 shrink-0 sticky top-16 self-start max-h-[calc(100vh-4rem)] overflow-y-auto py-10 pr-4">
             <div className="relative mb-6">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-foreground/40" />
+              <Search aria-hidden="true" className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-foreground/40" />
+              <label htmlFor="docs-search" className="sr-only">Search documentation</label>
               <input
+                id="docs-search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search docs"
@@ -262,7 +264,7 @@ export default function DocsPage() {
           </aside>
 
           {/* ─── Main content ───────────────────────────────────────── */}
-          <main className="flex-1 min-w-0 py-10 max-w-3xl">
+          <div className="flex-1 min-w-0 py-10 max-w-3xl">
             {/* Breadcrumb */}
             <nav className="flex items-center gap-1.5 text-xs text-foreground/50 mb-6">
               <Link href="/" className="hover:text-foreground" style={{ fontFamily: "'Dubai', sans-serif", fontWeight: 700 }}>ceeda<span style={{ fontSize: "1.25em", marginLeft: "0.05em", position: "relative", top: "0.06em" }}>»</span></Link>
@@ -740,14 +742,14 @@ export default function DocsPage() {
                 <p className="text-xs uppercase tracking-wider text-foreground/50">Ready to start?</p>
                 <p className="mt-1 text-lg font-semibold text-foreground">Create your shop in 5 minutes.</p>
               </div>
-              <Link href="/register">
-                <Button className="bg-emerald-500 hover:bg-emerald-600 text-white border-0">
+              <Button asChild className="bg-emerald-500 hover:bg-emerald-600 text-white border-0">
+                <Link href="/register">
                   Create your shop
                   <ArrowRight className="h-4 w-4 ml-1.5" />
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             </div>
-          </main>
+          </div>
 
           {/* ─── Right TOC ──────────────────────────────────────────── */}
           <aside className="hidden xl:block w-56 shrink-0 sticky top-16 self-start max-h-[calc(100vh-4rem)] overflow-y-auto py-10 pl-4">

@@ -38,8 +38,6 @@ function planColor(p: Plan) {
 export default function PricingPage() {
   const [annual, setAnnual] = useState(false);
 
-  // FAQPage schema is now a static <script> block in index.html
-
   const { data, isLoading } = useQuery<{ plans: Plan[] }>({
     queryKey: ["public-plans"],
     queryFn: () => fetch(`${API}/api/plans`).then((r) => r.json()),
@@ -143,8 +141,12 @@ export default function PricingPage() {
 
                   <div className="flex-1" />
 
-                  <Link href={plan.plan_key === "enterprise" ? "/auth" : `/register?plan=${plan.plan_key}`}>
-                    <Button
+                  <Button asChild
+                      variant={plan.badge ? "default" : "outline"}
+                      size="sm"
+                      className={cn("w-full gap-2 mb-6", plan.badge && "shadow-md shadow-primary/20")}
+                    >
+                    <Link href={plan.plan_key === "enterprise" ? "/auth" : `/register?plan=${plan.plan_key}`}
                       onClick={() =>
                         trackEvent("pricing_cta_clicked", {
                           plan_key: plan.plan_key,
@@ -152,14 +154,11 @@ export default function PricingPage() {
                           cta: plan.plan_key === "enterprise" ? "talk_to_sales" : "start_free_trial",
                         })
                       }
-                      variant={plan.badge ? "default" : "outline"}
-                      size="sm"
-                      className={cn("w-full gap-2 mb-6", plan.badge && "shadow-md shadow-primary/20")}
                     >
                       {plan.plan_key === "enterprise" ? "Talk to sales" : "Start free trial"}
                       <ArrowRight className="w-4 h-4" />
-                    </Button>
-                  </Link>
+                    </Link>
+                  </Button>
 
                   <ul className="space-y-2.5 border-t border-border pt-5">
                     {plan.features.map((f) => (
@@ -182,7 +181,7 @@ export default function PricingPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-8">
             {faqs.map(([q, a]) => (
               <div key={q}>
-                <p className="text-[14px] font-semibold text-foreground mb-2">{q}</p>
+                <h3 className="text-[14px] font-semibold text-foreground mb-2">{q}</h3>
                 <p className="text-sm text-muted-foreground leading-relaxed">{a}</p>
               </div>
             ))}

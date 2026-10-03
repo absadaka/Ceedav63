@@ -164,8 +164,8 @@ export default function AuthPage() {
               </div>
 
               {error && (
-                <div className="flex items-start gap-2 rounded-md bg-red-50 border border-red-200 px-3 py-2.5 mb-4 text-sm text-red-700">
-                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                <div role="alert" className="flex items-start gap-2 rounded-md bg-red-50 border border-red-200 px-3 py-2.5 mb-4 text-sm text-red-700">
+                  <AlertCircle aria-hidden="true" className="w-4 h-4 mt-0.5 shrink-0" />
                   <span>{error}</span>
                 </div>
               )}
@@ -338,8 +338,8 @@ export default function AuthPage() {
                     </p>
                   </div>
                   {error && (
-                    <div className="flex items-start gap-2 rounded-md bg-red-50 border border-red-200 px-3 py-2.5 mb-4 text-sm text-red-700">
-                      <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                    <div role="alert" className="flex items-start gap-2 rounded-md bg-red-50 border border-red-200 px-3 py-2.5 mb-4 text-sm text-red-700">
+                      <AlertCircle aria-hidden="true" className="w-4 h-4 mt-0.5 shrink-0" />
                       <span>{error}</span>
                     </div>
                   )}

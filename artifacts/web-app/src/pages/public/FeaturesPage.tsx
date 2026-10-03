@@ -193,17 +193,17 @@ export default function FeaturesPage() {
               way your team actually works on the floor.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Link href="/register">
-                <Button size="lg" className="bg-[#161aff] hover:bg-[#1216cc] text-white border-0 font-medium shadow-sm">
+              <Button asChild size="lg" className="bg-[#161aff] hover:bg-[#1216cc] text-white border-0 font-medium shadow-sm">
+                <Link href="/register">
                   Start free trial
                   <ArrowRight className="w-4 h-4 ml-1.5" />
-                </Button>
-              </Link>
-              <Link href="/pricing">
-                <Button size="lg" variant="outline" className="border-border bg-white text-foreground hover:bg-muted/60">
+                </Link>
+              </Button>
+              <Button asChild size="lg" variant="outline" className="border-border bg-white text-foreground hover:bg-muted/60">
+                <Link href="/pricing">
                   Compare plans
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             </div>
           </div>
 
@@ -290,12 +290,12 @@ function FeatureSection({ feature, index }: { feature: Feature; index: number })
               ))}
             </ul>
             <div className="mt-7">
-              <Link href="/register">
-                <Button size="sm" variant="outline" className="border-border bg-white text-foreground hover:bg-muted/60">
+              <Button asChild size="sm" variant="outline" className="border-border bg-white text-foreground hover:bg-muted/60">
+                <Link href="/register">
                   Try {feature.label.toLowerCase()}
                   <ArrowRight className="w-3.5 h-3.5 ml-1" />
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             </div>
           </div>
 
