@@ -662,9 +662,9 @@ if (isDev) {
         "utf-8",
       );
       // Vite applies its own transforms (e.g. HMR client injection)
-  const template = fs.readFileSync(path.resolve(distDir, "index.html"), "utf-8");
-    const withMeta = injectMeta(template, req.path);
-    const html = injectBody(withMeta, req.path, req.headers["user-agent"]);
+      const template = await vite.transformIndexHtml(req.originalUrl, rawTemplate);
+      const withMeta = injectMeta(template, req.path);
+      const html = injectBody(withMeta, req.path, req.headers["user-agent"]);
       res.status(200).set({ "Content-Type": "text/html" }).end(html);
     } catch (err) {
       // Let Vite fix the stack trace
