@@ -22,6 +22,7 @@ vi.mock("../services/slackAlerts.js", () => ({
 }));
 
 import demoRequestsRouter from "./demoRequests";
+import { queueSlackAlert } from "../services/slackAlerts.js";
 
 const app = express();
 app.set("trust proxy", 1);
@@ -75,5 +76,11 @@ describe("POST /api/demo-requests", () => {
     expect(response.status).toBe(201);
     expect(response.body).toMatchObject({ status: "requested", preferredAt });
     expect(insert).toHaveBeenCalledOnce();
+    expect(queueSlackAlert).toHaveBeenCalledWith(
+      "demo",
+      expect.stringContaining("demo:"),
+      expect.objectContaining({ path: "/admin-console/demo-requests" }),
+      expect.anything(),
+    );
   });
 });

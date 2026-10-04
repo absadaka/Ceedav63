@@ -69,7 +69,7 @@ router.post("/demo-requests", limiter, async (req, res): Promise<void> => {
 
     await queueSlackAlert("demo", `demo:${lead.id}`, {
       title: "CEEDA production — New demo request", occurredAt: lead.created_at.toISOString(),
-      path: "/admin/demo-requests",
+      path: "/admin-console/demo-requests",
       fields: {
         Customer: lead.name, Email: lead.email, Phone: lead.phone, Workshop: lead.workshop,
         "Team size": lead.team_size, "Request ID": lead.id, Status: "Requested — not a confirmed booking",
