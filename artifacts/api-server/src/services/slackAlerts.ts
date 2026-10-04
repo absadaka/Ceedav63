@@ -3,6 +3,7 @@ import { ReplitConnectors } from "@replit/connectors-sdk";
 import { db, pool } from "@workspace/db";
 import { sql } from "drizzle-orm";
 import { logger } from "../lib/logger.js";
+import { postSlackBotMessage, slackAlertTransport, validateSlackBotConfiguration } from "./slackBotTransport.js";
 
 export const slackChannels = {
   visitor: "C0C6CRJUCKD",
@@ -127,10 +128,14 @@ export async function postSlackMessage(kind: AlertKind, payload: AlertPayload, i
 }
 
 async function sendSlackMessage(kind: AlertKind, payload: AlertPayload, id?: string): Promise<string> {
-  const response = await connectors.proxy("slack", "/chat.postMessage", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(buildSlackMessage(kind, payload, id)),
-  });
+  const message = buildSlackMessage(kind, payload, id);
+  // Do not fall back to the recipient's personal account when bot delivery fails.
+  const response = slackAlertTransport() === "bot"
+    ? await postSlackBotMessage(message)
+    : await connectors.proxy("slack", "/chat.postMessage", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(message),
+    });
   if (!response.ok) {
     throw new SlackDeliveryError(`HTTP_${response.status}`, Number(response.headers.get("retry-after")) || 0);
   }
@@ -194,6 +199,7 @@ export function startSlackAlertWorker(): void {
   if (!slackAlertsEnabled()) return;
   productionOrigin(); // Fail clearly on misconfiguration rather than linking to a guessed domain.
   slackAdminMention();
+  if (slackAlertTransport() === "bot") validateSlackBotConfiguration();
   void drainSlackAlerts();
   setInterval(() => { void drainSlackAlerts(); }, 15_000).unref();
 }

@@ -21,6 +21,12 @@ When troubleshooting missing notifications, verify the sender identity as well a
 
 **How to apply:** Compare Slack auth.test and message authorship with the intended recipient. Prefer a separate bot sender for automated notification testing. Do not claim to have verified device sounds, pause/DND state, or OS permissions when they are inaccessible; a missing optional read scope is not evidence that DND is enabled.
 
+The user approved a separate, workspace-owned CEEDA bot for outbound alerts. Retain the existing personal-account connector for authorized workspace reads and administration.
+
+**Why:** Replit's standard Slack connector deliberately uses the installing user's OAuth grant; its internal bot fallback cannot be selected by application code. The approved alternative is the user's own Slack app, not replacing or reconnecting the working personal connection.
+
+**How to apply:** Give the custom bot only message-sending permission and membership in the six private event channels. Verify bot identity, workspace, and access before switching the active sender. Once bot mode is selected, keep failures queued rather than silently falling back to the recipient's personal account.
+
 A new website visitor means a first anonymous browser visit, not every page view and not a verified unique person. Do not invent a name for an anonymous visitor.
 
 **Why:** Anonymous browsing does not establish customer identity, and alerts on every refresh would produce unnecessary noise.
