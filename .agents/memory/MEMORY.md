@@ -14,3 +14,4 @@
 - [Tenant preview authentication](tenant-preview-auth.md) — protected tenant shell renders in app preview without session, but API returns 401; data-filled UI needs separate verification
 - [Bookings visual language](bookings-visual-language.md) — CEEDA blue page chrome with multicolored cards by time and status; avoid green page theme
 - [Audits and local security patches](local-security-patches.md) — version-based warnings can persist after a verified local fix; keep them visible until upstream publishes a fix
+- [Shell output parsing](shell-output-parsing.md) — normalize callback output line endings before parsing Git objects; verify tag contents before publishing a reference
