@@ -9,6 +9,7 @@ import PublicLayout from "@/layouts/PublicLayout";
 import TenantLayout from "@/layouts/TenantLayout";
 import { getSession } from "@/hooks/useAuth";
 import { canAccess, type ModuleKey } from "@/lib/permissions";
+import { recordPublicWebsiteVisit } from "@/lib/websiteVisitor";
 
 /* ─── Lazy page imports ───────────────────────────────────────────────────────
    Every page is its own dynamic chunk. The browser only downloads what the
@@ -178,6 +179,11 @@ function TenantSlugApp() {
 function AppRouter() {
   const [location] = useLocation();
   const zone = detectZone(location);
+  useEffect(() => {
+    if (zone === "public" || location === "/auth" || location === "/register") {
+      void recordPublicWebsiteVisit();
+    }
+  }, [zone, location]);
 
   if (zone === "full-screen-auth") {
     return (

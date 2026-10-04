@@ -22,7 +22,8 @@ import type {
 import type {
   DemoRequestInput,
   DemoRequestReceipt,
-  HealthStatus
+  HealthStatus,
+  WebsiteVisitorInput
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -52,6 +53,94 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
+export const getRecordWebsiteVisitorUrl = () => {
+
+
+
+
+  return `/api/website-visitors`
+}
+
+/**
+ * @summary Record a first anonymous production website visit
+ */
+export const recordWebsiteVisitor = async (websiteVisitorInput: WebsiteVisitorInput, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<void>(getRecordWebsiteVisitorUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(websiteVisitorInput)
+  }
+);}
+
+
+
+
+
+export const getRecordWebsiteVisitorMutationKey = () => ['recordWebsiteVisitor'] as const;
+
+export const getRecordWebsiteVisitorMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordWebsiteVisitor>>, TError,RecordWebsiteVisitorMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof recordWebsiteVisitor>>, TError,RecordWebsiteVisitorMutationVariables, TContext> => {
+
+const mutationKey = getRecordWebsiteVisitorMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof recordWebsiteVisitor>>, RecordWebsiteVisitorMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  recordWebsiteVisitor(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RecordWebsiteVisitorMutationResult = NonNullable<Awaited<ReturnType<typeof recordWebsiteVisitor>>>
+    export type RecordWebsiteVisitorMutationBody = BodyType<WebsiteVisitorInput>
+    export type RecordWebsiteVisitorMutationError = ErrorType<void>
+    export type RecordWebsiteVisitorMutationVariables = {data: BodyType<WebsiteVisitorInput>}
+
+    /**
+ * @summary Record a first anonymous production website visit
+ */
+export const useRecordWebsiteVisitor = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordWebsiteVisitor>>, TError,RecordWebsiteVisitorMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof recordWebsiteVisitor>>,
+        TError,
+        RecordWebsiteVisitorMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRecordWebsiteVisitorMutationOptions(options));
+    }
+
 export const getRequestDemoUrl = () => {
 
 
@@ -59,6 +148,7 @@ export const getRequestDemoUrl = () => {
 
   return `/api/demo-requests`
 }
+
 /**
  * Saves a lead and preferred meeting time. This does not confirm a calendar booking.
  * @summary Request a Ceeda product demo
@@ -211,3 +301,10 @@ export function useHealthCheck<TData = Awaited<ReturnType<typeof healthCheck>>, 
 
   return withQueryKey(query, queryOptions.queryKey);
 }
+
+
+
+
+
+
+

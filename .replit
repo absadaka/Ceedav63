@@ -40,6 +40,8 @@ VITE_POSTHOG_KEY = "phc_BK3m8rXkpL75jCLYVT9rfdJiZeKcM6kCYSsTfjsPdM4z"
 [userenv.production]
 APP_URL = "https://www.ceeda.me"
 API_URL = "https://www.ceeda.me"
+SLACK_NOTIFICATIONS_ENABLED = "true"
+SLACK_PRODUCTION_URL = "https://www.ceeda.me"
 
 [[ports]]
 localPort = 8080

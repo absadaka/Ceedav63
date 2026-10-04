@@ -13,6 +13,7 @@ import { retryOnSeqConflict, withTenantSeqLock, type SeqTx } from "../lib/seqIns
 import { sendEmail, invoiceEmailHtml, absoluteAssetUrl } from "../services/email.js";
 import { sendWhatsApp, invoiceSmsBody } from "../services/sms.js";
 import { getUncachableStripeClient } from "../services/stripeClient.js";
+import { queueSlackAlert, drainSlackAlerts } from "../services/slackAlerts.js";
 import { invoicePdfHtml } from "../services/pdfTemplates.js";
 import { createDocToken, verifyDocToken, createPaymentReceiptToken } from "../lib/docToken.js";
 import type { AuthRequest } from "../middleware/requireTenant.js";
@@ -1198,7 +1199,7 @@ router.post("/:id/payments", async (req, res) => {
     const tenant = await resolveTenant(slug);
     if (!tenant) return res.status(404).json({ error: "Tenant not found" });
 
-    const [inv] = await db.select({ id: invoicesTable.id, total: invoicesTable.total })
+    const [inv] = await db.select()
       .from(invoicesTable)
       .where(and(eq(invoicesTable.id, req.params.id), eq(invoicesTable.tenant_id, tenant.id)))
       .limit(1);
@@ -1207,19 +1208,36 @@ router.post("/:id/payments", async (req, res) => {
     const { method, amount, reference, notes, paid_at } = req.body as Record<string, string>;
     if (!method || !amount) return res.status(400).json({ error: "method and amount are required" });
 
-    const [payment] = await db.insert(paymentsTable).values({
-      tenant_id:  tenant.id,
-      invoice_id: req.params.id,
-      method:     method as any,
-      amount:     parseFloat(amount).toFixed(2),
-      reference:  reference ?? null,
-      notes:      notes ?? null,
-      paid_at:    paid_at ? new Date(paid_at) : new Date(),
-    }).returning();
+    const [customer] = inv.client_id
+      ? await db.select({ name: clientsTable.name, email: clientsTable.email }).from(clientsTable)
+        .where(eq(clientsTable.id, inv.client_id)).limit(1)
+      : [];
+    const payment = await db.transaction(async (tx) => {
+      const [recorded] = await tx.insert(paymentsTable).values({
+        tenant_id:  tenant.id,
+        invoice_id: req.params.id,
+        method:     method as any,
+        amount:     parseFloat(amount).toFixed(2),
+        reference:  reference ?? null,
+        notes:      notes ?? null,
+        paid_at:    paid_at ? new Date(paid_at) : new Date(),
+      }).returning();
+      await queueSlackAlert("payment_success", `recorded-payment:${recorded.id}`, {
+        title: "CEEDA production — Payment recorded", occurredAt: recorded.paid_at.toISOString(),
+        path: `/${tenant.slug}/invoices/${inv.id}`,
+        fields: {
+          Type: "Manually recorded invoice payment", Workshop: tenant.name, Customer: customer?.name,
+          Email: customer?.email, Invoice: inv.ref, Amount: `${recorded.amount} ${tenant.currency}`,
+          Method: recorded.method, Reference: recorded.reference, "Payment ID": recorded.id,
+        },
+      }, tx);
+      return recorded;
+    });
 
     await recalcPaid(req.params.id);
     const [fresh] = await db.select().from(invoicesTable).where(eq(invoicesTable.id, req.params.id)).limit(1);
 
+    await drainSlackAlerts();
     return res.status(201).json({ payment, invoice: fresh });
   } catch (err) {
     console.error("POST /invoices/:id/payments", err);

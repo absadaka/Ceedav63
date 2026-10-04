@@ -5,6 +5,19 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface WebsiteVisitorInput {
+  /** @maxLength 250 */
+  page: string;
+  /** @maxLength 500 */
+  referrer?: string;
+  /** @maxLength 100 */
+  source?: string;
+  /** @maxLength 100 */
+  medium?: string;
+  /** @maxLength 100 */
+  campaign?: string;
+}
+
 export interface DemoRequestInput {
   /**
      * @minLength 2
@@ -49,3 +62,4 @@ export interface DemoRequestReceipt {
 export interface HealthStatus {
   status: string;
 }
+

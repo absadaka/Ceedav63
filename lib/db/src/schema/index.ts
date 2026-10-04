@@ -7,3 +7,4 @@ export * from "./catalog";
 export * from "./settings";
 export * from "./messages";
 export * from "./demoRequests";
+export * from "./slackNotifications";

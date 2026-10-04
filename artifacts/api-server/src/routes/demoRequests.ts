@@ -3,6 +3,7 @@ import rateLimit from "express-rate-limit";
 import { db, demoRequestsTable } from "@workspace/db";
 import { RequestDemoBody, RequestDemoResponse } from "@workspace/api-zod";
 import { syncApolloDemoRequest } from "../services/apolloDemo.js";
+import { queueSlackAlert, drainSlackAlerts } from "../services/slackAlerts.js";
 
 const router: IRouter = Router();
 const limiter = rateLimit({
@@ -55,16 +56,29 @@ router.post("/demo-requests", limiter, async (req, res): Promise<void> => {
     return;
   }
 
-  const [saved] = await db.insert(demoRequestsTable).values({
-    name: input.name.trim(),
-    email: input.email.trim().toLowerCase(),
-    phone: input.phone.trim(),
-    workshop: input.workshop.trim(),
-    team_size: input.teamSize?.trim() || null,
-    notes: input.notes?.trim() || null,
-    preferred_at: preferred,
-  }).returning();
+  const saved = await db.transaction(async (tx) => {
+    const [lead] = await tx.insert(demoRequestsTable).values({
+      name: input.name.trim(),
+      email: input.email.trim().toLowerCase(),
+      phone: input.phone.trim(),
+      workshop: input.workshop.trim(),
+      team_size: input.teamSize?.trim() || null,
+      notes: input.notes?.trim() || null,
+      preferred_at: preferred,
+    }).returning();
 
+    await queueSlackAlert("demo", `demo:${lead.id}`, {
+      title: "CEEDA production — New demo request", occurredAt: lead.created_at.toISOString(),
+      path: "/admin/demo-requests",
+      fields: {
+        Customer: lead.name, Email: lead.email, Phone: lead.phone, Workshop: lead.workshop,
+        "Team size": lead.team_size, "Request ID": lead.id, Status: "Requested — not a confirmed booking",
+        "Preferred time (Dubai)": lead.preferred_at.toLocaleString("en-GB", { timeZone: "Asia/Dubai" }),
+      },
+    }, tx);
+    return lead;
+  });
+  await drainSlackAlerts();
   await syncApolloDemoRequest(saved);
 
   // This endpoint records fallback preferences only. Apollo Meetings confirms bookings

@@ -11,6 +11,25 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /website-visitors:
+    post:
+      operationId: recordWebsiteVisitor
+      summary: Record a first anonymous production website visit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebsiteVisitorInput"
+      responses:
+        "204":
+          description: Visit accepted or notifications disabled
+        "400":
+          description: Invalid visit details
+        "403":
+          description: Not a production website origin
+        "429":
+          description: Rate limit exceeded
   /demo-requests:
     post:
       operationId: requestDemo
@@ -44,6 +63,26 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    WebsiteVisitorInput:
+      type: object
+      additionalProperties: false
+      required: [page]
+      properties:
+        page:
+          type: string
+          maxLength: 250
+        referrer:
+          type: string
+          maxLength: 500
+        source:
+          type: string
+          maxLength: 100
+        medium:
+          type: string
+          maxLength: 100
+        campaign:
+          type: string
+          maxLength: 100
     DemoRequestInput:
       type: object
       required: [name, email, phone, workshop, preferredAt, consent]

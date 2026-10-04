@@ -5,6 +5,7 @@ import {
   supportTicketsTable, supportTicketMessagesTable,
 } from "@workspace/db";
 import type { AuthRequest } from "../middleware/requireTenant.js";
+import { queueSlackAlert, drainSlackAlerts } from "../services/slackAlerts.js";
 
 const router = Router();
 
@@ -92,9 +93,18 @@ router.post("/support/tickets", async (req: AuthRequest, res) => {
       body: description.trim(),
     });
 
+    await queueSlackAlert("support", `support:${withRef.id}`, {
+      title: "CEEDA production — New support case", occurredAt: withRef.created_at.toISOString(),
+      path: `/${tenant.slug}/settings/support`,
+      fields: {
+        Workshop: tenant.name, "Workshop ID": tenant.id, Customer: tenantUser.name, Email: tenantUser.email,
+        Case: finalRef, Subject: subject.trim(), Priority: priority, Category: category, Status: withRef.status,
+      },
+    }, tx);
     return withRef;
   });
 
+  await drainSlackAlerts();
   return res.status(201).json({
     ticket: {
       id: created.id,
