@@ -68,6 +68,10 @@ export default function CommsPage() {
     booking_rescheduled_email: true,
     booking_cancelled_email: true,
     vehicle_ready_email: true,
+    booking_received_whatsapp: true,
+    booking_rescheduled_whatsapp: true,
+    booking_cancelled_whatsapp: true,
+    vehicle_ready_whatsapp: true,
     job_status_email: true,
     job_status_whatsapp: true,
     invoice_email: true,
@@ -75,7 +79,7 @@ export default function CommsPage() {
     quote_email: true,
     quote_whatsapp: true,
     reminder_email: true,
-    reminder_whatsapp: false,
+    reminder_whatsapp: true,
   });
 
   useEffect(() => {
@@ -98,6 +102,10 @@ export default function CommsPage() {
       booking_rescheduled_email:    n.booking_rescheduled?.email ?? true,
       booking_cancelled_email:      n.booking_cancelled?.email ?? true,
       vehicle_ready_email:          n.vehicle_ready?.email ?? true,
+      booking_received_whatsapp:    n.booking_received?.whatsapp ?? true,
+      booking_rescheduled_whatsapp: n.booking_rescheduled?.whatsapp ?? true,
+      booking_cancelled_whatsapp:   n.booking_cancelled?.whatsapp ?? true,
+      vehicle_ready_whatsapp:       n.vehicle_ready?.whatsapp ?? true,
       job_status_email:              n.job_status?.email              ?? prev.job_status_email,
       job_status_whatsapp:           n.job_status?.whatsapp           ?? prev.job_status_whatsapp,
       invoice_email:                 n.invoice?.email                 ?? prev.invoice_email,
@@ -112,10 +120,10 @@ export default function CommsPage() {
   const commsMutation = useMutation({
     mutationFn: () => {
       const nestedNotifications = {
-        booking_received: { email: notifications.booking_received_email },
-        booking_rescheduled: { email: notifications.booking_rescheduled_email },
-        booking_cancelled: { email: notifications.booking_cancelled_email },
-        vehicle_ready: { email: notifications.vehicle_ready_email },
+        booking_received: { email: notifications.booking_received_email, whatsapp: notifications.booking_received_whatsapp },
+        booking_rescheduled: { email: notifications.booking_rescheduled_email, whatsapp: notifications.booking_rescheduled_whatsapp },
+        booking_cancelled: { email: notifications.booking_cancelled_email, whatsapp: notifications.booking_cancelled_whatsapp },
+        vehicle_ready: { email: notifications.vehicle_ready_email, whatsapp: notifications.vehicle_ready_whatsapp },
         booking_confirmation: {
           email:    notifications.booking_confirmation_email,
           whatsapp: notifications.booking_confirmation_whatsapp,
@@ -261,8 +269,11 @@ export default function CommsPage() {
                   { key: "booking_confirmation_email",     label: "Booking confirmation",     channel: "Email" },
                   { key: "booking_confirmation_whatsapp",  label: "Booking confirmation",     channel: "WhatsApp" },
                   { key: "booking_received_email", label: "Booking received", channel: "Email" },
+                  { key: "booking_received_whatsapp", label: "Booking received", channel: "WhatsApp" },
                   { key: "booking_rescheduled_email", label: "Booking rescheduled", channel: "Email" },
+                  { key: "booking_rescheduled_whatsapp", label: "Booking rescheduled", channel: "WhatsApp" },
                   { key: "booking_cancelled_email", label: "Booking cancelled", channel: "Email" },
+                  { key: "booking_cancelled_whatsapp", label: "Booking cancelled", channel: "WhatsApp" },
                 ],
               },
               {
@@ -271,13 +282,14 @@ export default function CommsPage() {
                   { key: "job_status_email",     label: "Job status change", channel: "Email" },
                   { key: "job_status_whatsapp",  label: "Job status change", channel: "WhatsApp" },
                   { key: "vehicle_ready_email", label: "Vehicle ready for collection", channel: "Email" },
+                  { key: "vehicle_ready_whatsapp", label: "Vehicle ready for collection", channel: "WhatsApp" },
                 ],
               },
               {
                 category: "Quotes & Invoices",
                 rows: [
                   { key: "quote_email",    label: "Quotation sent",  channel: "Email" },
-                  { key: "quote_whatsapp", label: "Quotation sent",  channel: "WhatsApp" },
+                  { key: "quote_whatsapp", label: "Quotation sent (approve/reject links)",  channel: "WhatsApp" },
                   { key: "invoice_email",  label: "Invoice sent",    channel: "Email" },
                   { key: "invoice_whatsapp", label: "Invoice sent",  channel: "WhatsApp" },
                 ],
@@ -286,7 +298,7 @@ export default function CommsPage() {
                 category: "Reminders",
                 rows: [
                   { key: "reminder_email",     label: "Appointment reminder (24 hours before)", channel: "Email" },
-                  { key: "reminder_whatsapp",  label: "Service due reminder", channel: "WhatsApp" },
+                  { key: "reminder_whatsapp",  label: "Appointment reminder (24 hours before)", channel: "WhatsApp" },
                 ],
               },
             ].map(({ category, rows }) => (

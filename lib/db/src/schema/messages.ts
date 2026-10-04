@@ -27,7 +27,7 @@ export const customerMessagesTable = pgTable("customer_messages", {
 ]);
 
 export type CustomerMessage = typeof customerMessagesTable.$inferSelect;
-export type NotificationEvent = "booking_confirmation" | "job_status" | "invoice" | "quote" | "reminder" | "manual";
+export type NotificationEvent = "booking_confirmation" | "booking_received" | "booking_rescheduled" | "booking_cancelled" | "vehicle_ready" | "job_status" | "invoice" | "quote" | "reminder" | "manual";
 export type NotificationChannel = "email" | "sms" | "whatsapp";
 
 export type NotificationsConfig = Record<
@@ -36,9 +36,13 @@ export type NotificationsConfig = Record<
 >;
 
 export const DEFAULT_NOTIFICATIONS: NotificationsConfig = {
+  booking_received:     { email: true, sms: false, whatsapp: true },
+  booking_rescheduled:  { email: true, sms: false, whatsapp: true },
+  booking_cancelled:    { email: true, sms: false, whatsapp: true },
+  vehicle_ready:        { email: true, sms: false, whatsapp: true },
   booking_confirmation: { email: true,  sms: false, whatsapp: true  },
   job_status:           { email: false, sms: false, whatsapp: true  },
   invoice:              { email: true,  sms: false, whatsapp: true  },
   quote:                { email: true,  sms: false, whatsapp: true  },
-  reminder:             { email: true,  sms: false, whatsapp: false },
+  reminder:             { email: true,  sms: false, whatsapp: true },
 };

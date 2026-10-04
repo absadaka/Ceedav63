@@ -10,6 +10,7 @@ import {
 } from "@workspace/db";
 import { and, eq } from "drizzle-orm";
 import { sendBirdWhatsApp } from "./birdClient";
+import type { WhatsAppTemplate } from "./customerWhatsAppTemplates.js";
 
 /* ─────────────────────────────────────────────────────────────────────────
    GATING — per-tenant integration on/off + per-event channel toggle
@@ -104,6 +105,8 @@ interface SendCommonParams {
   event?: Exclude<NotificationEvent, "manual">;
   /** Skip both integration and event gating (used by manual sends from the UI) */
   skipGating?: boolean;
+  template?: WhatsAppTemplate;
+  idempotencyKey?: string;
   // Logging metadata
   clientId?: string | null;
   relatedType?: LogMessageParams["relatedType"];
@@ -145,7 +148,7 @@ export async function sendWhatsApp(params: SendCommonParams & { to: string; body
   const toFmt = normalizePhone(to);
 
   try {
-    const message = await sendBirdWhatsApp(toFmt, body);
+    const message = await sendBirdWhatsApp(toFmt, body, { template: params.template, idempotencyKey: params.idempotencyKey });
     console.log(`${tag} accepted by Bird for ${to}: ID=${message.id}`);
     await logCustomerMessage({ ...logMeta(p), status: "sent", providerMessageId: message.id });
     return { success: true, sid: message.id };

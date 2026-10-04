@@ -13,6 +13,8 @@ import { quoteAdvancePaymentsTable } from "@workspace/db";
 import { syncDraftInvoicesForQuotation } from "./invoices.js";
 import { sendEmail, quotationEmailHtml, generateQuoteActionToken, verifyQuoteActionToken, quoteActionResultHtml, absoluteAssetUrl } from "../services/email.js";
 import { sendWhatsApp, quotationSmsBody } from "../services/sms.js";
+import { buildCustomerWhatsApp } from "../services/customerWhatsAppTemplates.js";
+import { quotationApprovalPrompt } from "../services/quotationApprovalPrompt.js";
 import { quotationPdfHtml } from "../services/pdfTemplates.js";
 import { getUncachableStripeClient } from "../services/stripeClient.js";
 import { createDocToken, verifyDocToken, createPaymentReceiptToken } from "../lib/docToken.js";
@@ -204,7 +206,8 @@ router.get("/", async (req, res) => {
 });
 
 /* ─── GET /quotations/email-action — approve/reject from email link ──────── */
-router.get("/email-action", async (req, res) => {
+router.all("/email-action", async (req, res) => {
+  if (req.method !== "GET" && req.method !== "POST") return res.status(405).send("Method not allowed");
   try {
     const token = req.query.token as string;
     const slug = (req.query.tenant as string) ?? "demo-workshop";
@@ -239,6 +242,10 @@ router.get("/email-action", async (req, res) => {
       return res.send(quoteActionResultHtml(shopName, alreadyAction as "approve" | "reject", existing.ref, true, alreadyMsg));
     }
 
+    // Link previews and security scanners must never approve/reject a quotation.
+    if (req.method === "GET") return res.send(quotationApprovalPrompt({
+      shopName: tenant.name ?? "Workshop", reference: existing.ref, action: parsed.action,
+    }));
     const now = new Date();
 
     if (parsed.action === "approve") {
@@ -1283,6 +1290,10 @@ router.post("/:id/send", async (req, res) => {
       const meta = {
         to: client.whatsapp || client.phone!,
         body: smsBody,
+        template: buildCustomerWhatsApp("quote", {
+          shopName: tenant.name ?? "Workshop", reference: quotation.ref, clientName: client.name ?? "Customer",
+          total: quotation.total ?? "0", currency: tenant.currency ?? "AED", approveUrl, rejectUrl,
+        }).template,
         tenantId: tenant.id,
         event: "quote" as const,
         clientId: quotation.client_id,
