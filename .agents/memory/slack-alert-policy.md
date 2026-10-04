@@ -15,6 +15,12 @@ Every one of the six event alerts must explicitly mention the configured platfor
 
 **How to apply:** Use a trusted Slack user-ID mention, not a display-name string. Keep customer-supplied text inert so it cannot trigger other user, channel, or everyone mentions. Slack delivery is verifiable; the recipient's device notification settings are not.
 
+When troubleshooting missing notifications, verify the sender identity as well as the mention recipient. A successful self-authored mention is not a valid test of an incoming device notification.
+
+**Why:** The user reported no notifications or sound even after Slack accepted and rendered a real mention. Inspection showed the connected transport posted as the same personal Slack account being mentioned, not a separate bot.
+
+**How to apply:** Compare Slack auth.test and message authorship with the intended recipient. Prefer a separate bot sender for automated notification testing. Do not claim to have verified device sounds, pause/DND state, or OS permissions when they are inaccessible; a missing optional read scope is not evidence that DND is enabled.
+
 A new website visitor means a first anonymous browser visit, not every page view and not a verified unique person. Do not invent a name for an anonymous visitor.
 
 **Why:** Anonymous browsing does not establish customer identity, and alerts on every refresh would produce unnecessary noise.
