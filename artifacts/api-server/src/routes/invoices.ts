@@ -12,6 +12,7 @@ import { getCachedTenantBySlug } from "../lib/authCache.js";
 import { retryOnSeqConflict, withTenantSeqLock, type SeqTx } from "../lib/seqInsert.js";
 import { sendEmail, invoiceEmailHtml, absoluteAssetUrl } from "../services/email.js";
 import { sendWhatsApp, invoiceSmsBody } from "../services/sms.js";
+import { buildCustomerWhatsApp } from "../services/customerWhatsAppTemplates.js";
 import { getUncachableStripeClient } from "../services/stripeClient.js";
 import { queueSlackAlert, drainSlackAlerts } from "../services/slackAlerts.js";
 import { invoicePdfHtml } from "../services/pdfTemplates.js";
@@ -1066,6 +1067,12 @@ router.post("/:id/send", async (req, res) => {
       const meta = {
           to: client.whatsapp || client.phone!,
         body: smsBody,
+        template: buildCustomerWhatsApp("invoice", {
+          shopName: tenant.name, reference: inv.ref, clientName: client.name ?? "Customer",
+          total: inv.total ?? "0", currency: tenant.currency ?? "AED",
+          balance: String(Math.max(0, Number(inv.total ?? 0) - Number(inv.paid_amount ?? 0) - Number(inv.advance_from_quotation ?? 0))),
+          dueDate: inv.due_at?.toISOString() ?? null, paymentUrl: inv.stripe_payment_url ?? null,
+        }).template,
         tenantId: tenant.id,
         event: "invoice" as const,
         clientId: inv.client_id,

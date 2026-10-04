@@ -945,7 +945,8 @@ router.post("/:id/status", async (req, res) => {
     }
 
     // Notify customer on meaningful status changes (gated by tenant_settings.notifications.job_status)
-    if (NOTIFIABLE_JOB_STATUSES.has(status) && status !== existing.status && job.client_id) {
+    // The dedicated vehicle_ready notification owns completed, avoiding duplicate collection messages.
+    if (status !== "completed" && NOTIFIABLE_JOB_STATUSES.has(status) && status !== existing.status && job.client_id) {
       const [client] = await db
         .select({ name: clientsTable.name, phone: clientsTable.phone, whatsapp: clientsTable.whatsapp })
         .from(clientsTable)

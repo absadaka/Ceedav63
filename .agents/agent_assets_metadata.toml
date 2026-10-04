@@ -42,3 +42,17 @@ mtime_ms = 1791120426369
 storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:e0b9571e-a75a-4104-92f5-081307545847/9a7a3c59-707a-4e41-bfea-f66ea4c752f7/b02a8aea-3972-4c71-92a4-822fd6d71f70"
 storage_version_token = "1791120876986074"
 content_type = "text/html"
+
+[[outputs]]
+id = "f9nWZDxE6QGcyiytx02xv"
+uri = "file://artifacts/web-app/public/email-previews/whatsapp-templates.html"
+type = "html"
+title = "CEEDA WhatsApp templates — approval pack"
+description = "Eight exact template names and message bodies, with Bird and Meta submission instructions. Quotation approval/rejection links and invoice payment links are included."
+logical_id = "f52ab4d0-0e9d-4058-9f21-1529e9f5ebed"
+content_hash = "sha256:13d10eacb7dbfab9c1df94ba6aa896e908586072b293bacf69e1126d985b18e0"
+size = 4630
+mtime_ms = 1791124724636
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:e0b9571e-a75a-4104-92f5-081307545847/f52ab4d0-0e9d-4058-9f21-1529e9f5ebed/fe01a137-29a0-4e17-9638-fa7c5cb0c19f"
+storage_version_token = "1791125055177477"
+content_type = "text/html"

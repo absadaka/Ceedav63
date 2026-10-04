@@ -9,6 +9,12 @@ New workshop-customer emails should match the existing simple workshop-branded l
 
 **How to apply:** Reuse the shared email wrapper instead of creating a separate visual theme.
 
+WhatsApp customer notifications cover the same booking, appointment-reminder and vehicle-collection events. Approval is for quotations only; invoice messages include payment links, not a new invoice approval step.
+
+**Why:** The user asked for matching WhatsApp notifications and explicitly chose "Use quotation approval only" when asked about invoices.
+
+**How to apply:** Keep signed quotation approve/reject links in WhatsApp messages and preserve invoice payment as a separate flow. Respect each workshop's channel and event switches.
+
 Vehicle collection emails belong when the work is done, not when an invoice is created or paid. Appointment reminders default to 24 hours before confirmed appointments unless the user changes that timing.
 
 **Why:** The user requested the collection notice at the work-done stage; the reminder timing was an implementation default because no timing was specified.

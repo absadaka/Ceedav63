@@ -9,6 +9,7 @@ import { getCachedTenantBySlug } from "../lib/authCache.js";
 import { sendEmail, bookingConfirmationEmailHtml } from "../services/email.js";
 import { sendWhatsApp, bookingConfirmationSmsBody, isEventEnabled } from "../services/sms.js";
 import { notifyCustomerEvent } from "../services/customerEmails.js";
+import { buildCustomerWhatsApp } from "../services/customerWhatsAppTemplates.js";
 
 const router = Router();
 
@@ -439,9 +440,11 @@ router.post("/:id/status", async (req, res) => {
 
       if (client?.whatsapp || client?.phone) {
         const body = bookingConfirmationSmsBody(msgOpts);
+        const message = buildCustomerWhatsApp("booking_confirmation", { ...msgOpts, reference: booking.ref });
         const meta = {
           to: client.whatsapp || client.phone!,
           body,
+          template: message.template,
           tenantId: tenant.id,
           event: "booking_confirmation" as const,
           clientId: booking.client_id,

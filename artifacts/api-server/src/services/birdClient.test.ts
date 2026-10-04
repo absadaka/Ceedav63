@@ -55,4 +55,23 @@ describe("Bird messaging client", () => {
       "WhatsAppServiceWindowClosed",
     );
   });
+  it("sends an approved workspace template with the same idempotency key on retries", async () => {
+    const fetchMock=vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({status:"active",available_languages:["en"]}),{status:200}))
+      .mockResolvedValueOnce(new Response(JSON.stringify({id:"wam-template"}),{status:202}));
+    vi.stubGlobal("fetch",fetchMock);
+    await sendBirdWhatsApp("+971511111111","Demo",{template:{slug:"ceeda_quotation",parameters:["Demo","Example","QT-1","10 AED","https://example.invalid/a","https://example.invalid/r"]},idempotencyKey:"stable-id"});
+    const payload=JSON.parse(fetchMock.mock.calls[1][1].body);
+    expect(payload.template.slug).toBe("ceeda_quotation");
+    expect(payload.template.components[0].parameters).toHaveLength(6);
+    expect(payload.text).toBeUndefined();
+    expect(fetchMock.mock.calls[1][1].headers["Idempotency-Key"]).toBe("stable-id");
+  });
+  it("reports missing approval when a free-form conversation window is closed",async()=>{
+    vi.stubGlobal("fetch",vi.fn()
+      .mockResolvedValueOnce(new Response("{}",{status:404}))
+      .mockResolvedValueOnce(new Response(JSON.stringify({code:"E15044",message:"WhatsAppServiceWindowClosed"}),{status:422})));
+    await expect(sendBirdWhatsApp("+971511111111","Demo",{template:{slug:"ceeda_booking_received",parameters:[]}}))
+      .rejects.toThrow("whatsapp_template_not_approved");
+  });
 });

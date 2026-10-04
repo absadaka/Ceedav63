@@ -3,6 +3,7 @@ import { pool } from "@workspace/db";
 import { sendEmail } from "./email.js";
 import { logger } from "../lib/logger.js";
 import { customerEmailTemplate, type CustomerEmailEvent } from "./customerEmailTemplates.js";
+import { queueCustomerWhatsApp, drainCustomerWhatsApp, queueWhatsAppReminders } from "./customerWhatsApp.js";
 
 interface EmailMetadata {
   customerEmail: 1;
@@ -15,8 +16,9 @@ interface EmailMetadata {
 interface EmailContext {
   id: string; tenant_id: string; client_id: string | null; client_name: string | null;
   email: string | null; shop_name: string; ref: string; scheduled_at?: Date;
+  phone?: string | null; whatsapp?: string | null; whatsapp_enabled?: boolean;
   status: string; vehicle_info: string | null; cancellation_note?: string | null;
-  notifications: Record<string, { email?: boolean }> | null;
+  notifications: Record<string, { email?: boolean; whatsapp?: boolean }> | null;
 }
 const EVENTS: CustomerEmailEvent[] = ["booking_received", "booking_rescheduled", "booking_cancelled", "reminder", "vehicle_ready"];
 
@@ -48,7 +50,8 @@ export async function getCustomerEmailContext(kind: "booking" | "job", id: strin
   const undeleted = kind === "booking" ? "AND x.deleted_at IS NULL" : "";
   const { rows } = await pool.query<EmailContext>(`
     SELECT x.id, x.tenant_id, x.client_id, x.ref, x.status,
-      t.name AS shop_name, c.name AS client_name, c.email, s.notifications,
+      t.name AS shop_name, c.name AS client_name, c.email, c.phone, c.whatsapp, s.notifications,
+      EXISTS(SELECT 1 FROM integrations i WHERE i.tenant_id=x.tenant_id AND i.type='whatsapp' AND i.enabled=true) AS whatsapp_enabled,
       concat_ws(' ', v.make, v.model, v.plate) AS vehicle_info ${scheduled}
     FROM ${table} x
     JOIN tenants t ON t.id = x.tenant_id
@@ -94,12 +97,16 @@ export async function queueCustomerEmail(input: {
 
 /** An email failure must not turn an already-saved booking/job into a failed save. */
 export async function notifyCustomerEvent(input: Parameters<typeof queueCustomerEmail>[0]): Promise<void> {
-  try {
-    await queueCustomerEmail(input);
-    await drainCustomerEmails();
-  } catch {
-    logger.error({ event: input.event, relatedId: input.id }, "Customer email notification interrupted; queued messages will retry");
-  }
+  await Promise.allSettled([
+    (async () => {
+      try { await queueCustomerEmail(input); await drainCustomerEmails(); }
+      catch { logger.error({ event: input.event, relatedId: input.id }, "Customer email notification interrupted; queued messages will retry"); }
+    })(),
+    (async () => {
+      try { await queueCustomerWhatsApp(input); await drainCustomerWhatsApp(); }
+      catch { logger.error({ event: input.event, relatedId: input.id }, "Customer WhatsApp notification interrupted; queued messages will retry"); }
+    })(),
+  ]);
 }
 
 interface QueuedEmail {
@@ -199,6 +206,8 @@ export async function runCustomerEmailTick(options: { throwOnError?: boolean } =
   try {
     await queueAppointmentReminders();
     await drainCustomerEmails();
+    await queueWhatsAppReminders();
+    await drainCustomerWhatsApp();
   } catch (error) {
     logger.error("Customer email reminder scan failed; next scan will retry");
     if (options.throwOnError) throw error;
