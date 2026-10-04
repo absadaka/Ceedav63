@@ -23,6 +23,7 @@ beforeEach(() => {
   vi.stubEnv("NODE_ENV", "production");
   vi.stubEnv("SLACK_NOTIFICATIONS_ENABLED", "true");
   vi.stubEnv("SLACK_PRODUCTION_URL", "https://www.ceeda.me");
+  vi.stubEnv("SLACK_ALERT_MENTION_USER_ID", "U0BS0RHLPBK");
 });
 afterEach(() => { vi.unstubAllEnvs(); });
 
@@ -35,14 +36,29 @@ describe("Slack alert safety and formatting", () => {
     expect(message.text).toContain("14:00:00");
     expect(message.text).not.toContain("Missing");
     expect(JSON.stringify(message.blocks)).toContain("https://www.ceeda.me/demo");
-    expect(message.mrkdwn).toBe(false);
+    expect(message.mrkdwn).toBe(true);
     expect(message.unfurl_links).toBe(false);
   });
   it("redacts labeled credentials and full card numbers and escapes mention markup", () => {
     expect(cleanAlertText("password=abc token=def Bearer ghij 4111 1111 1111 1111")).not.toMatch(/abc|def|ghij|4111/);
     const message = buildSlackMessage("support", { ...payload(), fields: { Subject: "<@U123> <!channel>" } });
-    expect(message.text).not.toContain("<@");
-    expect(message.blocks[1]).toMatchObject({ text: { type: "plain_text" } });
+    expect(message.text).toContain("<@U0BS0RHLPBK>");
+    expect(message.text).toContain("&lt;@U123&gt; &lt;!channel&gt;");
+    expect(message.text).not.toContain("<@U123>");
+    expect(message.text).not.toContain("<!channel>");
+    expect(message.blocks[2]).toMatchObject({ text: { type: "plain_text" } });
+  });
+  it.each(Object.keys(slackChannels) as (keyof typeof slackChannels)[])("mentions the configured admin for %s events", (kind) => {
+    const message = buildSlackMessage(kind, payload());
+    expect(message.text.startsWith("<@U0BS0RHLPBK>\n")).toBe(true);
+    expect(message.blocks[1]).toMatchObject({
+      type: "section", text: { type: "mrkdwn", text: "Notify: <@U0BS0RHLPBK>", verbatim: true },
+    });
+    expect(message.parse).toBe("none");
+  });
+  it.each(["", "admin.ceeda", "U123> <!channel", "!channel"])("rejects an invalid mention recipient %s", (value) => {
+    vi.stubEnv("SLACK_ALERT_MENTION_USER_ID", value);
+    expect(() => buildSlackMessage("demo", payload())).toThrow("SLACK_ALERT_MENTION_USER_ID");
   });
   it("requires production and an explicit enable flag", async () => {
     vi.stubEnv("NODE_ENV", "development");
