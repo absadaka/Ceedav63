@@ -123,11 +123,12 @@ interface SendEmailParams {
   html: string;
   tenantId: string;
   shopName: string;
+  idempotencyKey?: string;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function sendEmail({ to, subject, html, tenantId, shopName }: SendEmailParams) {
+export async function sendEmail({ to, subject, html, tenantId, shopName, idempotencyKey }: SendEmailParams) {
   const resend = getResend();
   if (!resend) {
     console.warn("[email] RESEND_API_KEY not set — skipping email send");
@@ -152,7 +153,7 @@ export async function sendEmail({ to, subject, html, tenantId, shopName }: SendE
       subject,
       html,
       replyTo: config.replyTo || undefined,
-    });
+    }, idempotencyKey ? { idempotencyKey } : undefined);
 
     if (result.error) {
       console.error("[email] Resend error:", result.error);
@@ -429,7 +430,7 @@ function formatDate(date: string | Date): string {
   });
 }
 
-function baseTemplate(shopName: string, content: string, logoUrl?: string | null): string {
+export function baseTemplate(shopName: string, content: string, logoUrl?: string | null): string {
   const headerBrand = logoUrl
     ? `<table cellpadding="0" cellspacing="0"><tr>
         <td style="padding-right:12px;"><img src="${logoUrl}" alt="${shopName}" height="36" style="display:block;max-height:36px;border-radius:6px;background:#ffffff;padding:2px;" /></td>

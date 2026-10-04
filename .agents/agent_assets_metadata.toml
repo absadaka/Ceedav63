@@ -11,6 +11,7 @@ id = "lbHbgo6Hndod4XzMqfisw"
 uri = "file://attached_assets/extracted/thumbnail.jpeg"
 type = "image"
 title = "Logo reference (extracted from your PPTX)"
+logical_id = "591ac688-8541-45ac-b014-a4e7eb54cb14"
 
 [[outputs]]
 id = "Bt-CSIHhFc8iZPcwAWINR"
@@ -18,6 +19,7 @@ uri = "file://docs/qa/CEEDA_QA_Handover.md"
 type = "text"
 title = "CEEDA — QA Handover Documentation"
 description = "Complete QA handover doc: roles, user journeys, feature inventory, forms, test scenarios, known limitations, browser support, and a full QA checklist. Ready to share with an external QA engineer."
+logical_id = "0cba656f-dbb7-4797-a2a9-4cb24bd0ba24"
 
 [[outputs]]
 id = "yq-cuUMgGcqaCzhIQ5k1k"
@@ -25,3 +27,18 @@ uri = "file://docs/qa/CEEDA_QA_Handover.pdf"
 type = "pdf"
 title = "CEEDA — QA Handover Documentation (PDF)"
 description = "31-page PDF ready to share with an external QA engineer."
+logical_id = "4bdd82b7-6069-41d3-900d-f011717e6378"
+
+[[outputs]]
+id = "ys11yVxDf4QJJmjYKUwAm"
+uri = "file://artifacts/web-app/public/email-previews/customer-notifications.html"
+type = "html"
+title = "Customer email template previews"
+description = "Preview the five new workshop emails: booking received, rescheduled, cancelled, appointment reminder and vehicle ready for collection. Sample content only; no emails are sent."
+logical_id = "9a7a3c59-707a-4e41-bfea-f66ea4c752f7"
+content_hash = "sha256:429210f6a6ee7d36fefca42b9c4b88ee69d388bc9339fd3bc45cf11ae73ba60e"
+size = 16905
+mtime_ms = 1791120426369
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:e0b9571e-a75a-4104-92f5-081307545847/9a7a3c59-707a-4e41-bfea-f66ea4c752f7/b02a8aea-3972-4c71-92a4-822fd6d71f70"
+storage_version_token = "1791120876986074"
+content_type = "text/html"

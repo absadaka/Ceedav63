@@ -7,7 +7,8 @@
     "dev": "NODE_ENV=development tsx ./src/index.ts",
     "build": "tsx ./build.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "email-reminders": "NODE_ENV=production tsx src/runCustomerEmails.ts"
   },
   "dependencies": {
     "@google-cloud/storage": "^7.19.0",

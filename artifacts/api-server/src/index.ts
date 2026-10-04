@@ -1,6 +1,7 @@
 import app from "./app";
 import { logger } from "./lib/logger.js";
 import { startSlackAlertWorker } from "./services/slackAlerts.js";
+import { startCustomerEmailWorker } from "./services/customerEmails.js";
 
 const rawPort = process.env["PORT"];
 
@@ -19,6 +20,7 @@ if (Number.isNaN(port) || port <= 0) {
 app.listen(port, () => {
   logger.info({ port }, "Server listening");
   startSlackAlertWorker();
+  startCustomerEmailWorker();
 });
 
 if (process.env.STRIPE_WEBHOOK_SECRET) {
