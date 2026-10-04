@@ -19,13 +19,13 @@ When troubleshooting missing notifications, verify the sender identity as well a
 
 **Why:** The user reported no notifications or sound even after Slack accepted and rendered a real mention. Inspection showed the connected transport posted as the same personal Slack account being mentioned, not a separate bot.
 
-**How to apply:** Compare Slack auth.test and message authorship with the intended recipient. Prefer a separate bot sender for automated notification testing. Do not claim to have verified device sounds, pause/DND state, or OS permissions when they are inaccessible; a missing optional read scope is not evidence that DND is enabled.
+**How to apply:** Compare Slack auth.test and message authorship with the intended recipient. A separate bot can distinguish an incoming-notification test from a self-authored mention, but do not change the chosen sender without user approval. Do not claim to have verified device sounds, pause/DND state, or OS permissions when they are inaccessible; a missing optional read scope is not evidence that DND is enabled.
 
-The user wants outbound alerts sent by the separate CEEDA information account, rather than the admin account being mentioned. Do not require a custom bot for this choice.
+The user wants to keep the original platform admin account as the outbound sender, with the existing channels and admin mentions unchanged. Do not switch to the company information account or require a custom bot.
 
-**Why:** After considering custom bot setup, the user explicitly chose the existing company information account as the sender instead.
+**Why:** After considering a custom bot and the company information account, the user reversed the sender-change request and explicitly asked to keep the original admin sender.
 
-**How to apply:** The Slack connection must be authorized as the chosen company account; changing a message's display name is not an identity switch. Verify auth.test, the workspace, private-channel access, and actual message authorship before declaring the switch complete. Preserve admin mentions and all six destinations. Never silently fall back to the recipient's account on delivery failure.
+**How to apply:** Verify the connector's auth.test identity, not just a display name or integration label. If a reconnect authorizes another account, do not send setup tests from it or claim the original sender is restored. Preserve admin mentions and all six destinations. Slack delivery is not proof that self-authored alerts produced device notifications.
 
 A new website visitor means a first anonymous browser visit, not every page view and not a verified unique person. Do not invent a name for an anonymous visitor.
 
