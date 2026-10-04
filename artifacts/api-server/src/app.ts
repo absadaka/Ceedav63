@@ -8,6 +8,9 @@ import { handleStripeWebhook } from "./routes/stripeWebhook.js";
 import paymentSuccessRouter from "./routes/paymentSuccess.js";
 import advanceSuccessRouter from "./routes/advanceSuccess.js";
 import demoRequestsRouter from "./routes/demoRequests.js";
+import websiteVisitorsRouter from "./routes/websiteVisitors.js";
+import pinoHttp from "pino-http";
+import { logger } from "./lib/logger.js";
 import { tenantMiddleware } from "./middleware/requireTenant.js";
 
 const app: Express = express();
@@ -22,6 +25,13 @@ app.get("/healthz",     (_req, res) => res.json({ status: "ok" }));
 
 app.use(cors({ origin: true, credentials: true }));
 app.use(cookieParser());
+app.use(pinoHttp({
+  logger,
+  serializers: {
+    req: (req) => ({ id: req.id, method: req.method, url: req.url?.split("?")[0] }),
+    res: (res) => ({ statusCode: res.statusCode }),
+  },
+}));
 
 // Raw body for Stripe webhook
 app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), handleStripeWebhook);
@@ -31,6 +41,7 @@ app.use(express.urlencoded({ extended: true }));
 
 // Public routes (no tenant middleware)
 app.use("/api", demoRequestsRouter);
+app.use("/api", websiteVisitorsRouter);
 app.use("/api/payment-success", paymentSuccessRouter);
 app.use("/api/advance-success", advanceSuccessRouter);
 

@@ -42,6 +42,7 @@ const PUBLIC_PATHS = [
   "/api/tenants/",
   "/api/payment-success",
   "/api/advance-success",
+  "/api/website-visitors",
 ];
 
 const isTenantScoped = (url: string) => {

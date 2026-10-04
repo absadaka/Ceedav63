@@ -9,6 +9,32 @@ import * as zod from 'zod';
 
 
 /**
+ * @summary Record a first anonymous production website visit
+ */
+export const recordWebsiteVisitorBodyPageMax = 250;
+
+export const recordWebsiteVisitorBodyReferrerMax = 500;
+
+export const recordWebsiteVisitorBodySourceMax = 100;
+
+export const recordWebsiteVisitorBodyMediumMax = 100;
+
+export const recordWebsiteVisitorBodyCampaignMax = 100;
+
+
+
+export const RecordWebsiteVisitorBody = zod.object({
+  "page": zod.string().max(recordWebsiteVisitorBodyPageMax),
+  "referrer": zod.string().max(recordWebsiteVisitorBodyReferrerMax).optional(),
+  "source": zod.string().max(recordWebsiteVisitorBodySourceMax).optional(),
+  "medium": zod.string().max(recordWebsiteVisitorBodyMediumMax).optional(),
+  "campaign": zod.string().max(recordWebsiteVisitorBodyCampaignMax).optional()
+})
+
+export const RecordWebsiteVisitorResponse = zod.void()
+
+
+/**
  * Saves a lead and preferred meeting time. This does not confirm a calendar booking.
  * @summary Request a Ceeda product demo
  */
@@ -57,3 +83,5 @@ export const RequestDemoResponse = zod.object({
 export const HealthCheckResponse = zod.object({
   "status": zod.string()
 })
+
+

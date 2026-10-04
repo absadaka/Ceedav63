@@ -10,11 +10,15 @@ vi.mock("../services/apolloDemo.js", () => ({
 }));
 
 vi.mock("@workspace/db", () => ({
-  db: { insert },
+  db: { insert, transaction: (fn: any) => fn({ insert }) },
   demoRequestsTable: {
     id: "id",
     preferred_at: "preferred_at",
   },
+}));
+vi.mock("../services/slackAlerts.js", () => ({
+  queueSlackAlert: vi.fn().mockResolvedValue(undefined),
+  drainSlackAlerts: vi.fn().mockResolvedValue(undefined),
 }));
 
 import demoRequestsRouter from "./demoRequests";
@@ -64,7 +68,7 @@ describe("POST /api/demo-requests", () => {
     const preferredAt = nextWeekdaySlot();
     insert.mockReturnValueOnce({
       values: () => ({
-        returning: async () => [{ id: "11111111-1111-4111-8111-111111111111", preferred_at: new Date(preferredAt) }],
+        returning: async () => [{ id: "11111111-1111-4111-8111-111111111111", preferred_at: new Date(preferredAt), created_at: new Date() }],
       }),
     });
     const response = await request(app).post("/api/demo-requests").send({ ...input(), preferredAt });

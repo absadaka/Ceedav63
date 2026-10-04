@@ -10,3 +10,4 @@ export * from './demoRequestInput';
 export * from './demoRequestReceipt';
 export * from './demoRequestReceiptStatus';
 export * from './healthStatus';
+export * from './websiteVisitorInput';

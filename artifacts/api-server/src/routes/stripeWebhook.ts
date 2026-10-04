@@ -14,6 +14,8 @@ import {
   getStripeWebhookSecret,
   getUncachableStripeClient,
 } from "../services/stripeClient.js";
+import { queueStripeAlerts } from "../services/slackStripeAlerts.js";
+import { drainSlackAlerts } from "../services/slackAlerts.js";
 
 export async function handleStripeWebhook(req: Request, res: Response) {
   try {
@@ -39,7 +41,7 @@ export async function handleStripeWebhook(req: Request, res: Response) {
       return res.status(400).json({ error: "Invalid signature" });
     }
 
-    if (event.type === "checkout.session.completed") {
+    if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
       const session = event.data.object;
       const metaType = session.metadata?.type;
 
@@ -70,7 +72,7 @@ export async function handleStripeWebhook(req: Request, res: Response) {
           }).where(eq(tenantsTable.id, tenantId));
           console.log(`[stripe-webhook] Tenant ${tenantId} subscription checkout completed`);
         }
-      } else if (metaType === "advance_payment") {
+      } else if (metaType === "advance_payment" && session.payment_status === "paid") {
         const quotationId = session.metadata?.quotation_id;
         if (quotationId) {
           const [qt] = await db.select()
@@ -104,7 +106,7 @@ export async function handleStripeWebhook(req: Request, res: Response) {
             console.log(`[stripe-webhook] Quotation ${qt.ref} advance payment received (${amountPaid})`);
           }
         }
-      } else {
+      } else if (session.payment_status === "paid") {
         const invoiceId = session.metadata?.invoice_id;
 
         if (invoiceId) {
@@ -208,6 +210,8 @@ export async function handleStripeWebhook(req: Request, res: Response) {
       }
     }
 
+    await queueStripeAlerts(event, stripe);
+    await drainSlackAlerts();
     return res.json({ received: true });
   } catch (err: any) {
     console.error("[stripe-webhook] Error:", err.message);
