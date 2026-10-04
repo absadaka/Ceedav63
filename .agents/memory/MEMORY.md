@@ -17,3 +17,4 @@
 - [Shell output parsing](shell-output-parsing.md) — normalize callback output line endings before parsing Git objects; verify tag contents before publishing a reference
 - [Slack alert policy](slack-alert-policy.md) — six private, production-only event channels; first anonymous browser visit, not every page view or a verified person
 - [Sandbox runtime globals](sandbox-runtime-globals.md) — notebook globals can differ from app Node; check timeout support and whether a failed write was sent before retrying
+- [Testing tool availability](testing-tool-availability.md) — documented browser-testing kind may be unavailable; use another real-browser method, not a manual Slack substitute
