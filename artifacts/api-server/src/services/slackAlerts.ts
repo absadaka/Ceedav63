@@ -23,6 +23,14 @@ export function slackAlertsEnabled(): boolean {
     && process.env.SLACK_NOTIFICATIONS_ENABLED === "true";
 }
 
+export function slackAdminMention(): string {
+  const userId = process.env.SLACK_ALERT_MENTION_USER_ID;
+  if (!userId || !/^[UW][A-Z0-9]{8,}$/.test(userId)) {
+    throw new Error("SLACK_ALERT_MENTION_USER_ID must be a valid Slack user ID");
+  }
+  return `<@${userId}>`;
+}
+
 export function productionOrigin(): string {
   const value = process.env.SLACK_PRODUCTION_URL;
   if (!value) throw new Error("SLACK_PRODUCTION_URL is required for production Slack notifications");
@@ -33,7 +41,7 @@ export function productionOrigin(): string {
   return url.origin;
 }
 
-/** Keep credentials and card numbers out of free-text fields and disable Slack mentions. */
+/** Keep credentials and card numbers out of customer-supplied fields. */
 export function cleanAlertText(value: string | number): string {
   return String(value)
     .replace(/(?:bearer\s+)[\w.+/=-]+/gi, "Bearer [redacted]")
@@ -44,6 +52,7 @@ export function cleanAlertText(value: string | number): string {
 }
 
 export function buildSlackMessage(kind: AlertKind, payload: AlertPayload, id: string = randomUUID()) {
+  const mention = slackAdminMention();
   const title = cleanAlertText(payload.title).slice(0, 150);
   const details = Object.entries(payload.fields)
     .filter(([, value]) => value !== null && value !== undefined && value !== "")
@@ -53,6 +62,8 @@ export function buildSlackMessage(kind: AlertKind, payload: AlertPayload, id: st
   details.push(`Time (Dubai): ${Number.isNaN(time.getTime()) ? "Unknown" : time.toLocaleString("en-GB", { timeZone: "Asia/Dubai" })}`);
   const blocks: Record<string, unknown>[] = [
     { type: "header", text: { type: "plain_text", text: title, emoji: false } },
+    // Only this trusted, configured user ID is interpreted as mention markup.
+    { type: "section", text: { type: "mrkdwn", text: `Notify: ${mention}`, verbatim: true } },
   ];
   for (let i = 0; i < details.length; i += 5) {
     blocks.push({ type: "section", text: { type: "plain_text", text: details.slice(i, i + 5).join("\n"), emoji: false } });
@@ -63,10 +74,12 @@ export function buildSlackMessage(kind: AlertKind, payload: AlertPayload, id: st
       url: new URL(payload.path, productionOrigin()).href,
     }] });
   }
+  const safeFallback = `${title}\n${details.join("\n")}`.replace(/[&<>]/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
   return {
     channel: slackChannels[kind],
-    text: `${title}\n${details.join("\n")}`.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!).slice(0, 3900),
-    blocks, mrkdwn: false, parse: "none", unfurl_links: false, unfurl_media: false,
+    text: `${mention}\n${safeFallback}`.slice(0, 3900),
+    blocks, mrkdwn: true, parse: "none", unfurl_links: false, unfurl_media: false,
     client_msg_id: id,
   };
 }
@@ -180,6 +193,7 @@ async function drainBatch(): Promise<void> {
 export function startSlackAlertWorker(): void {
   if (!slackAlertsEnabled()) return;
   productionOrigin(); // Fail clearly on misconfiguration rather than linking to a guessed domain.
+  slackAdminMention();
   void drainSlackAlerts();
   setInterval(() => { void drainSlackAlerts(); }, 15_000).unref();
 }
