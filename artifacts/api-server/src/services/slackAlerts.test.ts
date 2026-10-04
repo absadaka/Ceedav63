@@ -24,8 +24,9 @@ beforeEach(() => {
   vi.stubEnv("SLACK_NOTIFICATIONS_ENABLED", "true");
   vi.stubEnv("SLACK_PRODUCTION_URL", "https://www.ceeda.me");
   vi.stubEnv("SLACK_ALERT_MENTION_USER_ID", "U0BS0RHLPBK");
+  vi.stubEnv("SLACK_ALERT_TRANSPORT", "connector");
 });
-afterEach(() => { vi.unstubAllEnvs(); });
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe("Slack alert safety and formatting", () => {
   it("has six separate destinations and relevant details with Dubai time", () => {
@@ -89,6 +90,27 @@ describe("Slack alert safety and formatting", () => {
 });
 
 describe("Slack authenticated transport and retries", () => {
+  it("uses the separate bot when configured, preserving admin mentions", async () => {
+    vi.stubEnv("SLACK_ALERT_TRANSPORT", "bot");
+    vi.stubEnv("SLACK_BOT_TOKEN", "xoxb-test-only-not-a-real-token");
+    const botFetch = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, ts: "bot.123" })));
+    vi.stubGlobal("fetch", botFetch);
+    expect(await postSlackMessage("demo", payload(), "bot-alert-id")).toBe("bot.123");
+    expect(proxy).not.toHaveBeenCalled();
+    const message = JSON.parse(botFetch.mock.calls[0][1].body);
+    expect(message.channel).toBe(slackChannels.demo);
+    expect(message.text).toContain("<@U0BS0RHLPBK>");
+    expect(message.client_msg_id).toBe("bot-alert-id");
+  });
+  it("does not silently switch back to the personal account if bot access fails", async () => {
+    vi.stubEnv("SLACK_ALERT_TRANSPORT", "bot");
+    vi.stubEnv("SLACK_BOT_TOKEN", "xoxb-test-only-not-a-real-token");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({
+      ok: false, error: "not_in_channel",
+    }))));
+    await expect(postSlackMessage("demo", payload())).rejects.toThrow("not_in_channel");
+    expect(proxy).not.toHaveBeenCalled();
+  });
   it("posts through the connector and checks the Slack success envelope", async () => {
     proxy.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, ts: "123.456" })));
     expect(await postSlackMessage("payment_success", payload(), "alert-id")).toBe("123.456");
