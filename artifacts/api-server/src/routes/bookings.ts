@@ -7,7 +7,8 @@ import {
 } from "@workspace/db";
 import { getCachedTenantBySlug } from "../lib/authCache.js";
 import { sendEmail, bookingConfirmationEmailHtml } from "../services/email.js";
-import { sendWhatsApp, bookingConfirmationSmsBody } from "../services/sms.js";
+import { sendWhatsApp, bookingConfirmationSmsBody, isEventEnabled } from "../services/sms.js";
+import { notifyCustomerEvent } from "../services/customerEmails.js";
 
 const router = Router();
 
@@ -244,6 +245,7 @@ router.post("/", async (req, res) => {
     } = req.body;
 
     if (!scheduled_at) return res.status(400).json({ error: "scheduled_at is required" });
+    if (!Number.isFinite(new Date(scheduled_at).getTime())) return res.status(400).json({ error: "Choose a valid appointment time" });
 
     // Generate ref
     const [{ seq }] = await db
@@ -281,6 +283,9 @@ router.post("/", async (req, res) => {
       note:       `Booking ${ref} created`,
     });
 
+    await notifyCustomerEvent({
+      event: "booking_received", kind: "booking", id: booking.id, tenantId: tenant.id, version: "created",
+    });
     res.status(201).json({ booking });
   } catch (e: any) {
     console.error("POST /bookings", e);
@@ -301,6 +306,15 @@ router.put("/:id", async (req, res) => {
       booking_type,
     } = req.body;
 
+    const [previous] = await db.select({ scheduled_at: bookingsTable.scheduled_at })
+      .from(bookingsTable)
+      .where(and(eq(bookingsTable.id, req.params.id), eq(bookingsTable.tenant_id, tenant.id)))
+      .limit(1);
+    if (!previous) return res.status(404).json({ error: "Booking not found" });
+    if (scheduled_at !== undefined && !Number.isFinite(new Date(scheduled_at).getTime())) {
+      return res.status(400).json({ error: "Choose a valid appointment time" });
+    }
+
     const updates: Record<string, any> = { updated_at: new Date() };
     if (client_id    !== undefined) updates.client_id    = client_id    || null;
     if (vehicle_id   !== undefined) updates.vehicle_id   = vehicle_id   || null;
@@ -319,6 +333,16 @@ router.put("/:id", async (req, res) => {
       .returning();
 
     if (!booking) return res.status(404).json({ error: "Booking not found" });
+    if (previous.scheduled_at.getTime() !== booking.scheduled_at.getTime()) {
+      await db.insert(bookingActivityTable).values({
+        booking_id: booking.id, tenant_id: tenant.id, type: "rescheduled",
+        note: `Appointment changed from ${previous.scheduled_at.toISOString()} to ${booking.scheduled_at.toISOString()}`,
+      });
+      await notifyCustomerEvent({
+        event: "booking_rescheduled", kind: "booking", id: booking.id, tenantId: tenant.id,
+        version: booking.updated_at.toISOString(), previousScheduledAt: previous.scheduled_at.toISOString(),
+      });
+    }
     res.json({ booking });
   } catch (e: any) {
     console.error("PUT /bookings/:id", e);
@@ -377,7 +401,13 @@ router.post("/:id/status", async (req, res) => {
     });
 
     let emailResult = null;
-    if (status === "confirmed" && booking.client_id) {
+    if (status === "cancelled" && current?.status !== "cancelled") {
+      await notifyCustomerEvent({
+        event: "booking_cancelled", kind: "booking", id: booking.id, tenantId: tenant.id,
+        version: booking.updated_at.toISOString(),
+      });
+    }
+    if (status === "confirmed" && current?.status !== "confirmed" && booking.client_id) {
       const [client] = await db.select({ name: clientsTable.name, email: clientsTable.email, phone: clientsTable.phone, whatsapp: clientsTable.whatsapp })
         .from(clientsTable).where(eq(clientsTable.id, booking.client_id)).limit(1);
 
@@ -396,7 +426,7 @@ router.post("/:id/status", async (req, res) => {
         vehicleInfo,
       };
 
-      if (client?.email) {
+      if (client?.email && await isEventEnabled(tenant.id, "booking_confirmation", "email")) {
         const html = bookingConfirmationEmailHtml(msgOpts);
         emailResult = await sendEmail({
           to: client.email,

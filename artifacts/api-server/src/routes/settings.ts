@@ -349,7 +349,7 @@ router.patch("/settings/comms", async (req: AuthRequest, res) => {
     if (typeof notifications !== "object" || notifications === null || Array.isArray(notifications)) {
       return res.status(400).json({ error: "notifications must be an object" });
     }
-    const allowedEvents = new Set(["booking_confirmation", "job_status", "invoice", "quote", "reminder"]);
+    const allowedEvents = new Set(["booking_confirmation", "booking_received", "booking_rescheduled", "booking_cancelled", "vehicle_ready", "job_status", "invoice", "quote", "reminder"]);
     const allowedChannels = new Set(["email", "whatsapp"]);
     const cleaned: Record<string, Record<string, boolean>> = {};
     for (const [evt, chs] of Object.entries(notifications)) {

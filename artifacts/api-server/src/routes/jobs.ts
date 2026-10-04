@@ -14,6 +14,7 @@ import { retryOnSeqConflict, withTenantSeqLock } from "../lib/seqInsert.js";
 import { sendWhatsApp, jobStatusSmsBody, NOTIFIABLE_JOB_STATUSES } from "../services/sms.js";
 import { ObjectStorageService } from "../lib/objectStorage.js";
 import type { AuthRequest } from "../middleware/requireTenant.js";
+import { notifyCustomerEvent } from "../services/customerEmails.js";
 
 const router = Router();
 const objectStorageService = new ObjectStorageService();
@@ -933,6 +934,13 @@ router.post("/:id/status", async (req, res) => {
         note:      note.trim(),
         type:      "report",
         created_by: changed_by ?? null,
+      });
+    }
+
+    if (status === "completed" && existing.status !== "completed") {
+      await notifyCustomerEvent({
+        event: "vehicle_ready", kind: "job", id: job.id, tenantId: tenant.id,
+        version: job.completed_at?.toISOString() ?? now.toISOString(),
       });
     }
 
