@@ -21,11 +21,11 @@ When troubleshooting missing notifications, verify the sender identity as well a
 
 **How to apply:** Compare Slack auth.test and message authorship with the intended recipient. A separate bot can distinguish an incoming-notification test from a self-authored mention, but do not change the chosen sender without user approval. Do not claim to have verified device sounds, pause/DND state, or OS permissions when they are inaccessible; a missing optional read scope is not evidence that DND is enabled.
 
-The user wants to keep the original platform admin account as the outbound sender, with the existing channels and admin mentions unchanged. Do not switch to the company information account or require a custom bot.
+The user wants all six alert types sent by the separate company information account, with the existing channels and platform-admin mentions unchanged. A custom bot is not required.
 
-**Why:** After considering a custom bot and the company information account, the user reversed the sender-change request and explicitly asked to keep the original admin sender.
+**Why:** The user explicitly chose the already-connected company information account as the sender after reconsidering the original admin sender and custom bot setup. This also makes the sender distinct from the admin being mentioned.
 
-**How to apply:** Verify the connector's auth.test identity, not just a display name or integration label. If a reconnect authorizes another account, do not send setup tests from it or claim the original sender is restored. Preserve admin mentions and all six destinations. Slack delivery is not proof that self-authored alerts produced device notifications.
+**How to apply:** Verify the connector's auth.test identity and resolve its visible name with users.info; OAuth login names and Slack display names can differ. Confirm access to all six private destinations and actual authorship of labelled setup tests. Do not silently change the chosen sender when reconnecting. Slack delivery is not proof of device notification sounds.
 
 A new website visitor means a first anonymous browser visit, not every page view and not a verified unique person. Do not invent a name for an anonymous visitor.
 
