@@ -15,8 +15,14 @@ For WhatsApp, a number listed as `connected` is not necessarily a business-owned
 
 **How to apply:** Inspect the numbers API's scope and conversation capability before changing sender configuration; never treat a connected status alone as proof of service-message eligibility.
 
-Workspace template creation and Meta submission need the Bird dashboard unless a newer documented management API is available. The regional public OpenAPI surface inspected for this project exposed template listing and reading, not creation or submission.
+Do not infer that template authoring is unavailable from missing write operations in the public OpenAPI schema. Bird's authoring guide and official CLI document regional template creation, draft language writes, validation and submission.
 
-**Why:** Legacy template-management endpoints do not work with the regional API generation, and its public template endpoints were read-only.
+**Why:** The public schema inspected initially omitted write operations, but the official CLI's dry-run exposed working regional authoring endpoints. Assuming the schema was exhaustive incorrectly blocked automated provisioning.
 
-**How to apply:** Recheck current Bird documentation before provisioning templates programmatically. Supply exact slugs, English language, utility category, numbered body variables and fictional examples for dashboard submission; do not claim approval merely because application templates exist.
+**How to apply:** Follow https://bird.com/docs/guides/whatsapp/authoring-templates and use CLI dry-run for request contracts. Validate before submission; creation and validation alone do not contact Meta. Check live per-language approval after submitting.
+
+Utility-template body variables and their examples must be named, not numbered. The send's parameters must carry those same names.
+
+**Why:** Bird's current CLI create example still shows numbered utility placeholders, but the live validator rejects them. Validation responses are authoritative over stale examples.
+
+**How to apply:** Use named variables consistently in the body, example values, and send payload. After editing a draft, give validation a new idempotency key tied to its revision/content, or an earlier validation result can be replayed.
