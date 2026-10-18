@@ -74,4 +74,15 @@ describe("Bird messaging client", () => {
     await expect(sendBirdWhatsApp("+971511111111","Demo",{template:{slug:"ceeda_booking_received",parameters:[]}}))
       .rejects.toThrow("whatsapp_template_not_approved");
   });
+  it("names utility-template parameters exactly as authored in Bird", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({status:"active",available_languages:["en"]}),{status:200}))
+      .mockResolvedValueOnce(new Response(JSON.stringify({id:"wam-named"}),{status:202}));
+    vi.stubGlobal("fetch",fetchMock);
+    await sendBirdWhatsApp("+971511111111","Demo",{
+      template:{slug:"ceeda_booking_received",parameters:["Alex"],parameterNames:["customer_name"]},
+    });
+    const payload=JSON.parse(fetchMock.mock.calls[1][1].body);
+    expect(payload.template.components[0].parameters).toEqual([{type:"text",text:"Alex",name:"customer_name"}]);
+  });
 });

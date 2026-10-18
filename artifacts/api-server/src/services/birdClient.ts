@@ -76,7 +76,10 @@ export async function sendBirdWhatsApp(to: string, body: string, options?: { tem
       return sendBirdMessage("/whatsapp/messages", {
         to, from: requireConfig("BIRD_WHATSAPP_SENDER"),
         template: { slug: options.template.slug, language: "en", components: [
-          { type: "body", parameters: options.template.parameters.map((text) => ({ type: "text", text })) },
+          { type: "body", parameters: options.template.parameters.map((text, index) => ({
+            type: "text", text,
+            ...(options.template!.parameterNames?.[index] ? { name: options.template!.parameterNames[index] } : {}),
+          })) },
         ] },
       }, options.idempotencyKey);
     }
