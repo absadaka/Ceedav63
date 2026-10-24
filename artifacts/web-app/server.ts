@@ -14,6 +14,7 @@
  */
 
 import express from "express";
+import { createServer } from "node:http";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -627,6 +628,7 @@ function injectBody(html: string, routePath: string, userAgent?: string): string
 /* ─── Express app ─────────────────────────────────────────────────────────── */
 
 const app = express();
+const httpServer = createServer(app);
 
 // robots.txt — must be text/plain; served before Vite or static middleware
 app.get("/robots.txt", (_req, res) => {
@@ -647,7 +649,15 @@ if (isDev) {
 
   const vite = await createViteServer({
     configFile: path.resolve(__dirname, "vite.config.ts"),
-    server: { middlewareMode: true },
+    server: {
+      middlewareMode: true,
+      hmr: {
+        server: httpServer,
+        ...(process.env.REPLIT_DEV_DOMAIN
+          ? { host: process.env.REPLIT_DEV_DOMAIN, protocol: "wss", clientPort: 443 }
+          : {}),
+      },
+    },
     appType: "custom",
   });
 
@@ -665,7 +675,7 @@ if (isDev) {
       const template = await vite.transformIndexHtml(req.originalUrl, rawTemplate);
       const withMeta = injectMeta(template, req.path);
       const html = injectBody(withMeta, req.path, req.headers["user-agent"]);
-      res.status(200).set({ "Content-Type": "text/html" }).end(html);
+      res.status(200).set({ "Content-Type": "text/html", "Cache-Control": "no-store" }).end(html);
     } catch (err) {
       // Let Vite fix the stack trace
       if (err instanceof Error) vite.ssrFixStacktrace(err);
@@ -697,6 +707,6 @@ if (isDev) {
 
 /* ─── Start ───────────────────────────────────────────────────────────────── */
 
-app.listen(PORT, "0.0.0.0", () => {
+httpServer.listen(PORT, "0.0.0.0", () => {
   console.log(`ceeda web-app server listening on port ${PORT}`);
 });
