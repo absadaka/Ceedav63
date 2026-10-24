@@ -18,3 +18,15 @@ that a clean audit would misrepresent what was verified.
 available. Report separately which findings were removed by upgrades and which
 were locally remediated but remain visible to version-based scanners. Verify
 that the regression fails without the patch and passes with it.
+
+Do not assume that a newer version which clears an advisory actually fixes the
+behavior. Keep regression coverage for security-sensitive package replacements.
+
+**Why:** The latest http-cache-semantics release cleared its version-based
+warning but still let client max-stale directives reuse cookie-bearing shared
+responses whose freshness was zeroed for security. A targeted patch was needed
+even after upgrading.
+
+**How to apply:** Before removing local cache-policy hardening, verify that
+max-stale cannot override security restrictions, while legitimate public stale
+caching still works. Use behavior tests, not only scanner results.
