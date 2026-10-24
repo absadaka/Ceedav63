@@ -1,0 +1,26 @@
+diff --git a/index.js b/index.js
+--- a/index.js
++++ b/index.js
+@@ -398,6 +398,22 @@
+             return this._evaluateRequestMissResult(req);
+         }
+ 
++        // Security restrictions that zero maxAge must also prevent stale reuse.
++        // A client's max-stale directive cannot opt in to sharing credentials,
++        // override no-cache/no-store/private, or bypass proxy-revalidate.
++        if (
++            !this.storable() ||
++            this._rescc['no-cache'] ||
++            this._resHeaders.vary === '*' ||
++            (this._isShared &&
++                (this._rescc['proxy-revalidate'] ||
++                    (this._resHeaders['set-cookie'] &&
++                        !this._rescc.public &&
++                        !this._rescc.immutable)))
++        ) {
++            return this._evaluateRequestMissResult(req);
++        }
++
+         if (!this._requestMatches(req, false)) {
+             return this._evaluateRequestMissResult(req);
+         }
