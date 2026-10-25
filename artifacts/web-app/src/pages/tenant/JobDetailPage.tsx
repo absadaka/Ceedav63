@@ -151,7 +151,8 @@ function noteMediaUrl(objectPath: string): string {
 }
 
 function NoteMediaGallery({ media }: { media?: NoteMedia[] | null }) {
-  if (!media || media.length === 0) return null;
+  // Cached responses and older notes may contain {} rather than an attachment array.
+  if (!Array.isArray(media) || media.length === 0) return null;
   const valid = media.filter(
     (m): m is NoteMedia =>
       !!m &&
