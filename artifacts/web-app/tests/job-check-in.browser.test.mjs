@@ -1,0 +1,149 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { once } from "node:events";
+
+// Explicit opt-in; hardcoded localhost + isolated public preview fixture login.
+// Never accepts a production URL, and removes only the job this test creates.
+test("real service-job check-in persists and cannot change fetched identity", {
+  skip: process.env.RUN_CHECK_IN_E2E !== "1", timeout: 90_000,
+}, async () => {
+  const origin = "http://localhost:80";
+  const login = await fetch(`${origin}/api/auth/login`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "owner@preview.invalid", password: "PreviewOnly!2026", tenantSlug: "demo-workshop" }),
+  });
+  assert.equal(login.status, 200, "Isolated development fixture must exist");
+  const auth = await login.json();
+  const headers = { "Content-Type": "application/json", "x-session-token": auth.sessionToken };
+  const api = async (path, method = "GET", body) => {
+    const response = await fetch(`${origin}/api/${path}${path.includes("?") ? "&" : "?"}tenant=demo-workshop`, {
+      method, headers, ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    return { status: response.status, data: await response.json() };
+  };
+  const clients = await api("clients"), vehicles = await api("vehicles"), bookings = await api("bookings");
+  assert.equal(clients.status, 200); assert.equal(vehicles.status, 200);
+  const created = await api("jobs", "POST", {
+    type: "service_job", client_id: clients.data.data[0].id, vehicle_id: vehicles.data.data[0].id,
+    booking_id: bookings.data.rows?.[0]?.id, internal_note: "Fictional check-in regression fixture",
+  });
+  assert.equal(created.status, 201);
+  const jobId = created.data.job.id;
+  const profile = await mkdtemp("/tmp/ceeda-check-in-test-");
+  let browser, socket;
+  try {
+    assert.equal((await api(`jobs/${jobId}/status`, "POST", { status: "waiting" })).status, 409, "Cannot bypass check-in form");
+    const options = await api(`jobs/${jobId}/check-in`);
+    assert.equal(options.status, 200);
+    const invalid = await api(`jobs/${jobId}/check-in`, "POST", { mileage: -1 });
+    assert.equal(invalid.status, 400);
+    assert.equal((await api(`jobs/${jobId}`)).data.job.status, "new");
+    browser = spawn("/repl/tools/bin/chromium", ["--headless", "--no-sandbox", "--disable-dev-shm-usage", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+    const endpoint = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Chromium startup timeout")), 10_000);
+      browser.once("error", reject);
+      browser.stderr.on("data", chunk => {
+        const match = String(chunk).match(/DevTools listening on (ws:\/\/\S+)/);
+        if (match) { clearTimeout(timer); resolve(match[1]); }
+      });
+    });
+    socket = new WebSocket(endpoint); await once(socket, "open");
+    let sequence = 0;
+    const pending = new Map(), exceptions = [];
+    socket.onmessage = event => {
+      const message = JSON.parse(event.data);
+      if (message.id) {
+        const request = pending.get(message.id); pending.delete(message.id);
+        message.error ? request.reject(new Error(message.error.message)) : request.resolve(message.result);
+      } else if (message.method === "Runtime.exceptionThrown") exceptions.push(message.params.exceptionDetails.text);
+    };
+    const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+      const id = ++sequence; pending.set(id, { resolve, reject });
+      socket.send(JSON.stringify({ id, method, params, sessionId }));
+    });
+    const { targetId } = await send("Target.createTarget", { url: "about:blank" });
+    const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+    const page = (method, params) => send(method, params, sessionId);
+    const evaluate = async expression => {
+      const response = await page("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+      assert.ok(!response.exceptionDetails, response.exceptionDetails?.text);
+      return response.result.value;
+    };
+    const until = async expression => {
+      const deadline = Date.now() + 12_000;
+      while (Date.now() < deadline) { if (await evaluate(expression)) return; await new Promise(r => setTimeout(r, 100)); }
+      assert.fail(`Browser condition did not become true: ${expression}`);
+    };
+    await page("Runtime.enable"); await page("Page.enable");
+    const session = { ...auth.user, sessionToken: auth.sessionToken, tenantSlug: auth.tenant.slug, tenantName: auth.tenant.name };
+    await page("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem('ceeda_session', ${JSON.stringify(JSON.stringify(session))});localStorage.setItem('ceeda_tenant_slug','demo-workshop');` });
+    await page("Emulation.setDeviceMetricsOverride", { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false });
+    await page("Page.navigate", { url: `${origin}/jobs/${jobId}` });
+    await until(`!![...document.querySelectorAll('button')].find(e=>e.textContent.includes('Start Check-in'))`);
+    await evaluate(`[...document.querySelectorAll('button')].find(e=>e.textContent.includes('Start Check-in')).click()`);
+    await until(`!!document.querySelector('input[aria-label="Mileage at check-in (km)"]')`);
+    assert.deepEqual(await evaluate(`([...document.querySelectorAll('.checkin-production section')].slice(0,2)).map(s=>[...s.querySelectorAll('input,select,textarea')].map(e=>e.getAttribute('aria-label')))`), [[], ["Mileage at check-in (km)", "Fuel level (%)"]]);
+    assert.equal(await evaluate(`document.querySelector('[aria-label="Service requirements"]').value`), "");
+    assert.equal(await evaluate(`document.querySelector('[aria-label="Mileage at check-in (km)"]').value`), "");
+    const desktop = await page("Page.captureScreenshot", { format: "png" });
+    await writeFile("/tmp/ceeda-check-in-desktop.png", Buffer.from(desktop.data, "base64"));
+    await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+    await until(`(()=>{const r=document.querySelector('[role=dialog]').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight})()`);
+    assert.ok(await evaluate(`document.querySelector('[role=dialog]').scrollWidth<=document.querySelector('[role=dialog]').clientWidth+1`));
+    const mobile = await page("Page.captureScreenshot", { format: "png" });
+    await writeFile("/tmp/ceeda-check-in-mobile.png", Buffer.from(mobile.data, "base64"));
+    await page("Emulation.setDeviceMetricsOverride", { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false });
+    // Place a damage mark and attach a real tiny PNG through the browser file input.
+    await evaluate(`(()=>{const svg=document.querySelector('.checkin-production svg[aria-label^="Vehicle condition views"]');const r=svg.getBoundingClientRect();svg.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:r.left+r.width*.3,clientY:r.top+r.height*.3}));})()`);
+    const imagePath = `${profile}/fictional-condition.png`;
+    await writeFile(imagePath, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9N0AAAAASUVORK5CYII=", "base64"));
+    const dom = await page("DOM.getDocument", {});
+    const fileInput = await page("DOM.querySelector", { nodeId: dom.root.nodeId, selector: ".checkin-production input[type=file]" });
+    assert.ok(fileInput.nodeId);
+    await page("DOM.setFileInputFiles", { nodeId: fileInput.nodeId, files: [imagePath] });
+    await evaluate(`(()=>{
+      const set=(selector,value)=>{const e=document.querySelector(selector);const proto=e.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(e,value);e.dispatchEvent(new Event('input',{bubbles:true}));};
+      set('[aria-label="Mileage at check-in (km)"]','65432');
+      set('[aria-label="Fuel level (%)"]','0');
+      set('[aria-label="Service requirements"]','Fictional check-in regression: steering noise');
+      document.querySelector('[aria-label="Valuables confirmation"]').click();
+      document.querySelector('[aria-label="Accept terms and conditions"]').click();
+      [...document.querySelectorAll('button')].find(e=>e.textContent==='Type Name').click();
+    })()`);
+    await until(`!!document.querySelector('[aria-label="Typed customer signature"]')`);
+    await evaluate(`(()=>{const e=document.querySelector('[aria-label="Typed customer signature"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'Fictional Customer');e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    await evaluate(`[...document.querySelectorAll('button')].find(e=>e.textContent.includes('Complete Check-In')).click()`);
+    await until(`document.body.innerText.includes('Vehicle check-in record')`);
+    const saved = await api(`jobs/${jobId}`);
+    assert.equal(saved.data.job.status, "waiting");
+    assert.equal(saved.data.job.mileage_in, "65432");
+    assert.equal(saved.data.checkIn.levelPercent, 0);
+    assert.equal(saved.data.checkIn.signature.name, "Fictional Customer");
+    assert.equal(saved.data.checkIn.damage.length, 1);
+    const photoPath = saved.data.checkIn.damage[0].photo;
+    assert.match(photoPath, /^\/objects\/uploads\//);
+    const mediaUrl = `${origin}/api/jobs/${jobId}/check-in/media?tenant=demo-workshop&path=${encodeURIComponent(photoPath)}`;
+    assert.equal((await fetch(mediaUrl)).status, 401, "Condition photos are private");
+    const media = await fetch(mediaUrl, { headers });
+    assert.equal(media.status, 200);
+    assert.equal(media.headers.get("content-type"), "image/png");
+    assert.ok((await media.arrayBuffer()).byteLength > 0);
+    assert.equal(saved.data.techNotes.some(n => n.type === "check_in"), false);
+    assert.equal(saved.data.job.bay, null);
+    assert.equal(saved.data.job.technician_id, null);
+    await page("Page.reload");
+    await until(`document.body.innerText.includes('Vehicle check-in record')`);
+    assert.ok(await evaluate(`document.body.innerText.includes('65,432')`));
+    const input = { ...saved.data.checkIn, damage: [] };
+    for (const key of ["version", "recordedAt", "recordedBy", "bookingId", "customer", "vehicle", "levelKind", "termsText"]) delete input[key];
+    assert.equal((await api(`jobs/${jobId}/check-in`, "POST", input)).status, 409);
+    assert.equal(exceptions.length, 0, exceptions.join("\n"));
+  } finally {
+    socket?.close();
+    if (browser) { const stopped = once(browser, "exit"); browser.kill(); await stopped; }
+    await rm(profile, { recursive: true, force: true });
+    await api(`jobs/${jobId}`, "DELETE");
+  }
+});

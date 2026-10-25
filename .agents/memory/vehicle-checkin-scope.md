@@ -10,3 +10,9 @@ Check In must open a pop-up, not a separate page. Only sections 1 (customer) and
 **Why:** The user explicitly requested this separation and asked to see the design before implementation.
 
 **How to apply:** Keep prototypes separate from the live workflow until the user approves integration. Keep service advisor distinct from technician assignment. Do not treat demo prefill, customer confirmations, or signatures as real customer data or consent.
+
+Preserve the completed check-in as an arrival-time snapshot, including the authorization wording the customer accepted. Later edits to the customer, vehicle, or workshop terms must not rewrite a signed arrival record.
+
+**Why:** A signature authorizes the details presented at check-in, not whatever those details become later.
+
+**How to apply:** Show the saved arrival record separately from the job's current editable details; changes to live records must not silently alter historical consent.

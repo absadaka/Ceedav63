@@ -304,6 +304,7 @@ export default function QuickRepairsPage() {
           jobId={movingJob.id}
           jobRef={movingJob.ref}
           currentStatus={movingJob.status}
+          moduleType="quick_repair"
         />
       )}
       </div>

@@ -59,7 +59,116 @@ export interface DemoRequestReceipt {
   preferredAt: string;
 }
 
+export interface CheckInAttachment {
+  /** @pattern ^/objects/uploads/[a-f0-9-]+$ */
+  path: string;
+  /** @maxLength 512 */
+  ticket: string;
+}
+
+export type CheckInDamageType = typeof CheckInDamageType[keyof typeof CheckInDamageType];
+
+
+export const CheckInDamageType = {
+  Scratch: 'Scratch',
+  Dent: 'Dent',
+  Paint_damage: 'Paint damage',
+  Other: 'Other',
+} as const;
+
+export interface CheckInDamage {
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  x: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  y: number;
+  type: CheckInDamageType;
+  /** @maxLength 1000 */
+  note: string;
+  photo?: CheckInAttachment;
+}
+
+export type JobCheckInInputSignatureMode = typeof JobCheckInInputSignatureMode[keyof typeof JobCheckInInputSignatureMode];
+
+
+export const JobCheckInInputSignatureMode = {
+  typed: 'typed',
+  drawn: 'drawn',
+} as const;
+
+export type JobCheckInInputSignature = {
+  mode: JobCheckInInputSignatureMode;
+  /** @maxLength 150 */
+  name?: string;
+  image?: CheckInAttachment;
+};
+
+export interface JobCheckInInput {
+  /**
+     * @minimum 0
+     * @maximum 99999999
+     */
+  mileage: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  levelPercent?: number | null;
+  checkedInAt: string;
+  /**
+     * @minLength 1
+     * @maxLength 500
+     */
+  concern: string;
+  /**
+     * @maxItems 20
+     * @items.maxLength 100
+     */
+  services: string[];
+  /** @maxLength 3000 */
+  notes: string;
+  /** @nullable */
+  advisorId?: string | null;
+  valuablesAccepted: true;
+  termsAccepted: true;
+  termsVersion: string;
+  signature: JobCheckInInputSignature;
+  /** @maxItems 50 */
+  damage: CheckInDamage[];
+  /** @maxItems 20 */
+  photos: CheckInAttachment[];
+}
+
 export interface HealthStatus {
   status: string;
 }
+
+export type GetJobCheckInParams = {
+tenant: string;
+};
+
+export type CheckInJobParams = {
+tenant: string;
+};
+
+export type PrepareCheckInUploadParams = {
+tenant: string;
+};
+
+export type PrepareCheckInUpload200 = {
+  uploadURL: string;
+  objectPath: string;
+  ticket: string;
+};
+
+export type GetCheckInMediaParams = {
+tenant: string;
+path: string;
+};
 

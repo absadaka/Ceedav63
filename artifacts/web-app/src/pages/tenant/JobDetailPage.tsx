@@ -33,6 +33,8 @@ import { statusClass, statusLabel } from "@/lib/status";
 import { toast }    from "sonner";
 import JobDrawer, { type JobRow } from "@/components/JobDrawer";
 import { JOB_STATUSES, INSPECTION_STATUSES } from "@/components/StatusTransitionModal";
+import { CheckInDialog } from "@/components/check-in/CheckInDialog";
+import { CheckInRecord } from "@/components/check-in/CheckInRecord";
 
 import { getSession } from "@/hooks/useAuth";
 import { useDistanceUnit } from "@/hooks/useSettings";
@@ -803,6 +805,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   const inlineSavedRef = useRef(false);
   const [showFullTimeline, setShowFullTimeline] = useState(false);
   const [detailsEditOpen, setDetailsEditOpen] = useState(false);
+  const [checkInOpen, setCheckInOpen] = useState(false);
   const [detailsForm, setDetailsForm] = useState({ vin: "", mileage: "", bay: "", estCompletion: "__none", technician: "__none" });
   const [detailsSavePending, setDetailsSavePending] = useState(false);
   const [showShareInvoice, setShowShareInvoice] = useState(false);
@@ -932,6 +935,19 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   });
 
   const moveStatus = (targetStatus: string) => {
+    if (job?.status === "new" && targetStatus === "waiting" && job.type !== "inspection" && job.type !== "quick_repair") {
+      setCheckInOpen(true);
+      return;
+    }
+    if (job?.status === "waiting" && targetStatus === "on_hold" && (!job.bay || !job.technician_id)) {
+      setDetailsForm({
+        vin: job.vin ?? "", mileage: job.mileage_in ?? "", bay: job.bay ?? "",
+        estCompletion: "__none", technician: job.technician_id ?? "__none",
+      });
+      setDetailsEditOpen(true);
+      toast.info("Assign the technician and bay, then start inspection.");
+      return;
+    }
     if (!validateTransition(targetStatus)) return;
     moveStatusMutation.mutate(targetStatus);
   };
@@ -1513,7 +1529,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
 
             const isReady = (() => {
               switch (job.status) {
-                case "new": return !!(job.vin && (job.mileage_in ?? (job as any).vehicle_mileage));
+                case "new": return true;
                 case "waiting": return !!job.bay;
                 case "on_hold": return parts.length > 0 || techNotes.length > 0;
                 case "qc": return !!quotation;
@@ -1851,6 +1867,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
 
             {/* ── Work tab ─────────────────────────────────────────────── */}
             <TabsContent value="work" className="space-y-4 mt-0">
+              <CheckInRecord jobId={id!} record={(data as any).checkIn} />
               {/* Customer concern */}
               <div className="border border-border rounded-lg bg-background p-4 space-y-2">
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide flex items-center gap-1.5">
@@ -1944,10 +1961,10 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                       {(() => { const v = job.mileage_in ?? (job as any).vehicle_mileage; if (!v) return "Not set"; const n = parseInt(String(v).replace(/,/g, "")); return isNaN(n) ? String(v) : `${n.toLocaleString()} ${distanceUnit}`; })()}
                     </p>
                   </div>
-                  <div className="border border-border rounded-lg bg-background p-3 space-y-1.5">
+                  {job.status !== "new" && <div className="border border-border rounded-lg bg-background p-3 space-y-1.5">
                     <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Bay</p>
                     <p className={cn("text-sm font-semibold", job.bay ? "text-foreground" : "text-muted-foreground/50 italic")}>{job.bay || "Not set"}</p>
-                  </div>
+                  </div>}
                   <div className="border border-border rounded-lg bg-background p-3 space-y-1.5">
                     <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Est. Completion</p>
                     <p className={cn("text-sm font-semibold", job.scheduled_date ? "text-foreground" : "text-muted-foreground/50 italic")}>
@@ -1960,10 +1977,10 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                       })() : "Not set"}
                     </p>
                   </div>
-                  <div className={cn("border rounded-lg bg-background p-3 space-y-1.5", needsAssignment && "border-red-300 bg-red-50/50")}>
+                  {job.status !== "new" && <div className={cn("border rounded-lg bg-background p-3 space-y-1.5", needsAssignment && "border-red-300 bg-red-50/50")}>
                     <p className={cn("text-[10px] font-semibold uppercase tracking-wide", needsAssignment ? "text-red-600" : "text-muted-foreground")}>Technician{needsAssignment ? " *" : ""}</p>
                     <p className={cn("text-sm font-semibold", job.technician_name ? "text-foreground" : "text-muted-foreground/50 italic")}>{job.technician_name || "Not assigned"}</p>
-                  </div>
+                  </div>}
                 </div>
               </div>
               {needsAssignment && (
@@ -2685,6 +2702,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
       <AssignTechDialog jobId={job.id} open={assignOpen} onClose={() => setAssignOpen(false)} />
 
       {/* Cancel job dialog */}
+      <CheckInDialog jobId={id!} open={checkInOpen} onOpenChange={setCheckInOpen} />
       <Dialog open={detailsEditOpen} onOpenChange={setDetailsEditOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
@@ -2714,7 +2732,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   onChange={e => setDetailsForm(f => ({ ...f, mileage: e.target.value }))}
                 />
               </div>
-              <div className="space-y-1.5">
+              {job.status !== "new" && <div className="space-y-1.5">
                 <Label htmlFor="edit-bay">Bay Number</Label>
                 <Input
                   id="edit-bay"
@@ -2722,7 +2740,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   value={detailsForm.bay}
                   onChange={e => setDetailsForm(f => ({ ...f, bay: e.target.value }))}
                 />
-              </div>
+              </div>}
             </div>
             <div className="space-y-1.5">
               <Label>Estimated Completion</Label>
@@ -2747,7 +2765,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-1.5">
+            {job.status !== "new" && <div className="space-y-1.5">
               <Label>Technician</Label>
               <Select
                 value={detailsForm.technician}
@@ -2763,7 +2781,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   ))}
                 </SelectContent>
               </Select>
-            </div>
+            </div>}
           </div>
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setDetailsEditOpen(false)}>Cancel</Button>

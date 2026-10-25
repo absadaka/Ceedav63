@@ -8,6 +8,132 @@
 import * as zod from 'zod';
 
 
+export const GetJobCheckInParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const GetJobCheckInQueryParams = zod.object({
+  "tenant": zod.coerce.string()
+})
+
+export const GetJobCheckInResponse = zod.unknown()
+
+
+/**
+ * @summary Atomically record vehicle arrival and move a New service job to Checked-in
+ */
+export const CheckInJobParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const CheckInJobQueryParams = zod.object({
+  "tenant": zod.coerce.string()
+})
+
+export const checkInJobBodyMileageMin = 0;
+export const checkInJobBodyMileageMax = 99999999;
+
+export const checkInJobBodyLevelPercentMin = 0;
+export const checkInJobBodyLevelPercentMax = 100;
+
+export const checkInJobBodyConcernMax = 500;
+
+export const checkInJobBodyServicesItemMax = 100;
+
+export const checkInJobBodyServicesMax = 20;
+
+export const checkInJobBodyNotesMax = 3000;
+
+export const checkInJobBodySignatureNameMax = 150;
+
+export const checkInJobBodySignatureImagePathRegExp = new RegExp('^/objects/uploads/[a-f0-9-]+$');
+export const checkInJobBodySignatureImageTicketMax = 512;
+
+export const checkInJobBodyDamageItemXMin = 0;
+export const checkInJobBodyDamageItemXMax = 100;
+
+export const checkInJobBodyDamageItemYMin = 0;
+export const checkInJobBodyDamageItemYMax = 100;
+
+export const checkInJobBodyDamageItemNoteMax = 1000;
+
+export const checkInJobBodyDamageItemPhotoPathRegExp = new RegExp('^/objects/uploads/[a-f0-9-]+$');
+export const checkInJobBodyDamageItemPhotoTicketMax = 512;
+
+export const checkInJobBodyDamageMax = 50;
+
+export const checkInJobBodyPhotosItemPathRegExp = new RegExp('^/objects/uploads/[a-f0-9-]+$');
+export const checkInJobBodyPhotosItemTicketMax = 512;
+
+export const checkInJobBodyPhotosMax = 20;
+
+
+
+export const CheckInJobBody = zod.object({
+  "mileage": zod.int().min(checkInJobBodyMileageMin).max(checkInJobBodyMileageMax),
+  "levelPercent": zod.int().min(checkInJobBodyLevelPercentMin).max(checkInJobBodyLevelPercentMax).nullish(),
+  "checkedInAt": zod.date(),
+  "concern": zod.string().min(1).max(checkInJobBodyConcernMax),
+  "services": zod.array(zod.string().max(checkInJobBodyServicesItemMax)).max(checkInJobBodyServicesMax),
+  "notes": zod.string().max(checkInJobBodyNotesMax),
+  "advisorId": zod.uuid().nullish(),
+  "valuablesAccepted": zod.literal(true),
+  "termsAccepted": zod.literal(true),
+  "termsVersion": zod.string(),
+  "signature": zod.object({
+  "mode": zod.enum(['typed', 'drawn']),
+  "name": zod.string().max(checkInJobBodySignatureNameMax).optional(),
+  "image": zod.object({
+  "path": zod.string().regex(checkInJobBodySignatureImagePathRegExp),
+  "ticket": zod.string().max(checkInJobBodySignatureImageTicketMax)
+}).optional()
+}),
+  "damage": zod.array(zod.object({
+  "x": zod.number().min(checkInJobBodyDamageItemXMin).max(checkInJobBodyDamageItemXMax),
+  "y": zod.number().min(checkInJobBodyDamageItemYMin).max(checkInJobBodyDamageItemYMax),
+  "type": zod.enum(['Scratch', 'Dent', 'Paint damage', 'Other']),
+  "note": zod.string().max(checkInJobBodyDamageItemNoteMax),
+  "photo": zod.object({
+  "path": zod.string().regex(checkInJobBodyDamageItemPhotoPathRegExp),
+  "ticket": zod.string().max(checkInJobBodyDamageItemPhotoTicketMax)
+}).optional()
+})).max(checkInJobBodyDamageMax),
+  "photos": zod.array(zod.object({
+  "path": zod.string().regex(checkInJobBodyPhotosItemPathRegExp),
+  "ticket": zod.string().max(checkInJobBodyPhotosItemTicketMax)
+})).max(checkInJobBodyPhotosMax)
+})
+
+export const CheckInJobResponse = zod.void()
+
+
+export const PrepareCheckInUploadParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const PrepareCheckInUploadQueryParams = zod.object({
+  "tenant": zod.coerce.string()
+})
+
+export const PrepareCheckInUploadResponse = zod.object({
+  "uploadURL": zod.string(),
+  "objectPath": zod.string(),
+  "ticket": zod.string()
+})
+
+
+export const GetCheckInMediaParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const GetCheckInMediaQueryParams = zod.object({
+  "tenant": zod.coerce.string(),
+  "path": zod.coerce.string()
+})
+
+export const GetCheckInMediaResponse = zod.unknown()
+
+
 /**
  * @summary Record a first anonymous production website visit
  */

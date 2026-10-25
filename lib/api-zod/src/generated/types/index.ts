@@ -6,8 +6,19 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './checkInAttachment';
+export * from './checkInDamage';
+export * from './checkInDamageType';
+export * from './checkInJobParams';
 export * from './demoRequestInput';
 export * from './demoRequestReceipt';
 export * from './demoRequestReceiptStatus';
+export * from './getCheckInMediaParams';
+export * from './getJobCheckInParams';
 export * from './healthStatus';
+export * from './jobCheckInInput';
+export * from './jobCheckInInputSignature';
+export * from './jobCheckInInputSignatureMode';
+export * from './prepareCheckInUpload200';
+export * from './prepareCheckInUploadParams';
 export * from './websiteVisitorInput';

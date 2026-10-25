@@ -12,6 +12,7 @@ import { toast }    from "sonner";
 import { AlertTriangle, Car } from "lucide-react";
 
 import { getTenantSlug } from "@/lib/tenant";
+import { CheckInDialog } from "@/components/check-in/CheckInDialog";
 const TENANT = getTenantSlug();
 const API     = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -45,7 +46,7 @@ interface Props {
   jobId: string;
   jobRef: string;
   currentStatus: string;
-  moduleType?: "inspection" | "service_job";
+  moduleType?: "inspection" | "service_job" | "quick_repair";
   vehicleVin?: string | null;
   vehicleId?: string | null;
   vehicleMileage?: string | null;
@@ -164,6 +165,10 @@ export default function StatusTransitionModal({
 
   const missingVin     = !vehicleVin;
   const missingMileage = !vehicleMileage;
+
+  if (open && currentStatus === "new" && moduleType !== "inspection" && moduleType !== "quick_repair" && target === "waiting") {
+    return <CheckInDialog jobId={jobId} open={open} onOpenChange={value => { if (!value) setTarget(""); onOpenChange(value); }} onSuccess={() => onSuccess?.("waiting")} />;
+  }
 
   return (
     <Dialog open={open} onOpenChange={v => {
