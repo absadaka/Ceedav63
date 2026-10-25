@@ -15,6 +15,7 @@ import { sendWhatsApp, jobStatusSmsBody, NOTIFIABLE_JOB_STATUSES } from "../serv
 import { ObjectStorageService } from "../lib/objectStorage.js";
 import type { AuthRequest } from "../middleware/requireTenant.js";
 import { notifyCustomerEvent } from "../services/customerEmails.js";
+import { normalizeJobNoteMedia } from "../lib/jobNoteMedia.js";
 
 const router = Router();
 const objectStorageService = new ObjectStorageService();
@@ -394,6 +395,10 @@ router.get("/:id", async (req, res) => {
     ]);
 
     const totalMinutes = timeLogs.reduce((acc, l) => acc + (l.minutes ?? 0), 0);
+    const normalizedNotes = notes.map(note => ({
+      ...note,
+      media: normalizeJobNoteMedia(note.media),
+    }));
 
     // ── Quotation out-of-sync detection ────────────────────────────────────
     // Compare current job parts against quotation positive line items.
@@ -435,8 +440,8 @@ router.get("/:id", async (req, res) => {
       inspectionParts,
       inspectionTechNote: (inspectionJob as any[])[0]?.technician_note ?? null,
       inspectionRef:      (inspectionJob as any[])[0]?.ref ?? null,
-      techNotes: ((notes as any[]) ?? []).filter((n: any) => n.type !== "report"),
-      reportNotes: ((notes as any[]) ?? []).filter((n: any) => n.type === "report"),
+      techNotes: normalizedNotes.filter(note => note.type !== "report"),
+      reportNotes: normalizedNotes.filter(note => note.type === "report"),
       invoices: await (async () => {
         const invRows = await db
           .select({
