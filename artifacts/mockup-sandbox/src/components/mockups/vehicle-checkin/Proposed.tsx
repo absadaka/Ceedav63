@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AlertTriangle, ArrowLeft, Bell, CalendarDays, Camera, CarFront, Check, ChevronDown, Clock3, FileText, Gauge, Home, Info, KeyRound, PenLine, Pencil, Plus, Search, Settings, ShieldCheck, UserRound, Wrench, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Bell, BatteryCharging, CalendarDays, Camera, CarFront, Check, ChevronDown, Clock3, FileText, Gauge, Home, Info, KeyRound, LockKeyhole, PenLine, Pencil, Plus, Search, Settings, ShieldCheck, UserRound, Wrench, X } from "lucide-react";
 import { SignaturePad, VehicleDiagram, type DamageMark } from "./_shared";
 import "./_group.css";
 
@@ -18,12 +18,20 @@ const demoCustomer = {
 };
 const services = ["Oil Change", "Brake Check", "A/C Service", "Tire Change", "Battery Check", "General Inspection", "Other"];
 
-function Field({ label, required, prefilled, children, note }: { label: string; required?: boolean; prefilled?: boolean; children: ReactNode; note?: string }) {
+function Field({ label, required, children, note }: { label: string; required?: boolean; children: ReactNode; note?: string }) {
   return <label style={{display:"block",minWidth:0}}>
-    <span className="checkin-label">{label}{required&&<span style={{color:"#d44b4b"}}> *</span>}{prefilled&&<span className="checkin-field-origin"><Check size={10}/> Booking</span>}</span>
+    <span className="checkin-label">{label}{required&&<span style={{color:"#d44b4b"}}> *</span>}</span>
     {children}
     {note&&<span style={{display:"block",fontSize:9,color:"#8991a0",marginTop:4}}>{note}</span>}
   </label>;
+}
+function BookingValue({ label, value }: { label: string; value: string | undefined }) {
+  const shown = value?.trim() || "Not provided";
+  return <div style={{minWidth:0,border:"1px solid #e8ebf0",borderRadius:7,padding:"8px 10px",background:"#fbfcfd"}}>
+    <span className="checkin-small-label" style={{display:"block",fontSize:9,marginBottom:4}}>{label}</span>
+    <span style={{display:"block",fontSize:11,fontWeight:600,color:value?.trim()?"#252e40":"#8b94a2",overflowWrap:"anywhere"}}>{shown}</span>
+    {!value?.trim()&&<span style={{display:"block",fontSize:9,color:"#969eaa",marginTop:3}}>Update booking to add this information.</span>}
+  </div>;
 }
 function Section({ number, icon, title, children, className="" }: { number?: string; icon?: ReactNode; title: string; children: ReactNode; className?: string }) {
   return <section className={`checkin-card ${className}`} style={{padding:"15px 16px"}}>
@@ -33,8 +41,8 @@ function Section({ number, icon, title, children, className="" }: { number?: str
 }
 
 export function Proposed() {
-  const [form, setForm] = useState({...demoCustomer});
-  const [countryCode, setCountryCode] = useState("+971");
+  const [arrivalMileage, setArrivalMileage] = useState("");
+  const [fuelPercent, setFuelPercent] = useState("");
   const [concern, setConcern] = useState("");
   const [selectedServices, setSelectedServices] = useState<string[]>([]);
   const [advisor, setAdvisor] = useState("Unassigned");
@@ -53,16 +61,21 @@ export function Proposed() {
   const [confirmation, setConfirmation] = useState<"complete"|"cancel"|null>(null);
   const [validation, setValidation] = useState(false);
   const [activeTab, setActiveTab] = useState<"diagram"|"photos">("diagram");
-  const [plateCode, setPlateCode] = useState("K");
   const [checkInOpen, setCheckInOpen] = useState(true);
   const checkInButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const nestedDialogRef = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(false);
-  const prefilled = (key:string) => form[key as keyof typeof form] === demoCustomer[key as keyof typeof demoCustomer];
-  const ready = form.name.trim() && form.phone.trim() && form.make.trim() && form.model.trim() && form.plate.trim() && form.vin.trim() && form.mileage.trim() && concern.trim() && valuables && termsAccepted && hasSignature;
+  const fuelValue = fuelPercent === "" ? null : Number(fuelPercent);
+  const fuelPercentValid = fuelValue === null || (Number.isInteger(fuelValue) && fuelValue >= 0 && fuelValue <= 100);
+  const mileageValue = Number(arrivalMileage);
+  const ready = arrivalMileage.trim() !== "" && Number.isFinite(mileageValue) && mileageValue >= 0 && concern.trim() !== "" && valuables && termsAccepted && hasSignature && fuelPercentValid;
   const damageCount = marks.length;
-  const updateField = (key:keyof typeof form, value:string) => setForm(f=>({...f,[key]:value}));
+  const isElectric = demoCustomer.fuel.toLowerCase() === "electric";
+  const arrivalLevelLabel = isElectric ? "Battery charge (%)" : "Fuel level (%)";
+  const setArrivalLevel = (value:string) => {
+    setFuelPercent(value);
+  };
   const updatePhotos = (files:FileList|null) => {if(files)setPhotos(p=>[...p,...Array.from(files)]);};
   const formattedDate = useMemo(()=>new Date(`${checkInDate}T00:00:00`).toLocaleDateString("en-AE",{day:"numeric",month:"short",year:"numeric"}),[checkInDate]);
   useEffect(() => {
@@ -170,26 +183,50 @@ export function Proposed() {
         <div className="ci-mobile-stack" style={{display:"grid",gridTemplateColumns:"minmax(330px,.88fr) minmax(420px,1.12fr)",gap:12,alignItems:"start"}}>
           <div style={{display:"grid",gap:11,minWidth:0}}>
             <Section number="1" title="Customer Details">
-              <div style={{display:"grid",gap:9}}>
-                <Field label="Customer Name" required prefilled={prefilled("name")}><input className="checkin-input" value={form.name} onChange={e=>updateField("name",e.target.value)} /></Field>
-                <div className="ci-customer-pair" style={{display:"grid",gridTemplateColumns:"minmax(145px,.85fr) minmax(180px,1.15fr)",gap:9}}>
-                  <Field label="Phone Number" required prefilled={prefilled("phone")}><div style={{display:"flex",minWidth:0}}><select aria-label="Country phone code" className="checkin-select" value={countryCode} onChange={e=>{setCountryCode(e.target.value);setForm(f=>({...f,phone:`${e.target.value} ${f.phone.replace(/^\+\d+\s*/,"")}`}))}} style={{width:88,flex:"0 0 88px",borderRadius:"7px 0 0 7px",padding:"0 5px"}}><option value="+971">UAE +971</option><option value="+966">KSA +966</option><option value="+968">Oman +968</option><option value="+1">US +1</option></select><input className="checkin-input" style={{borderRadius:"0 7px 7px 0",minWidth:0}} value={form.phone.replace(/^\+\d+\s*/,"")} onChange={e=>setForm(f=>({...f,phone:`${countryCode} ${e.target.value}`}))} /></div></Field>
-                  <Field label="Email (optional)" prefilled={prefilled("email")}><input className="checkin-input" type="email" value={form.email} onChange={e=>updateField("email",e.target.value)} /></Field>
-                </div>
+              <div style={{display:"flex",alignItems:"center",gap:6,color:"#6f7a8c",fontSize:9,marginBottom:9}}><LockKeyhole size={12}/> Fetched from booking BK-10284 · read only</div>
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
+                <div style={{gridColumn:"1 / -1"}}><BookingValue label="Customer name" value={demoCustomer.name}/></div>
+                <BookingValue label="Phone number" value={demoCustomer.phone}/>
+                <BookingValue label="Email" value={demoCustomer.email}/>
               </div>
             </Section>
             <Section number="2" icon={<CarFront size={15}/>} title="Vehicle Details">
-              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:9}}>
-                <Field label="Make" required prefilled={prefilled("make")}><select className="checkin-select" value={form.make} onChange={e=>updateField("make",e.target.value)}><option>Toyota</option><option>Nissan</option><option>Mercedes-Benz</option><option>Land Rover</option><option>Other</option></select></Field>
-                <Field label="Model" required prefilled={prefilled("model")}><select className="checkin-select" value={form.model} onChange={e=>updateField("model",e.target.value)}><option>Land Cruiser</option><option>Patrol</option><option>Camry</option><option>Prado</option><option>Other</option></select></Field>
-                <Field label="Year" prefilled={prefilled("year")}><select className="checkin-select" value={form.year} onChange={e=>updateField("year",e.target.value)}>{["2026","2025","2024","2023","2022","2021","2020","2019","Other"].map(y=><option key={y}>{y}</option>)}</select></Field>
-                <Field label="Color" prefilled={prefilled("color")}><select className="checkin-select" value={form.color} onChange={e=>updateField("color",e.target.value)}>{["Pearl White","Black","Silver","Grey","Blue","Red","Other"].map(c=><option key={c}>{c}</option>)}</select></Field>
-                  <Field label="License Plate" required prefilled={prefilled("plate")}><div style={{display:"flex",gap:5}}><select className="checkin-select" aria-label="Plate emirate" style={{width:80,padding:"0 7px"}}><option>Dubai</option><option>Abu Dhabi</option><option>Sharjah</option><option>Ajman</option></select><select className="checkin-select" style={{width:52,padding:"0 7px"}} aria-label="Plate code" value={plateCode} onChange={e=>{setPlateCode(e.target.value);updateField("plate",`${e.target.value} ${form.plate.replace(/^[A-Z]\s*/,"")}`)}}>{["A","B","C","D","E","F","G","H","I","J","K"].map(code=><option key={code}>{code}</option>)}</select><input className="checkin-input" aria-label="Plate number" value={form.plate.replace(/^[A-Z]\s*/,"")} onChange={e=>updateField("plate",`${plateCode} ${e.target.value}`)}/></div></Field>
-                <Field label="Mileage (km)" required prefilled={prefilled("mileage")}><div style={{position:"relative"}}><Gauge size={13} style={{position:"absolute",left:9,top:12,color:"#788295"}}/><input className="checkin-input" style={{paddingLeft:29}} inputMode="numeric" value={form.mileage} onChange={e=>updateField("mileage",e.target.value)}/></div></Field>
-                <Field label="VIN" required prefilled={prefilled("vin")}><input className="checkin-input" value={form.vin} onChange={e=>updateField("vin",e.target.value)} /></Field>
-                <Field label="Fuel Type" prefilled={prefilled("fuel")}><select className="checkin-select" value={form.fuel} onChange={e=>updateField("fuel",e.target.value)}><option>Petrol</option><option>Diesel</option><option>Hybrid</option><option>Electric</option></select></Field>
+              <div style={{display:"flex",alignItems:"center",gap:6,color:"#6f7a8c",fontSize:9,marginBottom:9}}><LockKeyhole size={12}/> Vehicle details from booking · read only</div>
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
+                <BookingValue label="Make" value={demoCustomer.make}/>
+                <BookingValue label="Model" value={demoCustomer.model}/>
+                <BookingValue label="Year" value={demoCustomer.year}/>
+                <BookingValue label="Color" value={demoCustomer.color}/>
+                <BookingValue label="License plate" value={`Dubai · ${demoCustomer.plate}`}/>
+                <BookingValue label="VIN" value={demoCustomer.vin}/>
+                <BookingValue label="Fuel type" value={demoCustomer.fuel}/>
+                <BookingValue label="Last recorded mileage" value={`${demoCustomer.mileage} km`}/>
               </div>
-              <p style={{fontSize:9,color:"#7c8695",margin:"9px 0 0"}}>Booking values are editable · demo booking BK-10284</p>
+              <div style={{marginTop:12,paddingTop:12,borderTop:"1px solid #e8ebf0"}}>
+                <div style={{fontSize:10,fontWeight:700,color:"#283246",marginBottom:8}}>Arrival readings</div>
+                <div className="ci-mobile-stack" style={{display:"grid",gridTemplateColumns:"minmax(140px,.86fr) minmax(190px,1.14fr)",gap:10,alignItems:"start"}}>
+                  <Field label="Mileage at check-in (km)" required note="Enter the odometer reading on arrival.">
+                    <div style={{position:"relative"}}><Gauge size={13} style={{position:"absolute",left:9,top:12,color:"#788295",pointerEvents:"none"}}/><input aria-label="Mileage at check-in (km)" required type="number" min="0" step="1" inputMode="numeric" className="checkin-input" style={{paddingLeft:29}} placeholder="Enter current mileage" value={arrivalMileage} onChange={e=>setArrivalMileage(e.target.value)}/></div>
+                  </Field>
+                  <div>
+                    <Field label={arrivalLevelLabel} note={isElectric?"Battery state of charge on arrival.":"Current tank level on arrival."}>
+                      <div style={{display:"flex",alignItems:"center",gap:8}}>
+                        {isElectric?<BatteryCharging size={17} color="#5264d6"/>:<Gauge size={17} color="#5264d6"/>}
+                        <input aria-label={arrivalLevelLabel} type="number" min="0" max="100" step="1" inputMode="numeric" className="checkin-input" style={{maxWidth:110}} placeholder="0–100" value={fuelPercent} onChange={e=>setArrivalLevel(e.target.value)} aria-invalid={!fuelPercentValid}/>
+                        <span style={{fontSize:11,color:"#6e7888"}}>%</span>
+                        <span style={{marginLeft:"auto",fontSize:10,fontWeight:700,color:"#43516a"}}>{fuelValue===null?"Not recorded":`${fuelValue}%`}</span>
+                      </div>
+                    </Field>
+                    {!isElectric&&<div style={{display:"flex",gap:5,flexWrap:"wrap",marginTop:7}}>
+                      {[["Empty",0],["¼ tank",25],["½ tank",50],["¾ tank",75],["Full",100]].map(([label,value])=><button key={label} type="button" className="checkin-chip" data-active={fuelPercent===String(value)} aria-pressed={fuelPercent===String(value)} onClick={()=>setArrivalLevel(String(value))} style={{padding:"5px 8px",fontSize:9}}>{label}</button>)}
+                    </div>}
+                    <div role={fuelValue!==null&&fuelPercentValid?"progressbar":undefined} aria-label={isElectric?"Battery charge":"Fuel level"} aria-valuemin={fuelValue!==null&&fuelPercentValid?0:undefined} aria-valuemax={fuelValue!==null&&fuelPercentValid?100:undefined} aria-valuenow={fuelValue!==null&&fuelPercentValid?fuelValue:undefined} style={{height:7,marginTop:8,background:"#e9edf2",borderRadius:6,overflow:"hidden"}}>
+                      <div style={{height:"100%",width:`${fuelPercentValid&&fuelValue!==null?fuelValue:0}%`,background:isElectric?"#5264d6":"#2b8a64",transition:"width .18s"}}/>
+                    </div>
+                    {!fuelPercentValid&&<p role="alert" style={{fontSize:9,color:"#b43a35",margin:"5px 0 0"}}>Enter a whole number from 0 to 100.</p>}
+                  </div>
+                </div>
+              </div>
             </Section>
             <Section number="3" icon={<Wrench size={14}/>} title="Service Requirements">
               <Field label="Describe the issue / service required" required><textarea className="checkin-textarea" maxLength={500} value={concern} onChange={e=>setConcern(e.target.value)} style={{minHeight:64}} /></Field>
