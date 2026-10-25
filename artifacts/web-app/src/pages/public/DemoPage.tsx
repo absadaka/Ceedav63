@@ -2,10 +2,6 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "re
 import { Link } from "wouter";
 import { ArrowRight, ArrowUpRight, CalendarDays, Check, CheckCircle2, Clock3, ShieldCheck } from "lucide-react";
 import { useRequestDemo } from "@workspace/api-client-react";
-import { trackEvent } from "@/lib/analytics";
-
-// Apollo hosts the availability and confirmation flow. A click here is not a booking.
-const APOLLO_MEETINGS_URL = "https://app.apollo.io/#/meet/ceeda_me_290";
 const TIME_ZONE = "Asia/Dubai";
 const HOURS = [10, 11, 14, 15] as const;
 const DUBAI_OFFSET = 4 * 60 * 60 * 1000;
@@ -84,7 +80,7 @@ export default function DemoPage() {
     const title = document.title;
     document.title = "Book a product demo | Ceeda";
     const cleanups = [
-      setMeta("description", "See how Ceeda helps independent workshops manage bookings, jobs, customers and invoices. Book a live demo through Apollo Meetings or request a preferred time."),
+      setMeta("description", "See how Ceeda helps independent workshops manage bookings, jobs, customers and invoices. Choose a preferred time and request a product demo."),
       setMeta("og:title", "Book a product demo | Ceeda", "property"),
       setMeta("og:description", "A closer look at Ceeda, built for the way your workshop works. Find an available time for a live walkthrough.", "property"),
       setMeta("og:type", "website", "property"),
@@ -110,7 +106,7 @@ export default function DemoPage() {
     if (!preferredAt || !validSlots.includes(preferredAt)) nextErrors.preferredAt = "Choose a listed preferred time at least 24 hours from now.";
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) {
-      const first = Object.keys(nextErrors)[0];
+      const first = (["preferredAt", "name", "email", "phone", "workshop", "consent"] as const).find(key => nextErrors[key]);
       window.requestAnimationFrame(() => document.getElementById(`demo-${first}`)?.focus());
       return;
     }
@@ -165,12 +161,12 @@ export default function DemoPage() {
         <aside className="lg:pt-4">
           <span className="text-[11px] font-bold uppercase tracking-[.2em] text-[#5559d9]">The next step</span>
           <h2 className="demo-display mt-4 text-[31px] font-semibold leading-[1.1]">A useful conversation starts here.</h2>
-          <p className="mt-5 text-sm leading-7 text-[#626c78]">Book an available time on our Apollo calendar. If you can't find a suitable slot or booking doesn't work, send us a request instead.</p>
+          <p className="mt-5 text-sm leading-7 text-[#626c78]">Choose your preferred time, then tell us about your workshop. We'll follow up to arrange your demo.</p>
           <div className="mt-9 space-y-6 border-t border-[#d8dedc] pt-8">
             {[
-              ["01", "Open the live calendar", "See availability and select a meeting length in Apollo."],
-              ["02", "Reserve your time", "Complete the booking on Apollo to get confirmation."],
-              ["03", "Need another option?", "Send a preferred time below and we'll follow up."],
+              ["01", "Choose your preferred time", "Select a weekday and time that works for you."],
+              ["02", "Tell us about your workshop", "Share your contact details and what you'd like to explore."],
+              ["03", "Send your request", "Review the consent below and we'll follow up to confirm your demo."],
             ].map(([number, title, description]) => (
               <div className="flex gap-4" key={number}>
                 <span className="font-mono text-xs font-bold text-[#5559d9]">{number}</span>
@@ -180,23 +176,11 @@ export default function DemoPage() {
           </div>
           <div className="mt-10 flex items-start gap-3 rounded-xl border border-[#dce1de] bg-[#eaeeeb] p-4 text-xs leading-5 text-[#555e69]">
             <ShieldCheck size={18} className="mt-0.5 shrink-0 text-[#3e48bf]" />
-            <span>Only completing the Apollo booking reserves a meeting. The form below sends a request, not a reservation.</span>
+            <span>Your selected time is a preference, not a reservation. We'll contact you to confirm your demo.</span>
           </div>
         </aside>
 
         <div className="demo-enter min-w-0 rounded-[20px] border border-[#e2e5e1] bg-[#fbfcf9] shadow-[0_20px_65px_-38px_rgba(16,21,34,.25)]" style={{ animationDelay: "120ms" }}>
-          <div className="border-b border-[#e4e7e3] px-5 py-7 sm:px-9 sm:py-9">
-            <p className="text-[11px] font-bold uppercase tracking-[.18em] text-[#5559d9]">Live availability</p>
-            <h2 className="demo-display mt-2 text-3xl font-semibold">Book a time that is open.</h2>
-            <p className="mt-3 max-w-xl text-sm leading-6 text-[#626c78]">View our connected calendar and reserve your demo on Apollo Meetings. Apollo will confirm your meeting after you complete the booking there.</p>
-            <a href={APOLLO_MEETINGS_URL} target="_blank" rel="noopener noreferrer"
-              onClick={() => trackEvent("demo_apollo_calendar_opened", { location: "demo_page" })}
-              className="demo-submit mt-6 inline-flex min-h-[54px] items-center justify-center gap-3 rounded-lg bg-[#161aff] px-5 text-sm font-bold text-white"
-              data-testid="link-apollo-book-demo">
-              See available times in Apollo <ArrowUpRight size={18} />
-            </a>
-            <p className="mt-3 text-xs leading-5 text-[#7b8590]">Opens Apollo in a new tab. Opening the calendar does not book a meeting.</p>
-          </div>
           {receipt ? (
             <div className="px-6 py-14 sm:px-10 sm:py-20" role="status" aria-live="polite" data-testid="status-demo-requested">
               <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#e8eaff] text-[#161aff]"><Check size={27} strokeWidth={2.5} /></div>
@@ -216,28 +200,15 @@ export default function DemoPage() {
             <form onSubmit={submit} noValidate className="px-5 py-7 sm:px-9 sm:py-10" data-testid="form-demo-request">
               <div className="flex flex-col gap-3 border-b border-[#e4e7e3] pb-8 sm:flex-row sm:items-start sm:justify-between">
                 <div>
-                   <p className="text-[11px] font-bold uppercase tracking-[.18em] text-[#5559d9]">Can't book through Apollo?</p>
-                   <h2 className="demo-display mt-2 text-3xl font-semibold">Request a time instead.</h2>
-                   <p className="mt-2 text-sm text-[#6b7580]">Tell us about your workshop and choose a preferred time. We'll follow up to arrange it.</p>
+                   <p className="text-[11px] font-bold uppercase tracking-[.18em] text-[#5559d9]">Your demo request</p>
+                   <h2 className="demo-display mt-2 text-3xl font-semibold">Find a time that suits you.</h2>
+                   <p className="mt-2 text-sm text-[#6b7580]">Choose a preferred time, then tell us about your workshop. We'll follow up to arrange it.</p>
                 </div>
                 <span className="w-fit rounded-full border border-[#dce1de] px-3 py-1.5 text-[11px] font-semibold text-[#65707b]">About 2 minutes</span>
               </div>
 
-              <section className="pt-8" aria-labelledby="demo-about-heading">
-                <div className="mb-6 flex items-center gap-3"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#161aff] text-xs font-bold text-white">1</span><h3 id="demo-about-heading" className="text-base font-bold tracking-tight">About you and your workshop</h3></div>
-                <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2">
-                  <Field label="Your name" id="demo-name" required error={errors.name}><input id="demo-name" required autoComplete="name" className="demo-field" value={fields.name} maxLength={120} onChange={(e) => updateField("name", e.target.value)} placeholder="e.g. Omar Al Mansoori" aria-invalid={!!errors.name} aria-describedby={errors.name ? "demo-name-error" : undefined} data-testid="input-demo-name" /></Field>
-                  <Field label="Work email" id="demo-email" required error={errors.email}><input id="demo-email" required type="email" autoComplete="email" className="demo-field" value={fields.email} maxLength={254} onChange={(e) => updateField("email", e.target.value)} placeholder="you@workshop.com" aria-invalid={!!errors.email} aria-describedby={errors.email ? "demo-email-error" : undefined} data-testid="input-demo-email" /></Field>
-                  <Field label="Phone number" id="demo-phone" required error={errors.phone}><input id="demo-phone" required type="tel" autoComplete="tel" className="demo-field" value={fields.phone} maxLength={30} onChange={(e) => updateField("phone", e.target.value)} placeholder="+971 50 123 4567" aria-invalid={!!errors.phone} aria-describedby={errors.phone ? "demo-phone-error" : undefined} data-testid="input-demo-phone" /></Field>
-                  <Field label="Workshop name" id="demo-workshop" required error={errors.workshop}><input id="demo-workshop" required autoComplete="organization" className="demo-field" value={fields.workshop} maxLength={160} onChange={(e) => updateField("workshop", e.target.value)} placeholder="Your shop's name" aria-invalid={!!errors.workshop} aria-describedby={errors.workshop ? "demo-workshop-error" : undefined} data-testid="input-demo-workshop" /></Field>
-                  <Field label="Team size" id="demo-teamSize"><select id="demo-teamSize" className="demo-field" value={fields.teamSize} onChange={(e) => updateField("teamSize", e.target.value)} data-testid="select-demo-team-size"><option value="">Select team size (optional)</option><option value="1-3">1–3 people</option><option value="4-10">4–10 people</option><option value="11-25">11–25 people</option><option value="26+">26+ people</option></select></Field>
-                  <div className="hidden" aria-hidden="true"><label htmlFor="demo-website">Website</label><input id="demo-website" tabIndex={-1} autoComplete="off" value={fields.website} onChange={(e) => updateField("website", e.target.value)} /></div>
-                  <Field label="Anything we should know?" id="demo-notes" className="sm:col-span-2"><textarea id="demo-notes" className="demo-field demo-field-textarea" value={fields.notes} maxLength={1000} onChange={(e) => updateField("notes", e.target.value)} placeholder="What's the biggest challenge in your workshop right now? (optional)" data-testid="textarea-demo-notes" /></Field>
-                </div>
-              </section>
-
-              <section className="mt-10 border-t border-[#e4e7e3] pt-8" aria-labelledby="demo-time-heading">
-                <div className="mb-2 flex items-center gap-3"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#161aff] text-xs font-bold text-white">2</span><h3 id="demo-time-heading" className="text-base font-bold tracking-tight">Your preferred time</h3></div>
+              <section className="pt-8" aria-labelledby="demo-time-heading">
+                <div className="mb-2 flex items-center gap-3"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#161aff] text-xs font-bold text-white">1</span><h3 id="demo-time-heading" className="text-base font-bold tracking-tight">Your preferred time</h3></div>
                 <p className="mb-6 ml-10 text-sm text-[#6b7580]">Choose a weekday and time. All times are Gulf Standard Time (Asia/Dubai). This is a preference, not a reservation.</p>
                 {days.length ? (
                   <>
@@ -262,6 +233,19 @@ export default function DemoPage() {
                   </>
                 ) : <div className="rounded-lg border border-[#dfe2df] bg-white p-5 text-sm text-[#626c78]" role="status">There are no weekday times to request right now. Please check back shortly.</div>}
                 {errors.preferredAt && <p className="mt-3 text-xs text-[#b03434]" role="alert" id="demo-preferredAt-error">{errors.preferredAt}</p>}
+              </section>
+
+              <section className="mt-10 border-t border-[#e4e7e3] pt-8" aria-labelledby="demo-about-heading">
+                <div className="mb-6 flex items-center gap-3"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#161aff] text-xs font-bold text-white">2</span><h3 id="demo-about-heading" className="text-base font-bold tracking-tight">About you and your workshop</h3></div>
+                <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2">
+                  <Field label="Your name" id="demo-name" required error={errors.name}><input id="demo-name" required autoComplete="name" className="demo-field" value={fields.name} maxLength={120} onChange={(e) => updateField("name", e.target.value)} placeholder="e.g. Omar Al Mansoori" aria-invalid={!!errors.name} aria-describedby={errors.name ? "demo-name-error" : undefined} data-testid="input-demo-name" /></Field>
+                  <Field label="Work email" id="demo-email" required error={errors.email}><input id="demo-email" required type="email" autoComplete="email" className="demo-field" value={fields.email} maxLength={254} onChange={(e) => updateField("email", e.target.value)} placeholder="you@workshop.com" aria-invalid={!!errors.email} aria-describedby={errors.email ? "demo-email-error" : undefined} data-testid="input-demo-email" /></Field>
+                  <Field label="Phone number" id="demo-phone" required error={errors.phone}><input id="demo-phone" required type="tel" autoComplete="tel" className="demo-field" value={fields.phone} maxLength={30} onChange={(e) => updateField("phone", e.target.value)} placeholder="+971 50 123 4567" aria-invalid={!!errors.phone} aria-describedby={errors.phone ? "demo-phone-error" : undefined} data-testid="input-demo-phone" /></Field>
+                  <Field label="Workshop name" id="demo-workshop" required error={errors.workshop}><input id="demo-workshop" required autoComplete="organization" className="demo-field" value={fields.workshop} maxLength={160} onChange={(e) => updateField("workshop", e.target.value)} placeholder="Your shop's name" aria-invalid={!!errors.workshop} aria-describedby={errors.workshop ? "demo-workshop-error" : undefined} data-testid="input-demo-workshop" /></Field>
+                  <Field label="Team size" id="demo-teamSize"><select id="demo-teamSize" className="demo-field" value={fields.teamSize} onChange={(e) => updateField("teamSize", e.target.value)} data-testid="select-demo-team-size"><option value="">Select team size (optional)</option><option value="1-3">1–3 people</option><option value="4-10">4–10 people</option><option value="11-25">11–25 people</option><option value="26+">26+ people</option></select></Field>
+                  <div className="hidden" aria-hidden="true"><label htmlFor="demo-website">Website</label><input id="demo-website" tabIndex={-1} autoComplete="off" value={fields.website} onChange={(e) => updateField("website", e.target.value)} /></div>
+                  <Field label="Anything we should know?" id="demo-notes" className="sm:col-span-2"><textarea id="demo-notes" className="demo-field demo-field-textarea" value={fields.notes} maxLength={1000} onChange={(e) => updateField("notes", e.target.value)} placeholder="What's the biggest challenge in your workshop right now? (optional)" data-testid="textarea-demo-notes" /></Field>
+                </div>
               </section>
 
               <div className="mt-9 border-t border-[#e4e7e3] pt-7">
