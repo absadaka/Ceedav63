@@ -158,13 +158,27 @@ ceeda/
 - Migration file: `lib/db/migrations/0000_right_red_wolf.sql`
 - All monetary values: `numeric(12,2)` — never float
 - Sequential human-readable refs (e.g. `BK-2024-0001`) via `seq` + `ref` columns
-- Seed: 1 demo tenant, 6 users, 66 permissions, 237 role-permission mappings, 14 catalog items, 4 clients, 6 vehicles, 1 booking, 1 quotation, 1 job, 1 invoice, 1 payment
+- Development seed: fictional workshop, owner, technician, platform admin, customer, vehicle, service, booking, job, and draft invoice. Only reserved `.invalid` email addresses; no real phone numbers or payment identities.
+
+### Database environment isolation
+
+- Production remains on the existing external Supabase database, selected by `SUPABASE_DATABASE_URL` when Replit supplies `REPLIT_DEPLOYMENT=1`. Do not replace that secret or migrate this project to the managed Replit database.
+- Preview and local tools require `SUPABASE_DEVELOPMENT_DATABASE_URL` for a **separate Supabase project**. `NODE_ENV=production` alone still selects development, protecting preview builds and one-off scripts.
+- There is no fallback to the live connection or managed `DATABASE_URL`; missing configuration or matching Supabase projects fails before opening a pool.
+- Both connection strings belong in Replit Secrets. Never commit them, log them, or copy production customer data into development.
+- An empty development database can be bootstrapped with `initialize-development`. The legacy SQL history is incomplete for fresh installs, so this development-only command creates the current repository schema transactionally and baselines the existing migration journal. It refuses nonempty databases and production deployments.
+- Normal `migrate` and Drizzle commands use the same selection as the API. Development seed commands refuse production deployments. Production schema changes still require separate authorization; Publish does not migrate external Supabase.
+- Preview fixture sign-in: `owner@preview.invalid` at `/demo-workshop/login`, `technician@preview.invalid`, or platform admin `admin@preview.invalid`; fixture password `PreviewOnly!2026`. This is public test data for the isolated development database, never a production credential.
+- New development tenant notifications are off; no live customer records, sessions, OAuth IDs, billing IDs, integration settings, or outbound message queues are copied.
 
 ### DB Scripts
 ```bash
 pnpm --filter @workspace/db run generate   # Regenerate migration files
 pnpm --filter @workspace/db run migrate    # Apply pending migrations
-pnpm --filter @workspace/db run seed       # Seed demo data
+pnpm --filter @workspace/db run initialize-development # ONLY an empty development DB
+pnpm --filter @workspace/db run seed       # Synthetic fixtures, development only
+pnpm --filter @workspace/db run verify-isolation # Credential-free selection + rollback write probe (dev only)
+pnpm --filter @workspace/db run test       # Selection guards and connection limits
 pnpm --filter @workspace/db run push       # Push schema directly (dev only)
 pnpm --filter @workspace/db run studio     # Open Drizzle Studio
 ```

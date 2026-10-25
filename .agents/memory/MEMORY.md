@@ -5,6 +5,7 @@
 - [Admin cookie vs tenant token auth](admin-cookie-vs-tenant-token-auth.md) — admin console only trusts the HttpOnly admin_session cookie; new login methods must issue it server-side
 - [API auth cache](api-auth-cache.md) — DB is in eu-west-1 (~165ms/round-trip); tenant/session/user lookups go through 30s TTL caches; mutations must invalidate
 - [Shared database connection budget](shared-database-connections.md) — Supabase session slots are shared across processes; autoscale pool limits must account for preview and other clients
+- [Supabase development isolation](database-isolation.md) — user chose separate Supabase projects; never clone customer data, and legacy migrations cannot bootstrap an empty database
 - [Per-tenant seq assignment](tenant-seq-assignment.md) — seq inserts need advisory lock + 23505 retry via seqInsert.ts; retry alone fails with a remote DB
 - [PostHog is EU cloud](posthog-eu-region.md) — query via eu.posthog.com, ingest via eu.i.posthog.com; US hosts give misleading 403s and lost events
 - [Tenant plan column is text](tenant-plan-column.md) — tenants.plan is free-form text validated against plan_catalog; never reintroduce a hard-coded plan enum/union

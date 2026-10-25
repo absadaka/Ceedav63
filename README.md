@@ -81,8 +81,14 @@ cp .env.example .env
 # 2. Install dependencies
 pnpm install
 
-# 3. Push DB schema (requires DATABASE_URL in .env)
-pnpm --filter @workspace/db run push
+# 3. Add SUPABASE_DATABASE_URL (unchanged live project) and
+# SUPABASE_DEVELOPMENT_DATABASE_URL (separate development project) in Replit Secrets.
+# Verify isolation, then initialize ONLY an empty development database.
+pnpm --filter @workspace/db run verify-isolation
+pnpm --filter @workspace/db run initialize-development
+pnpm --filter @workspace/db run seed
+# Existing development databases: run migrate instead of initialize-development.
+# Never copy production customer data. See replit.md for environment rules.
 
 # 4. Start development servers
 # Each workflow starts automatically in Replit
