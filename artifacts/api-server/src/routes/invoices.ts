@@ -18,6 +18,8 @@ import { queueSlackAlert, drainSlackAlerts } from "../services/slackAlerts.js";
 import { invoicePdfHtml } from "../services/pdfTemplates.js";
 import { createDocToken, verifyDocToken, createPaymentReceiptToken } from "../lib/docToken.js";
 import type { AuthRequest } from "../middleware/requireTenant.js";
+import { checkInvoiceNeedsSync } from "../services/invoiceSync.js";
+import { INVOICE_SYNC_REQUIRED } from "../services/invoiceSyncComparison.js";
 
 const router = Router();
 
@@ -688,7 +690,8 @@ router.get("/:id", async (req, res) => {
         .orderBy(asc(jobNotesTable.created_at));
     }
 
-    return res.json({ invoice: inv, lineItems, payments, jobReport });
+    const needs_sync = await checkInvoiceNeedsSync(inv, tenant.id);
+    return res.json({ invoice: { ...inv, needs_sync }, lineItems, payments, jobReport });
   } catch (err) {
     console.error("GET /invoices/:id", err);
     return res.status(500).json({ error: "Internal server error" });
@@ -1211,6 +1214,10 @@ router.post("/:id/payments", async (req, res) => {
       .where(and(eq(invoicesTable.id, req.params.id), eq(invoicesTable.tenant_id, tenant.id)))
       .limit(1);
     if (!inv) return res.status(404).json({ error: "Invoice not found" });
+
+    if (await checkInvoiceNeedsSync(inv, tenant.id)) {
+      return res.status(409).json({ code: "invoice_sync_required", error: INVOICE_SYNC_REQUIRED });
+    }
 
     const { method, amount, reference, notes, paid_at } = req.body as Record<string, string>;
     if (!method || !amount) return res.status(400).json({ error: "method and amount are required" });
