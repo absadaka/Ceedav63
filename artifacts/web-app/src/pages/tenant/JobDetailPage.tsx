@@ -13,6 +13,7 @@ import { useParams, useLocation } from "wouter";
 import { Button }  from "@/components/ui/button";
 import { Badge }   from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { fetchJobDetail, JobDetailLoadError, retryJobDetail } from "@/lib/jobDetailQuery";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input }    from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -1056,9 +1057,11 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   });
 
 
-  const { data, isLoading } = useQuery<DetailData>({
-    queryKey: ["job", id],
-    queryFn:  () => fetch(`${API}/api/jobs/${id}?tenant=${TENANT}`).then(r => r.json()),
+  const { data, isLoading, error: loadError, isFetching: jobFetching, refetch: retryLoad } = useQuery<DetailData>({
+    queryKey: ["job", id, TENANT],
+    queryFn: ({ signal }) => fetchJobDetail<DetailData>(`${API}/api/jobs/${id}?tenant=${TENANT}`, signal),
+    retry: retryJobDetail,
+    retryDelay: attempt => Math.min(750 * 2 ** attempt, 3_000),
     staleTime: 10_000,
   });
 
@@ -1254,7 +1257,24 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
     );
   }
 
-  if (!data?.job || (moduleType && data.job.type !== moduleType)) {
+  const jobMissing = loadError instanceof JobDetailLoadError && loadError.status === 404;
+  if (loadError && !jobMissing && !data?.job) {
+    return (
+      <div role="alert" className="flex flex-col items-center justify-center py-24 gap-4 text-center">
+        <AlertTriangle className="h-10 w-10 text-amber-600" />
+        <h1 className="text-lg font-semibold">Couldn’t load this {moduleType === "inspection" ? "inspection" : "service job"}</h1>
+        <p className="max-w-md text-sm text-muted-foreground">{loadError.message}</p>
+        <div className="flex flex-wrap justify-center gap-3">
+          <Button disabled={jobFetching} onClick={() => retryLoad()}>
+            <RefreshCw className={cn("mr-2 h-4 w-4", jobFetching && "animate-spin")} />{jobFetching ? "Retrying…" : "Retry"}
+          </Button>
+          <Button variant="outline" onClick={() => navigate(backPath)}>Back to {backLabel.toLowerCase()}</Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (jobMissing || !data?.job || (moduleType && data.job.type !== moduleType)) {
     return (
       <div className="flex flex-col items-center justify-center py-32 gap-4">
         <Wrench className="w-12 h-12 text-muted-foreground/20" />
@@ -1305,6 +1325,15 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
       <div className="-mx-6 h-6 bg-gradient-to-b from-white to-[#f2f3ff]" />
 
       <div className="-mx-6 -mb-6 px-6 pb-6 bg-[#f2f3ff] space-y-4">
+
+      {loadError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <span>Couldn’t refresh this job. You’re viewing the last loaded details.</span>
+          <Button size="sm" variant="outline" disabled={jobFetching} onClick={() => retryLoad()}>
+            {jobFetching ? "Retrying…" : "Retry"}
+          </Button>
+        </div>
+      )}
 
       {/* Header Card */}
       <div className="rounded-2xl border border-border bg-gradient-to-br from-background to-muted/20 shadow-sm overflow-hidden">
