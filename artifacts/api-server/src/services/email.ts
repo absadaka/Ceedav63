@@ -129,6 +129,9 @@ interface SendEmailParams {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function sendEmail({ to, subject, html, tenantId, shopName, idempotencyKey }: SendEmailParams) {
+  if (process.env.REPLIT_DEPLOYMENT !== "1") {
+    return { success: false, reason: "outgoing_email_disabled_in_testing" };
+  }
   const resend = getResend();
   if (!resend) {
     console.warn("[email] RESEND_API_KEY not set — skipping email send");
@@ -169,6 +172,9 @@ export async function sendEmail({ to, subject, html, tenantId, shopName, idempot
 }
 
 export async function sendPlatformEmail({ to, subject, html }: { to: string; subject: string; html: string }) {
+  if (process.env.REPLIT_DEPLOYMENT !== "1") {
+    return { success: false, reason: "outgoing_email_disabled_in_testing" };
+  }
   const resend = getResend();
   if (!resend) {
     console.warn("[email] RESEND_API_KEY not set — skipping email send");

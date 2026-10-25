@@ -3,6 +3,9 @@ import Stripe from 'stripe';
 let connectionSettings: any;
 
 async function getCredentials() {
+  if (process.env.REPLIT_DEPLOYMENT !== '1') {
+    throw new Error('External payments are disabled in testing.');
+  }
   // Replit Secrets may temporarily override the connector when a Stripe
   // account is replaced before the connector binding reflects the change.
   if (process.env.STRIPE_SECRET_KEY) {

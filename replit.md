@@ -165,10 +165,12 @@ ceeda/
 - Production remains on the existing external Supabase database, selected by `SUPABASE_DATABASE_URL` when Replit supplies `REPLIT_DEPLOYMENT=1`. Do not replace that secret or migrate this project to the managed Replit database.
 - Preview and local tools require `SUPABASE_DEVELOPMENT_DATABASE_URL` for a **separate Supabase project**. `NODE_ENV=production` alone still selects development, protecting preview builds and one-off scripts.
 - There is no fallback to the live connection or managed `DATABASE_URL`; missing configuration or matching Supabase projects fails before opening a pool.
+- Development now contains an explicitly authorized, non-anonymized workshop snapshot. Treat it as private customer data, not disposable fixtures. Do not export it, reset it, or refresh it from production without explicit approval. This is a one-time copy, not live synchronization.
 - Both connection strings belong in Replit Secrets. Never commit them, log them, or copy production customer data into development.
 - An empty development database can be bootstrapped with `initialize-development`. The legacy SQL history is incomplete for fresh installs, so this development-only command creates the current repository schema transactionally and baselines the existing migration journal. It refuses nonempty databases and production deployments.
 - Normal `migrate` and Drizzle commands use the same selection as the API. Development seed commands refuse production deployments. Production schema changes still require separate authorization; Publish does not migrate external Supabase.
-- Preview fixture sign-in: `owner@preview.invalid` at `/demo-workshop/login`, `technician@preview.invalid`, or platform admin `admin@preview.invalid`; fixture password `PreviewOnly!2026`. This is public test data for the isolated development database, never a production credential.
+- Preview fixture sign-in: `owner@preview.invalid` at `/demo-workshop/login` or `technician@preview.invalid`; fixture password `PreviewOnly!2026`. These are public fictional credentials confined to the demo workshop. The public `admin@preview.invalid` platform account is disabled to protect the authorized real-data snapshot.
+- The snapshot's owner uses a separate password supplied through `DEVELOPMENT_WORKSHOP_PASSWORD`; never print that secret or copy production password hashes. Email, Bird messaging and Stripe API calls are blocked outside an actual deployment, even when `NODE_ENV=production`. Copied integrations, notification toggles and live payment links remain disabled.
 - New development tenant notifications are off; no live customer records, sessions, OAuth IDs, billing IDs, integration settings, or outbound message queues are copied.
 
 ### DB Scripts

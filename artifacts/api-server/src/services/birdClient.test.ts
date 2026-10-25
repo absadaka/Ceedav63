@@ -3,12 +3,22 @@ import { sendBirdWhatsApp } from "./birdClient";
 
 describe("Bird messaging client", () => {
   beforeEach(() => {
+    vi.stubEnv("REPLIT_DEPLOYMENT", "1");
     process.env.BIRD_ACCESS_KEY = "bk_eu1_test-key";
     process.env.BIRD_WHATSAPP_SENDER = "+971500000000";
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("never contacts Bird from testing, even when credentials are configured", async () => {
+    vi.stubEnv("REPLIT_DEPLOYMENT", "");
+    const request = vi.fn();
+    vi.stubGlobal("fetch", request);
+    await expect(sendBirdWhatsApp("+971511111111", "Test")).rejects.toThrow("disabled_in_testing");
+    expect(request).not.toHaveBeenCalled();
   });
 
   it("sends WhatsApp service messages through Bird", async () => {
