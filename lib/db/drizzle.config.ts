@@ -1,11 +1,8 @@
 import { defineConfig } from "drizzle-kit";
 import path from "path";
+import { databaseConnectionConfig } from "./src/connectionConfig";
 
-const connectionString = process.env.SUPABASE_DATABASE_URL ?? process.env.DATABASE_URL;
-
-if (!connectionString) {
-  throw new Error("SUPABASE_DATABASE_URL or DATABASE_URL is not set — ensure the database is provisioned");
-}
+const { connectionString } = databaseConnectionConfig();
 
 export default defineConfig({
   schema: path.join(__dirname, "./src/schema/index.ts"),

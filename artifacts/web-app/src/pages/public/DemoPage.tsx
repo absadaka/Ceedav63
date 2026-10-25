@@ -145,6 +145,13 @@ export default function DemoPage() {
               <p className="mt-7 max-w-[570px] text-lg leading-relaxed text-[#b8c1d0] md:text-xl">
                 Tell us about your workshop. We'll show you how Ceeda fits your day-to-day, from the first booking to the final invoice.
               </p>
+              {!receipt && (
+                <a href="#demo-step-1"
+                  className="demo-submit mt-7 inline-flex min-h-[54px] items-center justify-center gap-3 rounded-lg bg-[#161aff] px-6 text-sm font-bold text-white"
+                  data-testid="button-demo-jump-to-step-one">
+                  Book a demo <ArrowRight size={18} aria-hidden="true" />
+                </a>
+              )}
             </div>
             <div className="demo-enter border-t border-white/20 pt-6 lg:mb-2" style={{ animationDelay: "160ms" }}>
               <p className="text-[11px] font-bold uppercase tracking-[.18em] text-[#929caf]">What to expect</p>
@@ -207,7 +214,7 @@ export default function DemoPage() {
                 <span className="w-fit rounded-full border border-[#dce1de] px-3 py-1.5 text-[11px] font-semibold text-[#65707b]">About 2 minutes</span>
               </div>
 
-              <section className="pt-8" aria-labelledby="demo-time-heading">
+              <section id="demo-step-1" tabIndex={-1} className="scroll-mt-24 pt-8" aria-labelledby="demo-time-heading">
                 <div className="mb-2 flex items-center gap-3"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#161aff] text-xs font-bold text-white">1</span><h3 id="demo-time-heading" className="text-base font-bold tracking-tight">Your preferred time</h3></div>
                 <p className="mb-6 ml-10 text-sm text-[#6b7580]">Choose a weekday and time. All times are Gulf Standard Time (Asia/Dubai). This is a preference, not a reservation.</p>
                 {days.length ? (

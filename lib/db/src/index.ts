@@ -2,23 +2,19 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import * as schema from "./schema/index.js";
 import { databasePoolConfig } from "./poolConfig.js";
+import { databaseConnectionConfig } from "./connectionConfig.js";
 
 const { Pool } = pg;
 
-const connectionString = process.env.SUPABASE_DATABASE_URL ?? process.env.DATABASE_URL;
-
-if (!connectionString) {
-  throw new Error(
-    "SUPABASE_DATABASE_URL or DATABASE_URL must be set. Did you forget to provision a database?",
-  );
-}
+const connection = databaseConnectionConfig();
 
 export const pool = new Pool({
-  connectionString,
-  ssl: process.env.SUPABASE_DATABASE_URL ? { rejectUnauthorized: false } : undefined,
-  ...databasePoolConfig(process.env.NODE_ENV === "production"),
+  connectionString: connection.connectionString,
+  ssl: connection.ssl,
+  ...databasePoolConfig(connection.environment === "production"),
 });
 
+console.info(`[database] ${connection.environment}: ${connection.source} (no fallback)`);
 export const db = drizzle(pool, { schema });
 export type DB = typeof db;
 

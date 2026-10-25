@@ -10,7 +10,10 @@
   "scripts": {
     "generate": "drizzle-kit generate --config ./drizzle.config.ts",
     "migrate": "tsx src/migrate.ts",
-    "seed": "tsx src/seed.ts",
+    "seed": "tsx src/developmentSeed.ts",
+    "initialize-development": "tsx src/initializeDevelopment.ts",
+    "verify-isolation": "tsx src/verifyIsolation.ts",
+    "test": "tsx --test connectionConfig.test.ts poolConfig.test.ts",
     "push": "drizzle-kit push --config ./drizzle.config.ts",
     "push-force": "drizzle-kit push --force --config ./drizzle.config.ts",
     "studio": "drizzle-kit studio --config ./drizzle.config.ts"
