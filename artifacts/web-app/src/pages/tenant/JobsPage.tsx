@@ -15,7 +15,7 @@ import { statusClass, statusLabel } from "@/lib/status";
 import StatusTransitionModal, { JOB_STATUSES } from "@/components/StatusTransitionModal";
 
 import { getTenantSlug } from "@/lib/tenant";
-const TENANT = getTenantSlug();
+import { JobListRequestError, requestJobList, retryJobList } from "@/lib/jobListRequest";
 const API     = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 const BOARD_LANES = [
@@ -104,23 +104,41 @@ function KanbanCard({ job, onClick }: { job: KanbanJob; onClick: () => void }) {
 }
 
 export default function JobsPage() {
+  const tenant = getTenantSlug();
   const [, navigate]    = useLocation();
   const [view, setView] = useState<"board" | "list">("board");
   const [q, setQ]       = useState("");
   const [movingJob, setMovingJob]       = useState<KanbanJob | null>(null);
   const [expandedLane, setExpandedLane] = useState<typeof BOARD_LANES[number] | null>(null);
 
-  const { data: kanbanData, isLoading: kanbanLoading } = useQuery<Record<string, KanbanJob[]>>({
-    queryKey: ["jobs-kanban"],
-    queryFn:  () => fetch(`${API}/api/jobs/kanban?tenant=${TENANT}&type=service_job`).then(r => r.json()),
-    refetchInterval: 30_000,
+  const board = useQuery<Record<string, KanbanJob[]>>({
+    queryKey: ["jobs-kanban", tenant],
+    queryFn: async ({ signal }) => {
+      const data = await requestJobList<Record<string, KanbanJob[]>>(`${API}/api/jobs/kanban?tenant=${encodeURIComponent(tenant)}&type=service_job`, signal);
+      if (!data || typeof data !== "object" || BOARD_LANES.some(lane => lane.statusKeys.some(key => !Array.isArray(data[key])))) {
+        throw new Error("The service jobs response was incomplete. Please try again.");
+      }
+      return data;
+    },
+    retry: retryJobList,
+    refetchInterval: query => query.state.error ? false : 30_000,
   });
+  const { data: kanbanData, isLoading: kanbanLoading } = board;
 
-  const { data: listData, isLoading: listLoading } = useQuery<{ data: ListJob[]; total: number }>({
-    queryKey: ["jobs", q],
-    queryFn:  () => fetch(`${API}/api/jobs?tenant=${TENANT}&type=service_job&q=${encodeURIComponent(q)}&limit=100`).then(r => r.json()),
+  const list = useQuery<{ data: ListJob[]; total: number }>({
+    queryKey: ["jobs", tenant, q],
+    queryFn: async ({ signal }) => {
+      const data = await requestJobList<{ data: ListJob[]; total: number }>(`${API}/api/jobs?tenant=${encodeURIComponent(tenant)}&type=service_job&q=${encodeURIComponent(q)}&limit=100`, signal);
+      if (!data || !Array.isArray(data.data)) throw new Error("The service jobs response was incomplete. Please try again.");
+      return data;
+    },
+    retry: retryJobList,
     enabled: view === "list",
   });
+  const { data: listData, isLoading: listLoading } = list;
+  const activeQuery = view === "board" ? board : list;
+  const error = activeQuery.error;
+  const needsSignIn = error instanceof JobListRequestError && [401, 403].includes(error.status);
 
   const boardData = useMemo<Record<string, KanbanJob[]> | undefined>(() => {
     if (!kanbanData) return undefined;
@@ -164,7 +182,16 @@ export default function JobsPage() {
 
       <div className="-mx-6 -mb-6 px-6 pb-6 bg-[#f2f3ff] min-h-[60vh]">
 
-      {view === "board" && (
+      {error && (
+        <div role="alert" className="rounded-xl border border-amber-200 bg-white p-6">
+          <h2 className="font-semibold">{needsSignIn ? "Sign in to view service jobs" : "Service jobs couldn’t be loaded"}</h2>
+          <p className="mt-2 text-sm text-muted-foreground">{error.message}</p>
+          {needsSignIn ? <a className="mt-4 inline-flex rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground" href={`${API}/${encodeURIComponent(tenant)}/login`}>Sign in</a> : (
+            <button type="button" disabled={activeQuery.isFetching} className="mt-4 rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground" onClick={() => activeQuery.refetch()}>{activeQuery.isFetching ? "Retrying…" : "Retry"}</button>
+          )}
+        </div>
+      )}
+      {!error && view === "board" && (
         kanbanLoading ? <KanbanSkeleton /> : (
           <div className="flex gap-4 pb-6 overflow-x-auto">
             {BOARD_LANES.map(lane => {
@@ -232,7 +259,7 @@ export default function JobsPage() {
         </SheetContent>
       </Sheet>
 
-      {view === "list" && (
+      {!error && view === "list" && (
         <div className="rounded-lg border border-border bg-background overflow-hidden">
           <table className="w-full text-sm">
             <thead>
