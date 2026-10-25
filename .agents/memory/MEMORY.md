@@ -22,3 +22,4 @@
 - [Sandbox runtime globals](sandbox-runtime-globals.md) — notebook globals can differ from app Node; check timeout support and whether a failed write was sent before retrying
 - [Testing tool availability](testing-tool-availability.md) — documented browser-testing kind may be unavailable; use another real-browser method, not a manual Slack substitute
 - [Customer email policy](customer-email-policy.md) — existing simple layout; collection notices at work done; automation must stay production-only and run reliably without visitors
+- [Vehicle check-in scope](vehicle-checkin-scope.md) — reference-led arrival form; prefill booking details; technician and bay belong in the next stage; approve design before integration.
