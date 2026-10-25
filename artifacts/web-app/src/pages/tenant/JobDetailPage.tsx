@@ -809,6 +809,19 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   const [markPaidInvoiceId, setMarkPaidInvoiceId] = useState<string | null>(null);
   const [markPaidMethod, setMarkPaidMethod] = useState("cash");
   const [markPaidPending, setMarkPaidPending] = useState(false);
+  const invoiceSyncMessage = "The invoice has changed. Sync it with the latest details before continuing.";
+  const checkCurrentInvoice = async (invoiceId: string) => {
+    const response = await fetch(`${API}/api/invoices/${invoiceId}?tenant=${TENANT}`, { cache: "no-store" });
+    if (!response.ok) throw new Error("Could not check the latest invoice. Please try again.");
+    const latest = await response.json();
+    if (!latest.invoice || typeof latest.invoice.needs_sync !== "boolean") {
+      throw new Error("Could not verify whether the invoice needs syncing. Please try again.");
+    }
+    if (latest.invoice.needs_sync) {
+      throw new Error(invoiceSyncMessage);
+    }
+    return latest.invoice;
+  };
   const isTechnician = getSession()?.role === "technician";
   const isFinance = getSession()?.role === "cashier";
   const [activeTab, setActiveTab] = useState(isTechnician ? "parts" : "work");
@@ -2425,7 +2438,20 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                             <Button
                               size="sm"
                               className="gap-1.5 h-8 bg-green-600 hover:bg-green-700 text-white"
-                              onClick={() => { setMarkPaidInvoiceId(inv.id); setMarkPaidMethod("cash"); setMarkPaidOpen(true); }}
+                              disabled={markPaidPending || syncInvoiceMutation.isPending}
+                              onClick={async () => {
+                                setMarkPaidPending(true);
+                                try {
+                                  await checkCurrentInvoice(inv.id);
+                                  setMarkPaidInvoiceId(inv.id);
+                                  setMarkPaidMethod("cash");
+                                  setMarkPaidOpen(true);
+                                } catch (error) {
+                                  toast.error(error instanceof Error ? error.message : "Could not check invoice");
+                                } finally {
+                                  setMarkPaidPending(false);
+                                }
+                              }}
                             >
                               <CheckCircle2 className="w-3.5 h-3.5" />Mark as Paid
                             </Button>
@@ -2802,23 +2828,24 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
             <Button
               disabled={markPaidPending}
               onClick={async () => {
-                const inv = (invoices as any[]).find((i: any) => i.id === markPaidInvoiceId) ?? (invoices as any[])[0];
-                if (!inv) {
+                if (!markPaidInvoiceId) {
                   toast.error("No invoice found — please create an invoice first");
-                  setMarkPaidOpen(false);
-                  return;
-                }
-                const total = parseFloat(inv.total ?? "0");
-                const advPaid = parseFloat(inv.advance_from_quotation ?? "0");
-                const alreadyPaid = parseFloat(inv.paid_amount ?? "0");
-                const balance = Math.max(0, total - advPaid - alreadyPaid);
-                if (balance <= 0) {
-                  toast.error("Invoice already fully paid — no balance remaining");
                   setMarkPaidOpen(false);
                   return;
                 }
                 setMarkPaidPending(true);
                 try {
+                  // Re-check after the dialog opens: another user may have changed the job.
+                  const inv = await checkCurrentInvoice(markPaidInvoiceId);
+                  const total = parseFloat(inv.total ?? "0");
+                  const advPaid = parseFloat(inv.advance_from_quotation ?? "0");
+                  const alreadyPaid = parseFloat(inv.paid_amount ?? "0");
+                  const balance = Math.max(0, total - advPaid - alreadyPaid);
+                  if (balance <= 0) {
+                    toast.error("Invoice already fully paid — no balance remaining");
+                    setMarkPaidOpen(false);
+                    return;
+                  }
                   const res = await fetch(`${API}/api/invoices/${inv.id}/payments?tenant=${TENANT}`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
@@ -2828,13 +2855,20 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                       paid_at: new Date().toISOString().split("T")[0],
                     }),
                   });
-                  if (!res.ok) throw new Error();
+                  if (!res.ok) {
+                    const result = await res.json().catch(() => ({}));
+                    throw new Error(result.error ?? "Failed to record payment");
+                  }
                   qc.invalidateQueries({ queryKey: ["job", id] });
                   qc.invalidateQueries({ queryKey: ["invoices"] });
                   toast.success("Payment recorded — invoice marked as paid");
                   setMarkPaidOpen(false);
-                } catch {
-                  toast.error("Failed to record payment");
+                } catch (error) {
+                  if (error instanceof Error && error.message === invoiceSyncMessage) {
+                    setMarkPaidOpen(false);
+                    qc.invalidateQueries({ queryKey: ["job", id] });
+                  }
+                  toast.error(error instanceof Error ? error.message : "Failed to record payment");
                 } finally {
                   setMarkPaidPending(false);
                 }
