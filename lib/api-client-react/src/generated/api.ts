@@ -20,9 +20,15 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  CheckInJobParams,
   DemoRequestInput,
   DemoRequestReceipt,
+  GetCheckInMediaParams,
+  GetJobCheckInParams,
   HealthStatus,
+  JobCheckInInput,
+  PrepareCheckInUpload200,
+  PrepareCheckInUploadParams,
   WebsiteVisitorInput
 } from './api.schemas';
 
@@ -52,6 +58,347 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getGetJobCheckInUrl = (id: string,
+    params: GetJobCheckInParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/jobs/${id}/check-in?${stringifiedParams}` : `/api/jobs/${id}/check-in`
+}
+
+export const getJobCheckIn = async (id: string,
+    params: GetJobCheckInParams, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getGetJobCheckInUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetJobCheckInQueryKey = (id: string,
+    params?: GetJobCheckInParams,) => {
+    return [
+    `/api/jobs/${id}/check-in`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetJobCheckInQueryOptions = <TData = Awaited<ReturnType<typeof getJobCheckIn>>, TError = ErrorType<unknown>>(id: string,
+    params: GetJobCheckInParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getJobCheckIn>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetJobCheckInQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getJobCheckIn>>> = ({ signal }) => getJobCheckIn(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getJobCheckIn>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetJobCheckInQueryResult = NonNullable<Awaited<ReturnType<typeof getJobCheckIn>>>
+export type GetJobCheckInQueryError = ErrorType<unknown>
+
+
+
+export function useGetJobCheckIn<TData = Awaited<ReturnType<typeof getJobCheckIn>>, TError = ErrorType<unknown>>(
+ id: string,
+    params: GetJobCheckInParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getJobCheckIn>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetJobCheckInQueryOptions(id,params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCheckInJobUrl = (id: string,
+    params: CheckInJobParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/jobs/${id}/check-in?${stringifiedParams}` : `/api/jobs/${id}/check-in`
+}
+
+/**
+ * @summary Atomically record vehicle arrival and move a New service job to Checked-in
+ */
+export const checkInJob = async (id: string,
+    jobCheckInInput: JobCheckInInput,
+    params: CheckInJobParams, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<void>(getCheckInJobUrl(id,params),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(jobCheckInInput)
+  }
+);}
+
+
+
+
+
+export const getCheckInJobMutationKey = () => ['checkInJob'] as const;
+
+export const getCheckInJobMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof checkInJob>>, TError,CheckInJobMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof checkInJob>>, TError,CheckInJobMutationVariables, TContext> => {
+
+const mutationKey = getCheckInJobMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof checkInJob>>, CheckInJobMutationVariables> = (props) => {
+          const {id,data,params} = props ?? {};
+
+          return  checkInJob(id,data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CheckInJobMutationResult = NonNullable<Awaited<ReturnType<typeof checkInJob>>>
+    export type CheckInJobMutationBody = BodyType<JobCheckInInput>
+    export type CheckInJobMutationError = ErrorType<void>
+    export type CheckInJobMutationVariables = {id: string;data: BodyType<JobCheckInInput>;params: CheckInJobParams}
+
+    /**
+ * @summary Atomically record vehicle arrival and move a New service job to Checked-in
+ */
+export const useCheckInJob = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof checkInJob>>, TError,CheckInJobMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof checkInJob>>,
+        TError,
+        CheckInJobMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCheckInJobMutationOptions(options));
+    }
+
+export const getPrepareCheckInUploadUrl = (id: string,
+    params: PrepareCheckInUploadParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/jobs/${id}/check-in/uploads?${stringifiedParams}` : `/api/jobs/${id}/check-in/uploads`
+}
+
+export const prepareCheckInUpload = async (id: string,
+    params: PrepareCheckInUploadParams, options?: Parameters<typeof customFetch>[1]): Promise<PrepareCheckInUpload200> => {
+
+  return customFetch<PrepareCheckInUpload200>(getPrepareCheckInUploadUrl(id,params),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getPrepareCheckInUploadMutationKey = () => ['prepareCheckInUpload'] as const;
+
+export const getPrepareCheckInUploadMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof prepareCheckInUpload>>, TError,PrepareCheckInUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof prepareCheckInUpload>>, TError,PrepareCheckInUploadMutationVariables, TContext> => {
+
+const mutationKey = getPrepareCheckInUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof prepareCheckInUpload>>, PrepareCheckInUploadMutationVariables> = (props) => {
+          const {id,params} = props ?? {};
+
+          return  prepareCheckInUpload(id,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PrepareCheckInUploadMutationResult = NonNullable<Awaited<ReturnType<typeof prepareCheckInUpload>>>
+
+    export type PrepareCheckInUploadMutationError = ErrorType<unknown>
+    export type PrepareCheckInUploadMutationVariables = {id: string;params: PrepareCheckInUploadParams}
+
+    export const usePrepareCheckInUpload = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof prepareCheckInUpload>>, TError,PrepareCheckInUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof prepareCheckInUpload>>,
+        TError,
+        PrepareCheckInUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPrepareCheckInUploadMutationOptions(options));
+    }
+
+export const getGetCheckInMediaUrl = (id: string,
+    params: GetCheckInMediaParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/jobs/${id}/check-in/media?${stringifiedParams}` : `/api/jobs/${id}/check-in/media`
+}
+
+export const getCheckInMedia = async (id: string,
+    params: GetCheckInMediaParams, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getGetCheckInMediaUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCheckInMediaQueryKey = (id: string,
+    params?: GetCheckInMediaParams,) => {
+    return [
+    `/api/jobs/${id}/check-in/media`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetCheckInMediaQueryOptions = <TData = Awaited<ReturnType<typeof getCheckInMedia>>, TError = ErrorType<unknown>>(id: string,
+    params: GetCheckInMediaParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCheckInMedia>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCheckInMediaQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCheckInMedia>>> = ({ signal }) => getCheckInMedia(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCheckInMedia>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetCheckInMediaQueryResult = NonNullable<Awaited<ReturnType<typeof getCheckInMedia>>>
+export type GetCheckInMediaQueryError = ErrorType<unknown>
+
+
+
+export function useGetCheckInMedia<TData = Awaited<ReturnType<typeof getCheckInMedia>>, TError = ErrorType<unknown>>(
+ id: string,
+    params: GetCheckInMediaParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCheckInMedia>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetCheckInMediaQueryOptions(id,params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getRecordWebsiteVisitorUrl = () => {
 

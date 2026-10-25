@@ -16,8 +16,11 @@ import { ObjectStorageService } from "../lib/objectStorage.js";
 import type { AuthRequest } from "../middleware/requireTenant.js";
 import { notifyCustomerEvent } from "../services/customerEmails.js";
 import { normalizeJobNoteMedia } from "../lib/jobNoteMedia.js";
+import jobCheckInsRouter from "./jobCheckIns.js";
+import { parseCheckIn } from "../lib/jobCheckIn.js";
 
 const router = Router();
+router.use("/:id/check-in", jobCheckInsRouter);
 const objectStorageService = new ObjectStorageService();
 
 /* ─── helpers ─────────────────────────────────────────────────────────────── */
@@ -440,7 +443,8 @@ router.get("/:id", async (req, res) => {
       inspectionParts,
       inspectionTechNote: (inspectionJob as any[])[0]?.technician_note ?? null,
       inspectionRef:      (inspectionJob as any[])[0]?.ref ?? null,
-      techNotes: normalizedNotes.filter(note => note.type !== "report"),
+      checkIn: parseCheckIn(notes.find(note => note.type === "check_in")?.note),
+      techNotes: normalizedNotes.filter(note => note.type !== "report" && note.type !== "check_in"),
       reportNotes: normalizedNotes.filter(note => note.type === "report"),
       invoices: await (async () => {
         const invRows = await db
@@ -559,6 +563,7 @@ router.delete("/:id/notes/:noteId", async (req, res) => {
         eq(jobNotesTable.id, req.params.noteId),
         eq(jobNotesTable.job_id, req.params.id),
         eq(jobNotesTable.tenant_id, tenant.id),
+        not(eq(jobNotesTable.type, "check_in")),
       ))
       .returning();
 
@@ -851,6 +856,10 @@ router.post("/:id/status", async (req, res) => {
 
     if (!VALID_STATUSES.includes(status)) {
       return res.status(400).json({ error: `Invalid status. Must be one of: ${VALID_STATUSES.join(", ")}` });
+    }
+
+    if (existing.status === "new" && status !== "cancelled" && existing.type !== "inspection" && existing.type !== "quick_repair") {
+      return res.status(409).json({ error: "Complete the vehicle check-in form before moving this service job.", code: "check_in_required" });
     }
 
     if (status === "in_progress" && existing.status === "qc" && existing.type !== "quick_repair") {

@@ -11,6 +11,68 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /jobs/{id}/check-in:
+    get:
+      operationId: getJobCheckIn
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: tenant, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Check-in record, service advisors and current authorization wording
+    post:
+      operationId: checkInJob
+      summary: Atomically record vehicle arrival and move a New service job to Checked-in
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: tenant, in: query, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/JobCheckInInput" }
+      responses:
+        "201":
+          description: Check-in saved
+        "400":
+          description: Invalid check-in details
+        "403":
+          description: Not permitted
+        "404":
+          description: Job not found
+        "409":
+          description: Job is no longer New
+  /jobs/{id}/check-in/uploads:
+    post:
+      operationId: prepareCheckInUpload
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: tenant, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Private image upload URL and job-bound upload ticket
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [uploadURL, objectPath, ticket]
+                properties:
+                  uploadURL: { type: string }
+                  objectPath: { type: string }
+                  ticket: { type: string }
+  /jobs/{id}/check-in/media:
+    get:
+      operationId: getCheckInMedia
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: tenant, in: query, required: true, schema: { type: string } }
+        - { name: path, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Authenticated private check-in image
+          content:
+            image/png:
+              schema: { type: string, format: binary }
   /website-visitors:
     post:
       operationId: recordWebsiteVisitor
@@ -103,6 +165,53 @@ components:
         id: { type: string }
         status: { type: string, enum: [requested] }
         preferredAt: { type: string, format: date-time }
+    CheckInAttachment:
+      type: object
+      required: [path, ticket]
+      properties:
+        path: { type: string, pattern: "^/objects/uploads/[a-f0-9-]+$" }
+        ticket: { type: string, maxLength: 512 }
+    CheckInDamage:
+      type: object
+      required: [x, y, type, note]
+      properties:
+        x: { type: number, minimum: 0, maximum: 100 }
+        y: { type: number, minimum: 0, maximum: 100 }
+        type: { type: string, enum: [Scratch, Dent, Paint damage, Other] }
+        note: { type: string, maxLength: 1000 }
+        photo: { $ref: "#/components/schemas/CheckInAttachment" }
+    JobCheckInInput:
+      type: object
+      required: [mileage, checkedInAt, concern, services, notes, valuablesAccepted, termsAccepted, termsVersion, signature, damage, photos]
+      properties:
+        mileage: { type: integer, minimum: 0, maximum: 99999999 }
+        levelPercent: { type: ["integer", "null"], minimum: 0, maximum: 100 }
+        checkedInAt: { type: string, format: date-time }
+        concern: { type: string, minLength: 1, maxLength: 500 }
+        services:
+          type: array
+          maxItems: 20
+          items: { type: string, maxLength: 100 }
+        notes: { type: string, maxLength: 3000 }
+        advisorId: { type: ["string", "null"], format: uuid }
+        valuablesAccepted: { type: boolean, enum: [true] }
+        termsAccepted: { type: boolean, enum: [true] }
+        termsVersion: { type: string }
+        signature:
+          type: object
+          required: [mode]
+          properties:
+            mode: { type: string, enum: [typed, drawn] }
+            name: { type: string, maxLength: 150 }
+            image: { $ref: "#/components/schemas/CheckInAttachment" }
+        damage:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/CheckInDamage" }
+        photos:
+          type: array
+          maxItems: 20
+          items: { $ref: "#/components/schemas/CheckInAttachment" }
     HealthStatus:
       type: object
       properties:
