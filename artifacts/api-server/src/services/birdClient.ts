@@ -24,6 +24,9 @@ async function sendBirdMessage(
   payload: Record<string, unknown>,
   idempotencyKey: string = randomUUID(),
 ): Promise<{ id: string }> {
+  if (process.env.REPLIT_DEPLOYMENT !== "1") {
+    throw new Error("outgoing_messaging_disabled_in_testing");
+  }
   const accessKey = requireConfig("BIRD_ACCESS_KEY");
   const response = await fetch(`${getBirdApiBaseUrl()}${path}`, {
     method: "POST",
