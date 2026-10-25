@@ -17,7 +17,7 @@ export function VehicleDiagram({ marks, onAdd, onRemove, onNote, onPhoto }: {
     if (!rect) return;
     const p = new DOMPoint(event.clientX, event.clientY);
     const point = p.matrixTransform(svgRef.current!.getScreenCTM()?.inverse());
-    if (point) onAdd(Math.max(3,Math.min(97,point.x/6)),Math.max(4,Math.min(96,point.y/3.3)),markType);
+    if (point) onAdd(Math.max(3,Math.min(97,point.x/9.8)),Math.max(4,Math.min(96,point.y/5)),markType);
   };
   const color = (type:string) => type==="Scratch"?"#168de0":type==="Dent"?"#e6a300":type==="Paint damage"?"#e34646":"#249452";
   return <div>
@@ -28,39 +28,85 @@ export function VehicleDiagram({ marks, onAdd, onRemove, onNote, onPhoto }: {
       </select>
     </div>
     <div className="checkin-condition-view" style={{padding:"8px 7px 2px"}}>
-      <svg ref={svgRef} viewBox="0 0 600 330" role="img" aria-label="Clickable top, side and end views of a vehicle. Select a spot to record damage." onClick={locate} style={{width:"100%",height:"auto",display:"block",cursor:"crosshair"}}>
-        <g fill="#fff" stroke="#7a8390" strokeWidth="2.4" strokeLinejoin="round">
-          {/* left side elevation */}
-          <path d="M20 76 Q31 64 62 59 L94 33 Q104 27 134 27 L213 27 Q235 30 257 51 L288 62 Q302 68 306 82 L303 99 Q297 107 281 107 L37 107 Q20 105 17 96Z"/>
-          <path d="M75 59 L101 35 Q108 31 134 31 L156 31 L156 59Z M164 31 L210 31 Q228 34 247 55 L252 59 L164 59Z" fill="#f6f8fb"/>
-          <path d="M158 61 L158 104 M257 62 L254 104 M30 84 L48 84 M271 82 L298 82"/>
-          <circle cx="78" cy="104" r="18"/><circle cx="78" cy="104" r="8"/><circle cx="246" cy="104" r="18"/><circle cx="246" cy="104" r="8"/>
-          {/* right side elevation */}
-          <path d="M316 76 Q327 64 358 59 L390 33 Q400 27 430 27 L509 27 Q531 30 553 51 L584 62 Q598 68 602 82 L599 99 Q593 107 577 107 L333 107 Q316 105 313 96Z" transform="translate(-12 0)"/>
-          <path d="M379 59 L405 35 Q412 31 438 31 L460 31 L460 59Z M468 31 L514 31 Q532 34 551 55 L556 59 L468 59Z" fill="#f6f8fb" transform="translate(-12 0)"/>
-          <path d="M462 61 L462 104 M561 62 L558 104" transform="translate(-12 0)"/>
-          <circle cx="362" cy="104" r="18"/><circle cx="362" cy="104" r="8"/><circle cx="530" cy="104" r="18"/><circle cx="530" cy="104" r="8"/>
-          {/* front view */}
-          <path d="M27 174 Q42 163 65 157 L85 134 Q92 128 107 128 L194 128 Q208 130 214 144 L229 162 Q239 167 240 181 L235 218 Q232 226 218 228 L48 228 Q31 226 26 216Z"/>
-          <path d="M90 137 Q95 132 108 132 L193 132 Q202 134 208 146 L215 160 L78 160Z" fill="#f6f8fb"/>
-          <path d="M48 175 L79 170 L79 181 L48 185 M184 170 L218 175 L218 185 L184 181" fill="#e9edf2"/>
-          <path d="M92 187 L174 187 L165 206 L101 206Z" fill="#eef1f5"/><path d="M116 213 L150 213"/>
-          <circle cx="69" cy="213" r="7"/><circle cx="199" cy="213" r="7"/>
-          {/* rear */}
-          <path d="M354 174 Q369 163 392 157 L412 134 Q419 128 434 128 L521 128 Q535 130 541 144 L556 162 Q566 167 567 181 L562 218 Q559 226 545 228 L375 228 Q358 226 353 216Z"/>
-          <path d="M417 137 Q422 132 435 132 L520 132 Q529 134 535 146 L542 160 L405 160Z" fill="#f6f8fb"/>
-          <path d="M376 175 L406 170 L406 181 L376 185 M511 170 L545 175 L545 185 L511 181" fill="#e9edf2"/>
-          <rect x="431" y="189" width="60" height="16" rx="4" fill="#f4f6f8"/><path d="M444 213 L478 213"/>
-          <circle cx="396" cy="213" r="7"/><circle cx="526" cy="213" r="7"/>
-          {/* top view */}
-          <path d="M281 263 Q283 250 293 245 L301 229 Q308 223 320 223 L343 227 L357 240 L359 300 L347 316 L319 321 Q305 320 299 313 L291 299 Q281 293 280 282Z" transform="translate(0 -8)"/>
-          <path d="M300 254 L338 254 L341 287 L299 287Z M302 248 L311 232 L330 232 L339 248 M301 293 L340 293 L333 309 L310 309Z" fill="#f6f8fb" transform="translate(0 -8)"/>
-          <path d="M293 266 L300 266 M340 266 L349 266" transform="translate(0 -8)"/>
+      <svg ref={svgRef} viewBox="0 0 980 500" role="img" aria-label="Vehicle condition views: left side, front, right side, rear and top. Select a position to mark existing damage." onClick={locate} style={{width:"100%",height:"auto",display:"block",cursor:"crosshair"}}>
+        <defs>
+          <linearGradient id="vehicle-glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#e4edf4"/><stop offset="1" stopColor="#f7fafc"/></linearGradient>
+          <linearGradient id="vehicle-body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ffffff"/><stop offset="1" stopColor="#f0f3f6"/></linearGradient>
+          <filter id="vehicle-shadow" x="-.2" y="-.3" width="1.4" height="1.8"><feGaussianBlur stdDeviation="3"/></filter>
+        </defs>
+        <g fill="none" stroke="#eef0f3" strokeWidth="1">
+          <path d="M440 28V466M548 28V466M20 226H960"/>
         </g>
+        <g fontFamily="DM Sans, sans-serif" fontSize="11" fontWeight="700" letterSpacing="1.2" fill="#8791a0">
+          <text x="28" y="24">LEFT SIDE</text><text x="468" y="24">FRONT</text><text x="564" y="24">RIGHT SIDE</text>
+          <text x="471" y="249">REAR</text><text x="285" y="249">TOP VIEW</text>
+        </g>
+        {/* Left / right SUV side profiles: consistent proportions, body glass and panel seams. */}
+        <g transform="translate(24 40)">
+          <ellipse cx="198" cy="132" rx="176" ry="8" fill="#1c2c4410" filter="url(#vehicle-shadow)" stroke="none"/>
+          <path d="M9 99 Q17 83 43 77 L70 67 L101 37 Q112 25 137 23 L248 23 Q271 24 290 43 L325 72 L365 80 Q380 86 385 101 L382 116 Q378 126 362 128 L32 128 Q15 126 10 116Z" fill="url(#vehicle-body)" stroke="#566273" strokeWidth="2.2" strokeLinejoin="round"/>
+          <path d="M81 67 L108 39 Q117 30 139 29 L179 29 L179 67Z M187 29 L245 29 Q264 30 280 48 L297 67Z" fill="url(#vehicle-glass)" stroke="#7a8796" strokeWidth="1.5"/>
+          <path d="M179 30V117 M300 68V115 M75 70L76 114 M43 78L57 83 M329 74L347 80" fill="none" stroke="#7b8794" strokeWidth="1.4"/>
+          <path d="M195 79h33m-18 0v36m-62-35h32m-18 0v35" stroke="#d2d8df" strokeWidth="1"/>
+          <path d="M138 82h15m72 0h15" stroke="#465367" strokeWidth="2.4" strokeLinecap="round"/>
+          <path d="M11 97L38 93l3 7-29 5m343-24 22 5-1 7-23-4" fill="#eaf0f4" stroke="#788493" strokeWidth="1"/>
+          <path d="M48 126a29 29 0 0 1 58 0m200 0a29 29 0 0 1 58 0" fill="none" stroke="#566273" strokeWidth="2.1"/>
+          <g fill="#354050" stroke="#566273" strokeWidth="1.5"><circle cx="77" cy="126" r="23"/><circle cx="77" cy="126" r="13" fill="#e2e7ec"/><circle cx="77" cy="126" r="4" fill="#8a95a2"/><circle cx="335" cy="126" r="23"/><circle cx="335" cy="126" r="13" fill="#e2e7ec"/><circle cx="335" cy="126" r="4" fill="#8a95a2"/></g>
+          <path d="M119 117H285M112 121H291" stroke="#c9d0d8" strokeWidth="1"/>
+          <path d="M27 112h20m316 0h12" stroke="#687486" strokeWidth="3" strokeLinecap="round"/>
+        </g>
+        <g transform="translate(975 40) scale(-1 1)">
+          <ellipse cx="198" cy="132" rx="176" ry="8" fill="#1c2c4410" filter="url(#vehicle-shadow)" stroke="none"/>
+          <path d="M9 99 Q17 83 43 77 L70 67 L101 37 Q112 25 137 23 L248 23 Q271 24 290 43 L325 72 L365 80 Q380 86 385 101 L382 116 Q378 126 362 128 L32 128 Q15 126 10 116Z" fill="url(#vehicle-body)" stroke="#566273" strokeWidth="2.2" strokeLinejoin="round"/>
+          <path d="M81 67 L108 39 Q117 30 139 29 L179 29 L179 67Z M187 29 L245 29 Q264 30 280 48 L297 67Z" fill="url(#vehicle-glass)" stroke="#7a8796" strokeWidth="1.5"/>
+          <path d="M179 30V117 M300 68V115 M75 70V114 M43 78L57 83 M329 74L347 80" fill="none" stroke="#7b8794" strokeWidth="1.4"/>
+          <path d="M195 79h33m-18 0v36m-62-35h32m-18 0v35" stroke="#d2d8df" strokeWidth="1"/>
+          <path d="M138 82h15m72 0h15" stroke="#465367" strokeWidth="2.4" strokeLinecap="round"/>
+          <path d="M11 97L38 93l3 7-29 5m343-24 22 5-1 7-23-4" fill="#eaf0f4" stroke="#788493" strokeWidth="1"/>
+          <path d="M48 126a29 29 0 0 1 58 0m200 0a29 29 0 0 1 58 0" fill="none" stroke="#566273" strokeWidth="2.1"/>
+          <g fill="#354050" stroke="#566273" strokeWidth="1.5"><circle cx="77" cy="126" r="23"/><circle cx="77" cy="126" r="13" fill="#e2e7ec"/><circle cx="77" cy="126" r="4" fill="#8a95a2"/><circle cx="335" cy="126" r="23"/><circle cx="335" cy="126" r="13" fill="#e2e7ec"/><circle cx="335" cy="126" r="4" fill="#8a95a2"/></g>
+          <path d="M119 117H285M112 121H291" stroke="#c9d0d8" strokeWidth="1"/>
+          <path d="M27 112h20m316 0h12" stroke="#687486" strokeWidth="3" strokeLinecap="round"/>
+        </g>
+        {/* Front elevation */}
+        <g transform="translate(430 38)" strokeLinejoin="round">
+          <path d="M11 26Q19 12 37 9L49 2H86L100 10Q118 16 124 31L130 58V124Q126 137 114 140H17Q4 137 1 125V59Z" fill="url(#vehicle-body)" stroke="#566273" strokeWidth="2"/>
+          <path d="M36 18Q42 10 52 10H83Q93 12 98 20L108 47H25Z" fill="url(#vehicle-glass)" stroke="#788493" strokeWidth="1.5"/>
+          <path d="M14 56Q25 51 34 55L30 68H9Z M97 55Q108 51 119 56L122 68H101Z" fill="#f8fbfd" stroke="#7c8795" strokeWidth="1.4"/>
+          <path d="M22 78Q37 70 65 70Q92 70 108 78L101 105H28Z" fill="#e8edf2" stroke="#687486" strokeWidth="1.5"/>
+          <path d="M34 83H96M37 89H93M41 95H89" stroke="#aab4c0" strokeWidth="1.3"/>
+          <path d="M10 112H28m76 0h17" stroke="#697587" strokeWidth="3.5" strokeLinecap="round"/>
+          <rect x="49" y="119" width="32" height="8" rx="3" fill="#dbe0e6" stroke="#7d8794"/>
+          <path d="M16 129a12 12 0 0 1 24 0m58 0a12 12 0 0 1 24 0" fill="none" stroke="#566273" strokeWidth="2"/>
+        </g>
+        {/* Rear elevation */}
+        <g transform="translate(430 268)" strokeLinejoin="round">
+          <path d="M11 26Q19 12 37 9L49 2H86L100 10Q118 16 124 31L130 58V124Q126 137 114 140H17Q4 137 1 125V59Z" fill="url(#vehicle-body)" stroke="#566273" strokeWidth="2"/>
+          <path d="M34 19Q40 11 52 10H83Q94 12 99 20L105 47H27Z" fill="url(#vehicle-glass)" stroke="#788493" strokeWidth="1.5"/>
+          <path d="M10 58Q18 52 30 56L27 87H8Z M101 56Q113 52 121 58L123 87H104Z" fill="#eb7775" stroke="#9e4b4d" strokeWidth="1.4"/>
+          <rect x="36" y="76" width="59" height="27" rx="5" fill="#e7ebef" stroke="#788493" strokeWidth="1.4"/>
+          <path d="M49 84H82M50 90H81" stroke="#b0b8c1" strokeWidth="1.2"/>
+          <path d="M13 111H31m72 0h16" stroke="#697587" strokeWidth="3.5" strokeLinecap="round"/>
+          <rect x="48" y="118" width="34" height="8" rx="3" fill="#dbe0e6" stroke="#7d8794"/>
+          <path d="M16 129a12 12 0 0 1 24 0m58 0a12 12 0 0 1 24 0" fill="none" stroke="#566273" strokeWidth="2"/>
+        </g>
+        {/* Overhead silhouette */}
+        <g transform="translate(260 266)">
+          <path d="M27 15Q36 4 56 2H106Q126 4 135 15L145 42L151 78V153L145 193L134 218Q126 229 106 231H56Q36 229 27 218L16 193L10 153V78L16 42Z" fill="url(#vehicle-body)" stroke="#566273" strokeWidth="2.2"/>
+          <path d="M40 42Q46 27 61 25H101Q116 27 122 42L131 75H31Z" fill="url(#vehicle-glass)" stroke="#788493" strokeWidth="1.5"/>
+          <path d="M31 82H131V146H31Z" fill="#f2f5f7" stroke="#d2d8df" strokeWidth="1.3"/>
+          <path d="M31 154H131L121 190Q115 204 101 207H61Q47 204 41 190Z" fill="url(#vehicle-glass)" stroke="#788493" strokeWidth="1.5"/>
+          <path d="M31 80V150m100-70V150M20 59l-14-5m145 5 14-5M19 174l-13 5m145-5 13 5" stroke="#768291" strokeWidth="1.8"/>
+          <path d="M47 73h68M47 158h68" stroke="#ccd3db" strokeWidth="1.2"/>
+          <path d="M25 51q-7 1-8 10v19q0 7 7 8m117-37q7 1 8 10v19q0 7-7 8M25 157q-7 1-8 10v19q0 7 7 8m117-37q7 1 8 10v19q0 7-7 8" fill="#e8edf1" stroke="#687486" strokeWidth="1.3"/>
+          <path d="M65 12V26m32-14V26M65 207v13m32-13v13" stroke="#8993a1" strokeWidth="1.5"/>
+        </g>
+        <g>
         {marks.map(mark=><g key={mark.id} onClick={e=>{e.stopPropagation();onRemove(mark.id)}} role="button" aria-label={`${mark.type} mark. Select to remove.`} style={{cursor:"pointer"}}>
-          <circle cx={mark.x*6} cy={mark.y*3.3} r="9" fill={color(mark.type)} stroke="white" strokeWidth="2"/>
-          <circle cx={mark.x*6} cy={mark.y*3.3} r="13" fill="transparent" stroke={color(mark.type)} strokeWidth="1" opacity=".45"/>
+          <circle cx={mark.x*9.8} cy={mark.y*5} r="11" fill={color(mark.type)} stroke="white" strokeWidth="2.5"/>
+          <circle cx={mark.x*9.8} cy={mark.y*5} r="17" fill="transparent" stroke={color(mark.type)} strokeWidth="1.5" opacity=".48"/>
         </g>)}
+        </g>
       </svg>
     </div>
     <div style={{display:"flex",flexWrap:"wrap",gap:"8px 16px",padding:"8px 4px",fontSize:10,color:"#596476"}}>

@@ -62,11 +62,33 @@
 .checkin-chip:hover { border-color: #858cff; }
 .checkin-field-origin { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; color: #727b90; font-size: 9px; font-weight: 500; }
 .checkin-condition-view { border: 1px solid #edf0f4; background: #fbfcfe; border-radius: 8px; }
+.ci-job-underlay {
+  position: fixed; inset: 48px 0 0 126px; z-index: 1; overflow: auto;
+  background: #f5f6f8; padding: 30px clamp(16px,4vw,54px);
+}
+.ci-job-underlay-content { max-width: 1040px; margin: 0 auto; }
+.ci-underlay-fields { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 9px; }
+.ci-modal-backdrop { position: fixed; inset: 0; z-index: 9; background: rgba(17,24,39,.48); }
+.ci-checkin-dialog {
+  position: fixed !important; left: 50% !important; top: 50% !important; z-index: 12 !important;
+  transform: translate(-50%,-50%); width: min(1170px,calc(100vw - 40px)) !important;
+  height: min(940px,calc(100dvh - 28px)); max-height: calc(100dvh - 28px);
+  background: #f6f7f9; border: 1px solid #dfe3ea; border-radius: 13px;
+  box-shadow: 0 24px 80px rgba(20,28,44,.3); overflow-y: auto; overscroll-behavior: contain;
+  outline: none;
+}
+.ci-modal-footer {
+  position: sticky; bottom: -16px; z-index: 4; margin-left: -24px !important;
+  margin-right: -24px !important; margin-bottom: -16px; padding: 11px 24px 16px !important;
+  background: #fff; box-shadow: 0 -5px 16px rgba(20,28,44,.06);
+}
 @media (max-width: 760px) {
   .checkin-scope .ci-mobile-stack { grid-template-columns: 1fr !important; }
   .checkin-scope .ci-nav-label { display: none; }
   .checkin-scope .ci-app-shell { grid-template-columns: 1fr !important; }
   .checkin-scope .ci-app-sidebar { display: none !important; }
+  .checkin-scope .ci-job-underlay { left: 0; padding: 16px; }
+  .checkin-scope .ci-underlay-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 @media (max-width: 520px) {
   .checkin-scope .ci-search { display: none !important; }
@@ -74,6 +96,11 @@
   .checkin-scope .ci-customer-pair { grid-template-columns: 1fr !important; }
   .checkin-scope .ci-title { font-size: 22px !important; }
   .checkin-scope .ci-service-head { align-items: flex-start !important; flex-direction: column; }
+  .checkin-scope .ci-checkin-dialog { width: calc(100vw - 16px) !important; height: calc(100dvh - 16px); max-height: calc(100dvh - 16px); border-radius: 10px; }
+  .checkin-scope .ci-modal-footer { align-items: stretch !important; flex-direction: column; gap: 8px !important; bottom: -16px; }
+  .checkin-scope .ci-modal-footer > div:last-child { width: 100%; }
+  .checkin-scope .ci-modal-footer > div:last-child > button { flex: 1; }
+  .checkin-scope .ci-job-underlay { padding: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .checkin-scope *, .checkin-scope *::before, .checkin-scope *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
