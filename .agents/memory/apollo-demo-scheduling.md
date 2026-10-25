@@ -9,8 +9,10 @@ Treat a selected demo time as a preference, not a confirmed appointment, unless 
 
 **How to apply:** When enabling Apollo, use the authorized connector for CRM operations and an actual Apollo Meetings scheduling page or another connected calendar for real slot availability. Only then change copy and status from "requested" to "confirmed."
 
-Apollo's public scheduling page should open as an external link rather than an iframe: its response includes a `frame-ancestors` policy that does not permit embedding from Ceeda. A successful page load proves the scheduler is publicly visible, not that any individual booking completed. Until a trusted Apollo meeting event or lookup is integrated, the admin request inbox represents fallback requests only; bookings are confirmed and managed on Apollo's page.
+The user removed the public Apollo booking option. Keep demo scheduling as preferred-time requests unless they explicitly ask to restore hosted booking. Removing the booking option does not mean removing Apollo CRM lead handling or changing the consent wording.
 
-**Why:** The browser cannot reliably observe a hosted booking's completion, and a link click must not become a false confirmation.
+**Why:** The user asked to remove the Apollo booking option, put preferred time before workshop details, and leave the final acceptance unchanged.
 
-**How to apply:** Keep meeting confirmation within Apollo and direct staff there for booked slots; never derive a confirmed local status from opening the page or from syncing a contact.
+**How to apply:** Keep acceptance at the end of the demo form. Preserve existing request submission and lead handling when editing the public scheduling presentation.
+
+If hosted Apollo booking is requested again, use an external link rather than an iframe: its `frame-ancestors` policy previously blocked embedding from Ceeda. A page load or link click is not proof a booking completed; require a trusted meeting event or lookup before claiming confirmation locally.
