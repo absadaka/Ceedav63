@@ -1,6 +1,7 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import * as schema from "./schema/index.js";
+import { databasePoolConfig } from "./poolConfig.js";
 
 const { Pool } = pg;
 
@@ -15,9 +16,7 @@ if (!connectionString) {
 export const pool = new Pool({
   connectionString,
   ssl: process.env.SUPABASE_DATABASE_URL ? { rejectUnauthorized: false } : undefined,
-  max: 10,
-  idleTimeoutMillis: 30_000,
-  connectionTimeoutMillis: 5_000,
+  ...databasePoolConfig(process.env.NODE_ENV === "production"),
 });
 
 export const db = drizzle(pool, { schema });
