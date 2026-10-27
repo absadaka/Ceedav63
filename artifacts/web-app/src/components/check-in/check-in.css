@@ -118,6 +118,26 @@
 .checkin-dialog-header { flex-shrink: 0; padding: 22px 26px 16px; }
 .checkin-dialog-body { flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding: 0 26px 20px; }
 .checkin-dialog-footer { flex-shrink: 0; border-top: 1px solid #e7e9ee; padding: 14px 26px; background: #fff; }
+/* Readable arrival-form text without changing typography elsewhere in the app. */
+.checkin-production { font-size: 14px; }
+.checkin-production [class~="text-[9px]"],
+.checkin-production [class~="text-[10px]"],
+.checkin-production [class~="!text-[9px]"],
+.checkin-production [class~="!text-[10px]"] { font-size: 12px !important; line-height: 1.5; }
+.checkin-production [class~="text-[11px]"],
+.checkin-production .text-xs { font-size: 13px; line-height: 1.5; }
+.checkin-production .checkin-label { font-size: 13px; }
+.checkin-production .checkin-section-title { font-size: 16px; }
+.checkin-production .checkin-input,
+.checkin-production .checkin-select,
+.checkin-production .checkin-textarea { font-size: 14px !important; }
+.checkin-production .checkin-input,
+.checkin-production .checkin-select { min-height: 40px; }
+.checkin-production .checkin-primary,
+.checkin-production .checkin-outline { font-size: 14px; }
+.checkin-production .checkin-chip { font-size: 12px; }
+.checkin-production .checkin-diagram span,
+.checkin-production .checkin-diagram label { font-size: 12px !important; }
 .checkin-scope button:disabled { cursor: wait; opacity: .6; }
 .checkin-scope fieldset:disabled { pointer-events: none; opacity: .75; }
 @media(max-width: 520px) {

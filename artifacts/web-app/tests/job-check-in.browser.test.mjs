@@ -87,6 +87,9 @@ test("real service-job check-in persists and cannot change fetched identity", {
     assert.deepEqual(await evaluate(`([...document.querySelectorAll('.checkin-production section')].slice(0,2)).map(s=>[...s.querySelectorAll('input,select,textarea')].map(e=>e.getAttribute('aria-label')))`), [[], ["Mileage at check-in (km)", "Fuel level (%)"]]);
     assert.equal(await evaluate(`document.querySelector('[aria-label="Service requirements"]').value`), "");
     assert.equal(await evaluate(`document.querySelector('[aria-label="Mileage at check-in (km)"]').value`), "");
+    assert.equal(await evaluate(`!!document.querySelector('[aria-label="Assigned Service Advisor"]')`), false);
+    assert.ok(await evaluate(`parseFloat(getComputedStyle(document.querySelector('.checkin-label')).fontSize)>=13`), "Field labels use larger text");
+    assert.ok(await evaluate(`parseFloat(getComputedStyle(document.querySelector('[aria-label="Mileage at check-in (km)"]')).fontSize)>=14`), "Entered values use larger text");
     const checkScrolling = async (width, height) => {
       await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
       await until(`(()=>{const r=document.querySelector('[role=dialog]').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth})()`);

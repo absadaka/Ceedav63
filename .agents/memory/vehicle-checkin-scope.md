@@ -9,7 +9,7 @@ Check In must open a pop-up, not a separate page. Only sections 1 (customer) and
 
 **Why:** The user explicitly requested this separation and asked to see the design before implementation.
 
-**How to apply:** Keep prototypes separate from the live workflow until the user approves integration. Keep service advisor distinct from technician assignment. Do not treat demo prefill, customer confirmations, or signatures as real customer data or consent.
+**How to apply:** Keep prototypes separate from the live workflow until the user approves integration. The user removed Assigned Service Advisor from the arrival pop-up; do not reintroduce that field. Do not treat demo prefill, customer confirmations, or signatures as real customer data or consent.
 
 Preserve the completed check-in as an arrival-time snapshot, including the authorization wording the customer accepted. Later edits to the customer, vehicle, or workshop terms must not rewrite a signed arrival record.
 
