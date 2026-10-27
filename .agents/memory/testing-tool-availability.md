@@ -8,3 +8,9 @@ The testing skill documented a testing subagent kind, but the active runtime rej
 **Why:** Skill documentation and registered runtime capabilities can differ. This failure occurred before browser testing began and was not an application failure.
 
 **How to apply:** If the runtime rejects the documented kind, do not repeatedly retry it or change the app to fix the tool. Use another available browser-verification method when the request requires real frontend execution; direct Slack posting is not a substitute for a website-visit notification test. Reassess availability in future sessions rather than assuming the limitation is permanent.
+
+Responsive CDP verification must wait for the dialog's horizontal and vertical bounds to settle before calculating pointer coordinates.
+
+**Why:** After a viewport change, a dialog can already fit vertically while its horizontal layout is still from the previous viewport. A wheel event at those stale coordinates can miss the dialog and falsely suggest that scrolling is broken.
+
+**How to apply:** Wait for all four dialog edges to fit the new viewport, then obtain fresh hit coordinates and dispatch real wheel input. Check signature visibility at its own scroll position: unequal desktop columns do not necessarily place the signature at the absolute bottom of the shared scroller.

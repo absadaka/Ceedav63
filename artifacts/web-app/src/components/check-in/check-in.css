@@ -108,6 +108,7 @@
 
 /* Production uses Radix for focus management; keep the approved modal layout. */
 .checkin-scope.checkin-production {
+  display: flex; flex-direction: column;
   padding: 0; gap: 0; width: calc(100vw - 32px); max-height: calc(100dvh - 48px);
   overflow: hidden; background: #f6f7f9; border-radius: 16px;
   min-width: 0; max-width: 1180px; translate: none;
@@ -115,7 +116,7 @@
 }
 .checkin-form { display: flex; flex-direction: column; min-height: 0; max-height: calc(100dvh - 48px); }
 .checkin-dialog-header { flex-shrink: 0; padding: 22px 26px 16px; }
-.checkin-dialog-body { min-width: 0; min-height: 0; overflow-y: auto; padding: 0 26px 20px; }
+.checkin-dialog-body { flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding: 0 26px 20px; }
 .checkin-dialog-footer { flex-shrink: 0; border-top: 1px solid #e7e9ee; padding: 14px 26px; background: #fff; }
 .checkin-scope button:disabled { cursor: wait; opacity: .6; }
 .checkin-scope fieldset:disabled { pointer-events: none; opacity: .75; }
