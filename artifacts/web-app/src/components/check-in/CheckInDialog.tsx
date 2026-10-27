@@ -64,7 +64,6 @@ function CheckInForm({ jobId, onClose, onSuccess, onBusy }: { jobId: string; onC
   const [concern, setConcern] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [notes, setNotes] = useState("");
-  const [advisor, setAdvisor] = useState("");
   const [marks, setMarks] = useState<DamageMark[]>([]);
   const [markPhotos, setMarkPhotos] = useState<Record<number, File>>({});
   const [photos, setPhotos] = useState<File[]>([]);
@@ -129,7 +128,7 @@ function CheckInForm({ jobId, onClose, onSuccess, onBusy }: { jobId: string; onC
       const payload: JobCheckInInput = {
         mileage: Number(mileage), levelPercent: level === "" ? null : Number(level),
         checkedInAt: new Date(arrival).toISOString(), concern: concern.trim(), services: selected, notes: notes.trim(),
-        advisorId: advisor || null, valuablesAccepted: true, termsAccepted: true, termsVersion: query.data.terms.version,
+        valuablesAccepted: true, termsAccepted: true, termsVersion: query.data.terms.version,
         signature, photos: await Promise.all(photos.map(upload)),
         damage: await Promise.all(marks.map(async mark => ({
           x: mark.x, y: mark.y, type: mark.type as JobCheckInInput["damage"][number]["type"], note: mark.note,
@@ -193,7 +192,6 @@ function CheckInForm({ jobId, onClose, onSuccess, onBusy }: { jobId: string; onC
             <p className="checkin-label mt-3">Common Services (optional)</p>
             <div className="flex flex-wrap gap-1.5">{services.map(service => <button type="button" key={service} className="checkin-chip" aria-pressed={selected.includes(service)} data-active={selected.includes(service)} onClick={() => setSelected(s => s.includes(service) ? s.filter(v => v !== service) : [...s, service])}>{selected.includes(service) && <Check size={12} />}{service}</button>)}</div>
             <div className="mt-3"><Field label="Additional Notes (optional)"><textarea className="checkin-textarea" maxLength={3000} value={notes} onChange={e => setNotes(e.target.value)} /></Field></div>
-            <div className="mt-3"><Field label="Assigned Service Advisor"><select aria-label="Assigned Service Advisor" className="checkin-select" value={advisor} onChange={e => setAdvisor(e.target.value)}><option value="">Unassigned</option>{query.data.advisors.map((a: { id: string; name: string }) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field></div>
           </Section>
         </div>
         <div className="grid min-w-0 gap-3">

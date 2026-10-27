@@ -21,7 +21,7 @@ export function VehicleDiagram({ marks, onAdd, onRemove, onNote, onPhoto }: {
     if (point) onAdd(Math.max(3,Math.min(97,point.x/9.8)),Math.max(4,Math.min(96,point.y/5)),markType);
   };
   const color = (type:string) => type==="Scratch"?"#168de0":type==="Dent"?"#e6a300":type==="Paint damage"?"#e34646":"#249452";
-  return <div>
+  return <div className="checkin-diagram">
     <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,marginBottom:8}}>
       <span style={{fontSize:10,color:"#737d8e"}}>Tap a location on the vehicle to add a condition mark.</span>
       <select aria-label="New damage mark type" className="checkin-select" value={markType} onChange={e=>setMarkType(e.target.value)} style={{width:135,height:30,padding:"4px 8px",fontSize:10}}>
