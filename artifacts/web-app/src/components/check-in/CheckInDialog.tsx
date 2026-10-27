@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type ReactNode, type PointerEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CarFront, Check, Gauge, LockKeyhole, PenLine, ShieldCheck, Wrench, BatteryCharging } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -6,6 +6,7 @@ import { getTenantSlug } from "@/lib/tenant";
 import { toast } from "sonner";
 import type { JobCheckInInput, CheckInAttachment } from "@workspace/api-client-react";
 import { VehicleDiagram, type DamageMark } from "./VehicleDiagram";
+import { CheckInAssignmentForm } from "./CheckInAssignmentForm";
 import "./check-in.css";
 
 const API = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -35,10 +36,15 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 export function CheckInDialog({ jobId, open, onOpenChange, onSuccess }: { jobId: string; open: boolean; onOpenChange: (v: boolean) => void; onSuccess?: () => void }) {
   const [busy, setBusy] = useState(false);
+  const [assigning, setAssigning] = useState(false);
+  useEffect(() => { if (!open) { setAssigning(false); setBusy(false); } }, [open, jobId]);
+  const finish = () => { onSuccess?.(); onOpenChange(false); };
   // Mount a fresh form for each opening; booking data is always fetched, never editable here.
-  return <Dialog open={open} onOpenChange={v => { if (!busy) onOpenChange(v); }}>
-    <DialogContent className="checkin-scope checkin-production sm:max-w-[1180px]" onInteractOutside={e => e.preventDefault()}>
-      {open && <CheckInForm jobId={jobId} onClose={() => onOpenChange(false)} onSuccess={onSuccess} onBusy={setBusy} />}
+  return <Dialog open={open} onOpenChange={v => { if (!busy) { if (!v && assigning) finish(); else onOpenChange(v); } }}>
+    <DialogContent className={`checkin-scope checkin-production ${assigning ? "checkin-assignment" : "sm:max-w-[1180px]"}`} onInteractOutside={e => e.preventDefault()}>
+      {open && (assigning
+        ? <CheckInAssignmentForm jobId={jobId} onDone={finish} onBusy={setBusy} />
+        : <CheckInForm jobId={jobId} onClose={() => onOpenChange(false)} onSuccess={() => setAssigning(true)} onBusy={setBusy} />)}
     </DialogContent>
   </Dialog>;
 }
@@ -140,7 +146,7 @@ function CheckInForm({ jobId, onClose, onSuccess, onBusy }: { jobId: string; onC
       await qc.invalidateQueries({ queryKey: ["job", jobId] });
       await qc.invalidateQueries({ queryKey: ["job-check-in-record", jobId] });
       toast.success("Vehicle checked in. Assign the technician and bay in the next step.");
-      onSuccess?.(); onClose();
+      onSuccess?.();
     } catch (err) { setError(err instanceof Error ? err.message : "Check-in could not be saved. Please retry."); }
     finally { setPending(false); onBusy(false); }
   }
