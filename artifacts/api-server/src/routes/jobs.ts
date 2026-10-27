@@ -18,6 +18,8 @@ import { notifyCustomerEvent } from "../services/customerEmails.js";
 import { normalizeJobNoteMedia } from "../lib/jobNoteMedia.js";
 import jobCheckInsRouter from "./jobCheckIns.js";
 import { parseCheckIn } from "../lib/jobCheckIn.js";
+import { checkInvoiceNeedsSync } from "../services/invoiceSync.js";
+import { JobDeliveryBlocked, requirePaidDeliveryInvoice } from "../lib/jobDeliveryPolicy.js";
 
 const router = Router();
 router.use("/:id/check-in", jobCheckInsRouter);
@@ -924,19 +926,23 @@ router.post("/:id/status", async (req, res) => {
       updates.cancellation_note = cancellation_note ?? null;
     }
 
-    const [job] = await db
-      .update(jobsTable)
-      .set(updates as any)
-      .where(and(eq(jobsTable.id, req.params.id), eq(jobsTable.tenant_id, tenant.id)))
-      .returning();
-
-    await db.insert(jobStatusHistoryTable).values({
-      job_id:      job.id,
-      tenant_id:   tenant.id,
-      from_status: existing.status as any,
-      to_status:   status,
-      note:        note ?? null,
-      changed_by:  changed_by ?? null,
+    const job = await db.transaction(async tx => {
+      if (existing.type === "service_job" && (status === "delivered" || status === "paid")) {
+        // Serialize delivery with changes to this job and its latest invoice.
+        await tx.select({ id: jobsTable.id }).from(jobsTable)
+          .where(and(eq(jobsTable.id, existing.id), eq(jobsTable.tenant_id, tenant.id))).for("update");
+        const [invoice] = await tx.select().from(invoicesTable)
+          .where(and(eq(invoicesTable.job_id, existing.id), eq(invoicesTable.tenant_id, tenant.id)))
+          .orderBy(desc(invoicesTable.created_at), desc(invoicesTable.id)).limit(1).for("update");
+        requirePaidDeliveryInvoice(invoice, invoice ? await checkInvoiceNeedsSync(invoice, tenant.id, tx) : false);
+      }
+      const [updated] = await tx.update(jobsTable).set(updates as any)
+        .where(and(eq(jobsTable.id, req.params.id), eq(jobsTable.tenant_id, tenant.id))).returning();
+      await tx.insert(jobStatusHistoryTable).values({
+        job_id: updated.id, tenant_id: tenant.id, from_status: existing.status as any,
+        to_status: status, note: note ?? null, changed_by: changed_by ?? null,
+      });
+      return updated;
     });
 
     // When marking as completed with a note, also save it as a report job_note
@@ -1002,6 +1008,7 @@ router.post("/:id/status", async (req, res) => {
 
     return res.json({ job });
   } catch (err) {
+    if (err instanceof JobDeliveryBlocked) return res.status(409).json({ error: err.message, code: err.code });
     console.error("POST /jobs/:id/status", err);
     return res.status(500).json({ error: "Internal server error" });
   }

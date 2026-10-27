@@ -33,7 +33,7 @@ test(`real service-job check-in persists with ${drawnSignature ? "drawn" : "type
   assert.equal(created.status, 201);
   const jobId = created.data.job.id;
   const profile = await mkdtemp("/tmp/ceeda-check-in-test-");
-  let browser, socket;
+  let browser, socket, deliveryInvoiceId;
   try {
     assert.equal((await api(`jobs/${jobId}/status`, "POST", { status: "waiting" })).status, 409, "Cannot bypass check-in form");
     const options = await api(`jobs/${jobId}/check-in`);
@@ -207,11 +207,42 @@ test(`real service-job check-in persists with ${drawnSignature ? "drawn" : "type
     input.signature = { mode: "typed", name: "Fictional duplicate attempt" };
     for (const key of ["version", "recordedAt", "recordedBy", "bookingId", "customer", "vehicle", "levelKind", "termsText"]) delete input[key];
     assert.equal((await api(`jobs/${jobId}/check-in`, "POST", input)).status, 409);
+    // Reproduce Work Done -> tracker Delivered with no invoice.
+    assert.equal((await api(`jobs/${jobId}/status`, "POST", { status: "completed", note: "Fictional regression work completed" })).status, 200);
+    await page("Page.reload", { ignoreCache: true });
+    await until(`!!document.querySelector('[aria-label="Go to Delivered"]')`);
+    await evaluate(`document.querySelector('[aria-label="Go to Delivered"]').click()`);
+    await until(`document.body.innerText.includes('Create and fully pay an invoice')`);
+    let blocked = await api(`jobs/${jobId}/status`, "POST", { status: "delivered" });
+    assert.equal(blocked.status, 409);
+    assert.equal(blocked.data.code, "invoice_required");
+    let unchanged = await api(`jobs/${jobId}`);
+    assert.equal(unchanged.data.job.status, "completed");
+    assert.equal(unchanged.data.invoices.length, 0);
+    assert.equal(unchanged.data.statusHistory.some(row => row.to_status === "delivered"), false);
+    assert.equal(await evaluate(`[...document.querySelectorAll('h2 span')].some(e=>e.textContent.trim()==='Paid')`), false);
+    // A draft invoice is not payment, even if its initial total is zero.
+    const draft = await api("invoices", "POST", {
+      job_id: jobId, client_id: clients.data.data[0].id, tax_rate: "0", notes: "Fictional delivery-gate regression invoice",
+    });
+    assert.equal(draft.status, 201);
+    deliveryInvoiceId = draft.data.invoice.id;
+    blocked = await api(`jobs/${jobId}/status`, "POST", { status: "delivered" });
+    assert.equal(blocked.status, 409);
+    assert.equal(blocked.data.code, "invoice_unpaid");
+    await page("Page.reload", { ignoreCache: true });
+    await until(`!!document.querySelector('[aria-label="Go to Delivered"]')`);
+    await evaluate(`document.querySelector('[aria-label="Go to Delivered"]').click()`);
+    await until(`document.body.innerText.includes('The invoice must be paid before delivering')`);
+    unchanged = await api(`jobs/${jobId}`);
+    assert.equal(unchanged.data.job.status, "completed");
+    assert.equal(unchanged.data.statusHistory.some(row => row.to_status === "delivered"), false);
     assert.equal(exceptions.length, 0, exceptions.join("\n"));
   } finally {
     socket?.close();
     if (browser) { const stopped = once(browser, "exit"); browser.kill(); await stopped; }
     await rm(profile, { recursive: true, force: true });
+    if (deliveryInvoiceId) await api(`invoices/${deliveryInvoiceId}`, "DELETE");
     await api(`jobs/${jobId}`, "DELETE");
   }
 });
