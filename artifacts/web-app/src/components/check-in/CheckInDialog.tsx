@@ -154,7 +154,8 @@ function CheckInForm({ jobId, onClose, onSuccess, onBusy }: { jobId: string; onC
   if (job.status !== "new") return <>{header}<div className="p-6"><p>This job is no longer New. Refresh the job to see the latest check-in.</p><button className="checkin-outline mt-3" onClick={onClose}>Close</button></div></>;
   return <form onSubmit={submit} className="checkin-form">
     {header}
-    <fieldset disabled={pending} className="checkin-dialog-body">
+    <div className="checkin-dialog-body">
+    <fieldset disabled={pending} className="m-0 min-w-0 border-0 p-0">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <span className="text-xs text-slate-500">{job.ref} · New › Check In</span>
         <Field label="Check-in Date & Time"><input aria-label="Check-in Date & Time" type="datetime-local" required className="checkin-input" value={arrival} onChange={e => setArrival(e.target.value)} /></Field>
@@ -222,6 +223,7 @@ function CheckInForm({ jobId, onClose, onSuccess, onBusy }: { jobId: string; onC
         </div>
       </div>
     </fieldset>
+    </div>
     <div className="checkin-dialog-footer">
       {error && <p role="alert" className="mb-2 w-full text-sm text-red-600">{error}</p>}
       <div className="flex flex-wrap items-center justify-between gap-3">

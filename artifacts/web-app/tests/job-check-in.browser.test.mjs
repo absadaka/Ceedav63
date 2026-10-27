@@ -87,6 +87,32 @@ test("real service-job check-in persists and cannot change fetched identity", {
     assert.deepEqual(await evaluate(`([...document.querySelectorAll('.checkin-production section')].slice(0,2)).map(s=>[...s.querySelectorAll('input,select,textarea')].map(e=>e.getAttribute('aria-label')))`), [[], ["Mileage at check-in (km)", "Fuel level (%)"]]);
     assert.equal(await evaluate(`document.querySelector('[aria-label="Service requirements"]').value`), "");
     assert.equal(await evaluate(`document.querySelector('[aria-label="Mileage at check-in (km)"]').value`), "");
+    const checkScrolling = async (width, height) => {
+      await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+      await until(`(()=>{const r=document.querySelector('[role=dialog]').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth})()`);
+      await evaluate(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))`);
+      await evaluate(`document.querySelector('.checkin-dialog-body').scrollTop=0`);
+      const geometry = await evaluate(`(()=>{const e=document.querySelector('.checkin-dialog-body'),r=e.getBoundingClientRect();return {overflow:e.scrollHeight>e.clientHeight,x:r.left+8,y:r.top+Math.min(100,r.height/2)}})()`);
+      assert.ok(geometry.overflow, "Long form must have its own bounded scrolling area");
+      await page("Input.dispatchMouseEvent", { type: "mouseMoved", x: geometry.x, y: geometry.y });
+      await page("Input.dispatchMouseEvent", { type: "mouseWheel", x: geometry.x, y: geometry.y, deltaX: 0, deltaY: 4000 });
+      try {
+        await until(`document.querySelector('.checkin-dialog-body').scrollTop>0`);
+      } catch (error) {
+        console.log("Scroll geometry", geometry, await evaluate(`(()=>{const e=document.querySelector('.checkin-dialog-body'),r=e.getBoundingClientRect(),p=document.elementFromPoint(${geometry.x},${geometry.y});return {width:innerWidth,height:innerHeight,body:{top:r.top,left:r.left,height:r.height,width:r.width,scroll:e.scrollHeight,client:e.clientHeight},hit:p?.tagName,hitClass:p?.className,overflow:getComputedStyle(e).overflowY,formHeight:e.parentElement.getBoundingClientRect().height}})()`));
+        throw error;
+      }
+      await until(`(()=>{const e=document.querySelector('.checkin-dialog-body');return e.scrollTop+e.clientHeight>=e.scrollHeight-2})()`);
+      assert.ok(await evaluate(`(()=>{const b=document.querySelector('button[type=submit]').getBoundingClientRect();return b.top>=0&&b.bottom<=innerHeight})()`), "Complete Check-In stays visible");
+      await evaluate(`(document.querySelector('[aria-label="Typed customer signature"]')||document.querySelector('[aria-label="Draw customer signature"]')).scrollIntoView({block:'nearest'})`);
+      const signature = await evaluate(`(()=>{const r=document.querySelector('[aria-label="Typed customer signature"]')||document.querySelector('[aria-label="Draw customer signature"]');const b=r.getBoundingClientRect(),p=document.querySelector('.checkin-dialog-body').getBoundingClientRect();return {top:b.top,bottom:b.bottom,bodyTop:p.top,bodyBottom:p.bottom}})()`);
+      assert.ok(signature.top >= signature.bodyTop - 1 && signature.bottom <= signature.bodyBottom + 1, `Signature is reachable: ${JSON.stringify(signature)}`);
+      await evaluate(`document.querySelector('.checkin-dialog-body').scrollTop=0`);
+    };
+    await checkScrolling(1280, 720);
+    await checkScrolling(390, 844);
+    await checkScrolling(844, 390);
+    await page("Emulation.setDeviceMetricsOverride", { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false });
     const desktop = await page("Page.captureScreenshot", { format: "png" });
     await writeFile("/tmp/ceeda-check-in-desktop.png", Buffer.from(desktop.data, "base64"));
     await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
@@ -114,6 +140,7 @@ test("real service-job check-in persists and cannot change fetched identity", {
     })()`);
     await until(`!!document.querySelector('[aria-label="Typed customer signature"]')`);
     await evaluate(`(()=>{const e=document.querySelector('[aria-label="Typed customer signature"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'Fictional Customer');e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    await until(`![...document.querySelectorAll('button')].find(e=>e.textContent.includes('Complete Check-In')).disabled`);
     await evaluate(`[...document.querySelectorAll('button')].find(e=>e.textContent.includes('Complete Check-In')).click()`);
     await until(`document.body.innerText.includes('Vehicle check-in record')`);
     const saved = await api(`jobs/${jobId}`);
