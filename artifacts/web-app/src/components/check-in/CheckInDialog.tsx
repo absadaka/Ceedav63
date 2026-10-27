@@ -81,6 +81,7 @@ function CheckInForm({ jobId, onClose, onSuccess, onBusy }: { jobId: string; onC
   const [name, setName] = useState("");
   const [hasDrawing, setHasDrawing] = useState(false);
   const [pending, setPending] = useState(false);
+  const [saveProgress, setSaveProgress] = useState("Saving check-in…");
   const [error, setError] = useState("");
   const canvas = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
@@ -120,33 +121,59 @@ function CheckInForm({ jobId, onClose, onSuccess, onBusy }: { jobId: string; onC
     if (invalidLevel || !mileage.trim() || !Number.isInteger(Number(mileage)) || Number(mileage) < 0 || Number(mileage) > 99999999) return setError("Enter valid arrival mileage and a fuel/charge percentage from 0 to 100.");
     if (!concern.trim() || !valuables || !terms || (mode === "typed" ? name.trim().length < 2 : !hasDrawing)) return setError("Complete service requirements, both customer confirmations and the customer signature.");
     setPending(true);
+    setSaveProgress("Preparing check-in…");
     onBusy(true);
     try {
-      let signature: JobCheckInInput["signature"];
-      if (mode === "typed") signature = { mode: "typed", name: name.trim() };
-      else {
+      if (mode === "drawn") {
         if (!signatureFile.current) {
           const blob = await new Promise<Blob>((resolve, reject) => canvas.current?.toBlob(b => b ? resolve(b) : reject(new Error("Please draw the signature again.")), "image/png"));
           signatureFile.current = new File([blob], "customer-signature.png", { type: "image/png" });
         }
-        signature = { mode: "drawn", image: await upload(signatureFile.current) };
       }
+      const files = [...new Set([
+        ...photos, ...marks.flatMap(mark => markPhotos[mark.id] ? [markPhotos[mark.id]] : []),
+        ...(mode === "drawn" && signatureFile.current ? [signatureFile.current] : []),
+      ])];
+      let completed = 0;
+      if (files.length) setSaveProgress(`Uploading files (0/${files.length})…`);
+      // All attachment categories share the same bounded upload queue.
+      for (let offset = 0; offset < files.length; offset += 4) {
+        const results = await Promise.allSettled(files.slice(offset, offset + 4).map(async file => {
+          await upload(file);
+          setSaveProgress(`Uploading files (${++completed}/${files.length})…`);
+        }));
+        const failed = results.find(result => result.status === "rejected");
+        if (failed?.status === "rejected") throw failed.reason;
+      }
+      const attached = (file: File) => {
+        const attachment = uploads.current.get(file);
+        if (!attachment) throw new Error("An image is not uploaded yet. Please retry.");
+        return attachment;
+      };
+      const signature: JobCheckInInput["signature"] = mode === "typed"
+        ? { mode: "typed", name: name.trim() }
+        : { mode: "drawn", image: attached(signatureFile.current!) };
       const payload: JobCheckInInput = {
         mileage: Number(mileage), levelPercent: level === "" ? null : Number(level),
         checkedInAt: new Date(arrival).toISOString(), concern: concern.trim(), services: selected, notes: notes.trim(),
         valuablesAccepted: true, termsAccepted: true, termsVersion: query.data.terms.version,
-        signature, photos: await Promise.all(photos.map(upload)),
-        damage: await Promise.all(marks.map(async mark => ({
+        signature, photos: photos.map(attached),
+        damage: marks.map(mark => ({
           x: mark.x, y: mark.y, type: mark.type as JobCheckInInput["damage"][number]["type"], note: mark.note,
-          ...(markPhotos[mark.id] ? { photo: await upload(markPhotos[mark.id]) } : {}),
-        }))),
+          ...(markPhotos[mark.id] ? { photo: attached(markPhotos[mark.id]) } : {}),
+        })),
       };
+      setSaveProgress("Saving check-in…");
       await json(checkInUrl(jobId), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-      await Promise.all(["jobs", "jobs-kanban", "inspections-kanban", "bookings", "dashboard"].map(key => qc.invalidateQueries({ queryKey: [key] })));
-      await qc.invalidateQueries({ queryKey: ["job", jobId] });
-      await qc.invalidateQueries({ queryKey: ["job-check-in-record", jobId] });
       toast.success("Vehicle checked in. Assign the technician and bay in the next step.");
       onSuccess?.();
+      // The record is committed. Refresh other screens without delaying assignment.
+      void Promise.all([
+        ...["jobs", "jobs-kanban", "inspections-kanban", "bookings", "dashboard"].map(key => [key]),
+        ["job", jobId], ["job-check-in-record", jobId],
+      ].map(queryKey => qc.invalidateQueries({ queryKey }))).catch(() => {
+        toast.warning("Check-in is saved. Refresh the job if its details have not updated.");
+      });
     } catch (err) { setError(err instanceof Error ? err.message : "Check-in could not be saved. Please retry."); }
     finally { setPending(false); onBusy(false); }
   }
@@ -232,7 +259,7 @@ function CheckInForm({ jobId, onClose, onSuccess, onBusy }: { jobId: string; onC
       {error && <p role="alert" className="mb-2 w-full text-sm text-red-600">{error}</p>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-sm text-[10px] text-slate-500">Next: Checked-in — assign the technician and bay after this step.</p>
-        <div className="flex gap-2"><button type="button" className="checkin-outline" disabled={pending} onClick={onClose}>Cancel</button><button type="submit" className="checkin-primary" disabled={pending}><Check size={14} />{pending ? "Saving check-in…" : "Complete Check-In"}</button></div>
+        <div className="flex gap-2"><button type="button" className="checkin-outline" disabled={pending} onClick={onClose}>Cancel</button><button type="submit" className="checkin-primary" disabled={pending}><Check size={14} /><span role={pending ? "status" : undefined}>{pending ? saveProgress : "Complete Check-In"}</span></button></div>
       </div>
     </div>
   </form>;

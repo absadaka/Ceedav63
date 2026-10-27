@@ -19,6 +19,12 @@ Preserve the completed check-in as an arrival-time snapshot, including the autho
 
 **How to apply:** Show the saved arrival record separately from the job's current editable details; changes to live records must not silently alter historical consent.
 
+Treat the server's committed check-in as completion; unrelated page refreshes must not delay assignment or make a successful signed check-in appear to have failed.
+
+**Why:** The user reported slow saving. Waiting for dashboard/list refreshes after the signed record is already saved adds unnecessary delay and can invite duplicate submissions if a refresh fails.
+
+**How to apply:** Finish required uploads, privacy checks and the atomic record save before advancing. Refresh other screens separately, and retain ownership/version safeguards when optimizing storage calls.
+
 The user wants the car diagram to resemble a sedan inspection reference with black line drawings of both sides, front, rear and top, rather than a shaded SUV/minivan illustration.
 
 **Why:** The user supplied a separate sedan diagram reference and specifically requested this visual change.

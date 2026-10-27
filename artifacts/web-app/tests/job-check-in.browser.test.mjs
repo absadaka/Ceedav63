@@ -6,7 +6,8 @@ import { once } from "node:events";
 
 // Explicit opt-in; hardcoded localhost + isolated public preview fixture login.
 // Never accepts a production URL, and removes only the job this test creates.
-test("real service-job check-in persists and cannot change fetched identity", {
+const drawnSignature = process.env.CHECK_IN_SIGNATURE_MODE === "drawn";
+test(`real service-job check-in persists with ${drawnSignature ? "drawn" : "typed"} signature and cannot change fetched identity`, {
   skip: process.env.RUN_CHECK_IN_E2E !== "1", timeout: 90_000,
 }, async () => {
   const origin = "http://localhost:80";
@@ -139,13 +140,23 @@ test("real service-job check-in persists and cannot change fetched identity", {
       set('[aria-label="Service requirements"]','Fictional check-in regression: steering noise');
       document.querySelector('[aria-label="Valuables confirmation"]').click();
       document.querySelector('[aria-label="Accept terms and conditions"]').click();
-      [...document.querySelectorAll('button')].find(e=>e.textContent==='Type Name').click();
+      ${drawnSignature ? "" : "[...document.querySelectorAll('button')].find(e=>e.textContent==='Type Name').click();"}
     })()`);
-    await until(`!!document.querySelector('[aria-label="Typed customer signature"]')`);
-    await evaluate(`(()=>{const e=document.querySelector('[aria-label="Typed customer signature"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'Fictional Customer');e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    if (drawnSignature) {
+      const position = await evaluate(`(()=>{const e=document.querySelector('[aria-label="Draw customer signature"]');e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return {x:r.left+25,y:r.top+35}})()`);
+      await page("Input.dispatchMouseEvent", { type: "mousePressed", button: "left", clickCount: 1, ...position });
+      await page("Input.dispatchMouseEvent", { type: "mouseMoved", buttons: 1, x: position.x + 45, y: position.y - 15 });
+      await page("Input.dispatchMouseEvent", { type: "mouseMoved", buttons: 1, x: position.x + 95, y: position.y + 15 });
+      await page("Input.dispatchMouseEvent", { type: "mouseReleased", button: "left", clickCount: 1, x: position.x + 95, y: position.y + 15 });
+    } else {
+      await until(`!!document.querySelector('[aria-label="Typed customer signature"]')`);
+      await evaluate(`(()=>{const e=document.querySelector('[aria-label="Typed customer signature"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'Fictional Customer');e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    }
     await until(`![...document.querySelectorAll('button')].find(e=>e.textContent.includes('Complete Check-In')).disabled`);
+    const saveStarted = Date.now();
     await evaluate(`[...document.querySelectorAll('button')].find(e=>e.textContent.includes('Complete Check-In')).click()`);
     await until(`document.querySelector('[role=dialog]')?.innerText.includes('Assign bay and technician')`);
+    console.log(`Check-in click to assignment popup (${drawnSignature ? "drawn signature + photo" : "typed signature + photo"}): ${Date.now() - saveStarted}ms`);
     await until(`!!document.querySelector('[aria-label="Assigned technician"]')`);
     assert.equal(await evaluate(`document.querySelector('[role=dialog] form').checkValidity()`), false, "Bay and technician are required to save the assignment");
     await until(`document.body.innerText.includes('Vehicle check-in record')`);
@@ -153,7 +164,10 @@ test("real service-job check-in persists and cannot change fetched identity", {
     assert.equal(saved.data.job.status, "waiting");
     assert.equal(saved.data.job.mileage_in, "65432");
     assert.equal(saved.data.checkIn.levelPercent, 0);
-    assert.equal(saved.data.checkIn.signature.name, "Fictional Customer");
+    if (drawnSignature) {
+      assert.equal(saved.data.checkIn.signature.mode, "drawn");
+      assert.match(saved.data.checkIn.signature.image, /^\/objects\/uploads\//);
+    } else assert.equal(saved.data.checkIn.signature.name, "Fictional Customer");
     assert.equal(saved.data.checkIn.damage.length, 1);
     const photoPath = saved.data.checkIn.damage[0].photo;
     assert.match(photoPath, /^\/objects\/uploads\//);
@@ -188,6 +202,9 @@ test("real service-job check-in persists and cannot change fetched identity", {
     await until(`document.body.innerText.includes('65,432')`);
     assert.equal((await api(`jobs/${jobId}`)).data.job.bay, "TEST-BAY-2");
     const input = { ...saved.data.checkIn, damage: [] };
+    // Saved drawn signatures contain private paths, not reusable upload tickets.
+    // Use a valid typed-signature request to exercise the duplicate-save guard.
+    input.signature = { mode: "typed", name: "Fictional duplicate attempt" };
     for (const key of ["version", "recordedAt", "recordedBy", "bookingId", "customer", "vehicle", "levelKind", "termsText"]) delete input[key];
     assert.equal((await api(`jobs/${jobId}/check-in`, "POST", input)).status, 409);
     assert.equal(exceptions.length, 0, exceptions.join("\n"));

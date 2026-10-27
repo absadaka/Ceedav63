@@ -128,7 +128,8 @@ export class ObjectStorageService {
     });
   }
 
-  async getObjectEntityFile(objectPath: string): Promise<File> {
+  // A reference only: callers must fetch metadata/content to verify existence.
+  getObjectEntityReference(objectPath: string): File {
     if (!objectPath.startsWith("/objects/")) {
       throw new ObjectNotFoundError();
     }
@@ -146,7 +147,11 @@ export class ObjectStorageService {
     const objectEntityPath = `${entityDir}${entityId}`;
     const { bucketName, objectName } = parseObjectPath(objectEntityPath);
     const bucket = objectStorageClient.bucket(bucketName);
-    const objectFile = bucket.file(objectName);
+    return bucket.file(objectName);
+  }
+
+  async getObjectEntityFile(objectPath: string): Promise<File> {
+    const objectFile = this.getObjectEntityReference(objectPath);
     const [exists] = await objectFile.exists();
     if (!exists) {
       throw new ObjectNotFoundError();

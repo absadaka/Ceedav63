@@ -4,6 +4,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db, jobsTable, jobNotesTable, jobStatusHistoryTable, clientsTable, vehiclesTable, usersTable } from "@workspace/db";
 import type { AuthRequest } from "../middleware/requireTenant.js";
 import { ObjectStorageService } from "../lib/objectStorage.js";
+import { InvalidCheckInAttachment, validateCheckInAttachments } from "../lib/checkInUploads.js";
 import { CHECK_IN_TERMS, CHECK_IN_TERMS_VERSION, checkInInput, checkInPaths, parseCheckIn, uploadTicket, verifyUploadTicket } from "../lib/jobCheckIn.js";
 
 const router = Router({ mergeParams: true });
@@ -102,13 +103,10 @@ router.post("/", async (req: AuthRequest, res) => {
     for (const item of attachments) {
       const secret = process.env.SESSION_SECRET;
       if (!secret || !verifyUploadTicket(item.ticket, tenantId, jobId, item.path, secret)) return res.status(400).json({ error: "An image upload has expired or belongs to a different job. Remove it and upload again." });
-      const file = await storage.getObjectEntityFile(item.path);
-      const [metadata] = await file.getMetadata();
-      if (!["image/png", "image/jpeg", "image/webp"].includes(metadata.contentType ?? "") || Number(metadata.size) > 10 * 1024 * 1024) {
-        return res.status(400).json({ error: "Use PNG, JPEG or WebP images up to 10 MB." });
-      }
-      await storage.tryClaimObjectEntityAclPolicy(item.path, { owner: tenantId, visibility: "private" });
     }
+    await validateCheckInAttachments(
+      [...new Set(attachments.map(item => item.path))].map(path => storage.getObjectEntityReference(path)), tenantId,
+    );
     const record = await db.transaction(async tx => {
       const [job] = await tx.select().from(jobsTable).where(jobWhere(jobId, tenantId)).for("update");
       if (!job) throw new Error("JOB_NOT_FOUND");
@@ -137,6 +135,7 @@ router.post("/", async (req: AuthRequest, res) => {
     });
     return res.status(201).json({ record, status: "waiting" });
   } catch (error) {
+    if (error instanceof InvalidCheckInAttachment) return res.status(400).json({ error: error.message });
     const message = error instanceof Error ? error.message : "";
     if (message === "JOB_NOT_FOUND") return res.status(404).json({ error: "Job not found" });
     if (message === "ALREADY_CHECKED_IN") return res.status(409).json({ error: "This job has already been checked in. Refresh to see its latest stage." });
