@@ -6,13 +6,14 @@ import { invoiceNeedsSync } from "./invoiceSyncComparison.js";
 export async function checkInvoiceNeedsSync(
   invoice: Pick<typeof invoicesTable.$inferSelect, "id" | "job_id" | "quotation_id" | "subtotal" | "total" | "discount" | "tax_rate" | "tax_amount">,
   tenantId: string,
+  queryDb: Pick<typeof db, "select"> = db,
 ): Promise<boolean> {
   // Standalone invoices are edited directly and have no service-job sync requirement.
   if (!invoice.job_id) return false;
-  const actual = await db.select().from(invoiceLineItemsTable)
+  const actual = await queryDb.select().from(invoiceLineItemsTable)
     .where(eq(invoiceLineItemsTable.invoice_id, invoice.id));
   if (invoice.job_id) {
-    const parts = await db.select().from(jobPartsTable)
+    const parts = await queryDb.select().from(jobPartsTable)
       .where(and(eq(jobPartsTable.job_id, invoice.job_id), eq(jobPartsTable.tenant_id, tenantId)));
     if (parts.length) {
       // Job parts do not carry invoice line classification or line notes.
@@ -24,10 +25,10 @@ export async function checkInvoiceNeedsSync(
     }
   }
   if (invoice.quotation_id) {
-    const [quotation] = await db.select({ id: quotationsTable.id }).from(quotationsTable)
+    const [quotation] = await queryDb.select({ id: quotationsTable.id }).from(quotationsTable)
       .where(and(eq(quotationsTable.id, invoice.quotation_id), eq(quotationsTable.tenant_id, tenantId))).limit(1);
     if (!quotation) throw new Error("Linked quotation not found");
-    const lines = await db.select().from(quoteLineItemsTable)
+    const lines = await queryDb.select().from(quoteLineItemsTable)
       .where(eq(quoteLineItemsTable.quotation_id, quotation.id));
     return invoiceNeedsSync(invoice, actual, lines);
   }

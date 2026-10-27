@@ -322,6 +322,7 @@ function ServiceFlowTracker({
                   )}
                   <button
                     disabled={!isClickable}
+                    aria-label={`Go to ${stage.label}`}
                     onClick={() => isClickable && onStepClick?.(stage.key)}
                     className={cn(
                       "w-8 h-8 rounded-full flex items-center justify-center border-2 shrink-0 transition-all duration-300",
@@ -359,6 +360,7 @@ function ServiceFlowTracker({
                 <div className="flex flex-col items-center mt-2 px-1 min-w-0 w-full">
                   <button
                     disabled={!isClickable}
+                    aria-label={`Go to ${stage.label}`}
                     onClick={() => isClickable && onStepClick?.(stage.key)}
                     className={cn(
                       "text-[10px] font-semibold text-center leading-tight truncate w-full transition-colors",
@@ -869,6 +871,16 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
 
   const validateTransition = (targetStatus: string): boolean => {
     if (!job) return false;
+    if (job.type === "service_job" && (targetStatus === "delivered" || targetStatus === "paid")) {
+      const invoice = invoices[0];
+      if (!invoice || invoice.status !== "paid") {
+        toast.error(invoice
+          ? "The invoice must be paid before delivering the vehicle."
+          : "Create and fully pay an invoice before delivering this vehicle.");
+        setActiveTab("invoices");
+        return false;
+      }
+    }
     if (job.status === "new" && targetStatus !== "waiting") {
       toast.error("You must check in the vehicle first before moving to any other stage");
       return false;
@@ -915,12 +927,19 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
 
   const moveStatusMutation = useMutation({
     mutationFn: async (targetStatus: string) => {
+      if (job?.type === "service_job" && (targetStatus === "delivered" || targetStatus === "paid")) {
+        const latestInvoice = await checkCurrentInvoice(invoices[0].id);
+        if (latestInvoice.status !== "paid") throw new Error("The invoice must be paid before delivering the vehicle.");
+      }
       const r = await fetch(`${API}/api/jobs/${id}/status?tenant=${TENANT}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: targetStatus }),
       });
-      if (!r.ok) throw new Error("Status transition failed");
+      if (!r.ok) {
+        const error = await r.json().catch(() => null);
+        throw new Error(error?.error || "Status transition failed");
+      }
       return { targetStatus, data: await r.json() };
     },
     onSuccess: ({ targetStatus }) => {
@@ -931,7 +950,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
       const label = [...JOB_STATUSES, ...INSPECTION_STATUSES].find(s => s.key === targetStatus)?.label ?? targetStatus;
       toast.success(`Moved to ${label}`);
     },
-    onError: () => toast.error("Could not update status"),
+    onError: (error: Error) => toast.error(error.message || "Could not update status"),
   });
 
   const moveStatus = (targetStatus: string) => {
@@ -1550,7 +1569,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   </p>
                   <h2 className="text-xl font-bold leading-tight text-foreground mb-2 flex items-center gap-2 flex-wrap">
                     {action.title}
-                    {(job.status === "paid" || job.status === "delivered") && (
+                    {invoices[0]?.status === "paid" && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-green-100 text-green-700 border border-green-200 px-2.5 py-0.5 text-xs font-semibold">
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         Paid
@@ -1681,10 +1700,6 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                           )}
                           <button
                             onClick={() => {
-                              if (!invPaid) {
-                                toast.error("The invoice must be paid before delivering the vehicle");
-                                return;
-                              }
                               moveStatus("delivered");
                             }}
                             disabled={!invPaid || moveStatusMutation.isPending}
