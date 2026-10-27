@@ -162,7 +162,7 @@ test("real service-job check-in persists and cannot change fetched identity", {
     assert.equal(saved.data.job.technician_id, null);
     await page("Page.reload");
     await until(`document.body.innerText.includes('Vehicle check-in record')`);
-    assert.ok(await evaluate(`document.body.innerText.includes('65,432')`));
+    await until(`document.body.innerText.includes('65,432')`);
     const input = { ...saved.data.checkIn, damage: [] };
     for (const key of ["version", "recordedAt", "recordedBy", "bookingId", "customer", "vehicle", "levelKind", "termsText"]) delete input[key];
     assert.equal((await api(`jobs/${jobId}/check-in`, "POST", input)).status, 409);

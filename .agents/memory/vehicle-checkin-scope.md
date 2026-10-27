@@ -16,3 +16,9 @@ Preserve the completed check-in as an arrival-time snapshot, including the autho
 **Why:** A signature authorizes the details presented at check-in, not whatever those details become later.
 
 **How to apply:** Show the saved arrival record separately from the job's current editable details; changes to live records must not silently alter historical consent.
+
+The user wants the car diagram to resemble a sedan inspection reference with black line drawings of both sides, front, rear and top, rather than a shaded SUV/minivan illustration.
+
+**Why:** The user supplied a separate sedan diagram reference and specifically requested this visual change.
+
+**How to apply:** Keep the diagram recognizable and uncluttered, with damage colors reserved for the actual condition marks. Preserve the meaning of saved mark coordinates when revising the artwork.
