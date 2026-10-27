@@ -145,6 +145,9 @@ test("real service-job check-in persists and cannot change fetched identity", {
     await evaluate(`(()=>{const e=document.querySelector('[aria-label="Typed customer signature"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'Fictional Customer');e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
     await until(`![...document.querySelectorAll('button')].find(e=>e.textContent.includes('Complete Check-In')).disabled`);
     await evaluate(`[...document.querySelectorAll('button')].find(e=>e.textContent.includes('Complete Check-In')).click()`);
+    await until(`document.querySelector('[role=dialog]')?.innerText.includes('Assign bay and technician')`);
+    await until(`!!document.querySelector('[aria-label="Assigned technician"]')`);
+    assert.equal(await evaluate(`document.querySelector('[role=dialog] form').checkValidity()`), false, "Bay and technician are required to save the assignment");
     await until(`document.body.innerText.includes('Vehicle check-in record')`);
     const saved = await api(`jobs/${jobId}`);
     assert.equal(saved.data.job.status, "waiting");
@@ -163,9 +166,27 @@ test("real service-job check-in persists and cannot change fetched identity", {
     assert.equal(saved.data.techNotes.some(n => n.type === "check_in"), false);
     assert.equal(saved.data.job.bay, null);
     assert.equal(saved.data.job.technician_id, null);
+    const team = await api("jobs/meta/technicians");
+    const technicianId = team.data.data.find(person => person.role === "technician").id;
+    await evaluate(`(()=>{
+      const bay=document.querySelector('[aria-label="Bay number"]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(bay,'TEST-BAY-2');
+      bay.dispatchEvent(new Event('input',{bubbles:true}));
+      const tech=document.querySelector('[aria-label="Assigned technician"]');
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(tech,${JSON.stringify(technicianId)});
+      tech.dispatchEvent(new Event('change',{bubbles:true}));
+    })()`);
+    await evaluate(`[...document.querySelectorAll('button')].find(e=>e.textContent==='Save assignment').click()`);
+    await until(`!document.querySelector('[role=dialog]')`);
+    const assigned = await api(`jobs/${jobId}`);
+    assert.equal(assigned.data.job.bay, "TEST-BAY-2");
+    assert.equal(assigned.data.job.technician_id, technicianId);
+    assert.equal(assigned.data.job.status, "waiting", "Assignment must not advance the inspection stage");
+    assert.deepEqual(assigned.data.checkIn, saved.data.checkIn, "Assignment must preserve the signed check-in");
     await page("Page.reload");
     await until(`document.body.innerText.includes('Vehicle check-in record')`);
     await until(`document.body.innerText.includes('65,432')`);
+    assert.equal((await api(`jobs/${jobId}`)).data.job.bay, "TEST-BAY-2");
     const input = { ...saved.data.checkIn, damage: [] };
     for (const key of ["version", "recordedAt", "recordedBy", "bookingId", "customer", "vehicle", "levelKind", "termsText"]) delete input[key];
     assert.equal((await api(`jobs/${jobId}/check-in`, "POST", input)).status, 409);

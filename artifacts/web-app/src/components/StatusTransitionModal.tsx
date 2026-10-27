@@ -166,7 +166,7 @@ export default function StatusTransitionModal({
   const missingVin     = !vehicleVin;
   const missingMileage = !vehicleMileage;
 
-  if (open && currentStatus === "new" && moduleType !== "inspection" && moduleType !== "quick_repair" && target === "waiting") {
+  if (open && (currentStatus === "new" || currentStatus === "waiting") && moduleType !== "inspection" && moduleType !== "quick_repair" && target === "waiting") {
     return <CheckInDialog jobId={jobId} open={open} onOpenChange={value => { if (!value) setTarget(""); onOpenChange(value); }} onSuccess={() => onSuccess?.("waiting")} />;
   }
 

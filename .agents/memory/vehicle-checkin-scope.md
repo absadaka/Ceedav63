@@ -7,7 +7,9 @@ For New-stage Check In, use the user's supplied vehicle check-in reference for i
 
 Check In must open a pop-up, not a separate page. Only sections 1 (customer) and 2 (vehicle) are prefilled from the booking. Section 3 service requirements onward is entered at check-in: service choices, vehicle condition, valuables confirmation, terms, and signature. Use a polished multi-view car diagram.
 
-**Why:** The user explicitly requested this separation and asked to see the design before implementation.
+After the customer signs and Complete Check-In succeeds, automatically show a second pop-up asking for bay number and assigned technician. Do not wait until the user tries to start inspection to ask for them.
+
+**Why:** The user explicitly requested this separation and asked to see the design before implementation, then specified that assignment should open immediately after completing the signed check-in.
 
 **How to apply:** Keep prototypes separate from the live workflow until the user approves integration. The user removed Assigned Service Advisor from the arrival pop-up; do not reintroduce that field. Do not treat demo prefill, customer confirmations, or signatures as real customer data or consent.
 
