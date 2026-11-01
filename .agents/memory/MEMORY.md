@@ -27,3 +27,4 @@
 - [Service-job billing gates](service-job-billing-gates.md) — tracker and buttons must require a paid, current invoice for delivery; job status alone never proves payment.
 - [Quotation re-approval](quotation-reapproval.md) — item changes revoke approval, preserve the accepted snapshot, show differences, and require fresh consent before work.
 - [Job stage corrections](job-stage-corrections.md) — backward moves need confirmation and a named reason; invoice corrections are Owner/Admin-only; Delivered uses linked comebacks.
+- [Job mileage policy](job-mileage-policy.md) — lower readings need explicit reasoned overrides; job writes never lower vehicle mileage; named old → new audit and immediate UI updates.

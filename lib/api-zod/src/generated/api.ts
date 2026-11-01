@@ -8,6 +8,46 @@
 import * as zod from 'zod';
 
 
+export const UpdateJobDetailsParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const UpdateJobDetailsQueryParams = zod.object({
+  "tenant": zod.coerce.string()
+})
+
+export const updateJobDetailsBodyMileageInTwoMin = 0;
+export const updateJobDetailsBodyMileageInTwoMax = 99999999;
+
+export const updateJobDetailsBodyMileageOutTwoMin = 0;
+export const updateJobDetailsBodyMileageOutTwoMax = 99999999;
+
+export const updateJobDetailsBodyMileageOverrideReasonMax = 2000;
+
+
+
+export const UpdateJobDetailsBody = zod.object({
+  "advisor_id": zod.string().nullish(),
+  "technician_id": zod.string().nullish(),
+  "priority": zod.enum(['low', 'normal', 'high', 'urgent']).optional(),
+  "bay": zod.string().nullish(),
+  "customer_concern": zod.string().nullish(),
+  "technician_note": zod.string().nullish(),
+  "qc_note": zod.string().nullish(),
+  "internal_note": zod.string().nullish(),
+  "scheduled_date": zod.string().nullish(),
+  "mileage_in": zod.union([zod.string(),zod.int().min(updateJobDetailsBodyMileageInTwoMin).max(updateJobDetailsBodyMileageInTwoMax)]).optional(),
+  "mileage_out": zod.union([zod.string(),zod.int().min(updateJobDetailsBodyMileageOutTwoMin).max(updateJobDetailsBodyMileageOutTwoMax)]).optional(),
+  "mileage_override": zod.boolean().optional(),
+  "mileage_override_reason": zod.string().max(updateJobDetailsBodyMileageOverrideReasonMax).optional(),
+  "expected_mileage_in": zod.string().nullish(),
+  "expected_mileage_out": zod.string().nullish(),
+  "expected_vehicle_mileage": zod.string().nullish()
+})
+
+export const UpdateJobDetailsResponse = zod.unknown()
+
+
 export const UpdateJobStageParams = zod.object({
   "id": zod.uuid()
 })
@@ -83,6 +123,8 @@ export const CheckInJobQueryParams = zod.object({
 export const checkInJobBodyMileageMin = 0;
 export const checkInJobBodyMileageMax = 99999999;
 
+export const checkInJobBodyMileageOverrideReasonMax = 2000;
+
 export const checkInJobBodyLevelPercentMin = 0;
 export const checkInJobBodyLevelPercentMax = 100;
 
@@ -121,6 +163,10 @@ export const checkInJobBodyPhotosMax = 20;
 
 export const CheckInJobBody = zod.object({
   "mileage": zod.int().min(checkInJobBodyMileageMin).max(checkInJobBodyMileageMax),
+  "mileage_override": zod.boolean().optional(),
+  "mileage_override_reason": zod.string().max(checkInJobBodyMileageOverrideReasonMax).optional(),
+  "expected_mileage_in": zod.string().nullish(),
+  "expected_vehicle_mileage": zod.string().nullish(),
   "levelPercent": zod.int().min(checkInJobBodyLevelPercentMin).max(checkInJobBodyLevelPercentMax).nullish(),
   "checkedInAt": zod.date(),
   "concern": zod.string().min(1).max(checkInJobBodyConcernMax),

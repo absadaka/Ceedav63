@@ -15,6 +15,13 @@ export interface JobCheckInInput {
      * @maximum 99999999
      */
   mileage: number;
+  mileage_override?: boolean;
+  /** @maxLength 2000 */
+  mileage_override_reason?: string;
+  /** @nullable */
+  expected_mileage_in?: string | null;
+  /** @nullable */
+  expected_vehicle_mileage?: string | null;
   /**
      * @minimum 0
      * @maximum 100

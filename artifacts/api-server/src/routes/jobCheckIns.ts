@@ -6,6 +6,7 @@ import type { AuthRequest } from "../middleware/requireTenant.js";
 import { ObjectStorageService } from "../lib/objectStorage.js";
 import { InvalidCheckInAttachment, validateCheckInAttachments } from "../lib/checkInUploads.js";
 import { CHECK_IN_TERMS, CHECK_IN_TERMS_VERSION, checkInInput, checkInPaths, parseCheckIn, uploadTicket, verifyUploadTicket } from "../lib/jobCheckIn.js";
+import { applyJobMileage, MileageError } from "../lib/jobMileage.js";
 
 const router = Router({ mergeParams: true });
 const storage = new ObjectStorageService();
@@ -112,6 +113,7 @@ router.post("/", async (req: AuthRequest, res) => {
       if (!job) throw new Error("JOB_NOT_FOUND");
       if (job.status !== "new") throw new Error("ALREADY_CHECKED_IN");
       if (job.type === "inspection" || job.type === "quick_repair") throw new Error("NOT_SERVICE_JOB");
+      await applyJobMileage(tx, job, tenantId, req.user!, { ...input, mileage_in: input.mileage });
       const [client] = job.client_id ? await tx.select({ name: clientsTable.name, phone: clientsTable.phone, email: clientsTable.email }).from(clientsTable).where(and(eq(clientsTable.id, job.client_id), eq(clientsTable.tenant_id, tenantId))) : [];
       const [vehicle] = job.vehicle_id ? await tx.select({ make: vehiclesTable.make, model: vehiclesTable.model, year: vehiclesTable.year, color: vehiclesTable.color, plate: vehiclesTable.plate, vin: vehiclesTable.vin, fuel_type: vehiclesTable.fuel_type }).from(vehiclesTable).where(and(eq(vehiclesTable.id, job.vehicle_id), eq(vehiclesTable.tenant_id, tenantId))) : [];
       const now = new Date();
@@ -140,6 +142,7 @@ router.post("/", async (req: AuthRequest, res) => {
     if (message === "JOB_NOT_FOUND") return res.status(404).json({ error: "Job not found" });
     if (message === "ALREADY_CHECKED_IN") return res.status(409).json({ error: "This job has already been checked in. Refresh to see its latest stage." });
     if (message === "NOT_SERVICE_JOB") return res.status(400).json({ error: "This check-in form is for service jobs." });
+    if (error instanceof MileageError) return res.status(error.status).json({ error: error.message, code: error.code });
     req.log.error({ err: error }, "Could not save check-in");
     return res.status(503).json({ error: "Check-in could not be saved. Your job has not moved; please retry." });
   }

@@ -30,9 +30,11 @@ import type {
   HealthStatus,
   JobCheckInInput,
   JobComebackInput,
+  JobDetailsUpdate,
   JobStageInput,
   PrepareCheckInUpload200,
   PrepareCheckInUploadParams,
+  UpdateJobDetailsParams,
   UpdateJobStageParams,
   WebsiteVisitorInput
 } from './api.schemas';
@@ -63,6 +65,98 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getUpdateJobDetailsUrl = (id: string,
+    params: UpdateJobDetailsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/jobs/${id}?${stringifiedParams}` : `/api/jobs/${id}`
+}
+
+export const updateJobDetails = async (id: string,
+    jobDetailsUpdate: JobDetailsUpdate,
+    params: UpdateJobDetailsParams, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<void>(getUpdateJobDetailsUrl(id,params),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(jobDetailsUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateJobDetailsMutationKey = () => ['updateJobDetails'] as const;
+
+export const getUpdateJobDetailsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateJobDetails>>, TError,UpdateJobDetailsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateJobDetails>>, TError,UpdateJobDetailsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateJobDetailsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateJobDetails>>, UpdateJobDetailsMutationVariables> = (props) => {
+          const {id,data,params} = props ?? {};
+
+          return  updateJobDetails(id,data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateJobDetailsMutationResult = NonNullable<Awaited<ReturnType<typeof updateJobDetails>>>
+    export type UpdateJobDetailsMutationBody = BodyType<JobDetailsUpdate>
+    export type UpdateJobDetailsMutationError = ErrorType<void>
+    export type UpdateJobDetailsMutationVariables = {id: string;data: BodyType<JobDetailsUpdate>;params: UpdateJobDetailsParams}
+
+    export const useUpdateJobDetails = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateJobDetails>>, TError,UpdateJobDetailsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateJobDetails>>,
+        TError,
+        UpdateJobDetailsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateJobDetailsMutationOptions(options));
+    }
 
 export const getUpdateJobStageUrl = (id: string,
     params: UpdateJobStageParams,) => {
