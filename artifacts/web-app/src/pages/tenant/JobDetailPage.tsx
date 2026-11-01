@@ -37,6 +37,7 @@ import { CheckInDialog } from "@/components/check-in/CheckInDialog";
 import { CheckInRecord } from "@/components/check-in/CheckInRecord";
 
 import { getSession } from "@/hooks/useAuth";
+import { canManageBilledStages, isBackwardStage } from "@/lib/jobStageMoves";
 import { useDistanceUnit } from "@/hooks/useSettings";
 import CarBrandLogo from "@/components/CarBrandLogo";
 
@@ -212,6 +213,8 @@ function NoteMediaGallery({ media }: { media?: NoteMedia[] | null }) {
 }
 
 interface DetailData {
+  checkIn?: unknown;
+  comebackLinks?: Array<{ direction: string; jobId: string; ref: string; reason: string }>;
   job: JobDetail;
   statusHistory: StatusHistoryEntry[];
   assignments: Assignment[];
@@ -806,6 +809,11 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   const [inlineValue,    setInlineValue]    = useState("");
   const inlineSavedRef = useRef(false);
   const [showFullTimeline, setShowFullTimeline] = useState(false);
+  const [backwardTarget, setBackwardTarget] = useState<string | null>(null);
+  const [backwardFrom, setBackwardFrom] = useState("");
+  const [backwardReason, setBackwardReason] = useState("");
+  const [comebackOpen, setComebackOpen] = useState(false);
+  const [comebackReason, setComebackReason] = useState("");
   const [detailsEditOpen, setDetailsEditOpen] = useState(false);
   const [checkInOpen, setCheckInOpen] = useState(false);
   const [detailsForm, setDetailsForm] = useState({ vin: "", mileage: "", bay: "", estCompletion: "__none", technician: "__none" });
@@ -932,7 +940,8 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   };
 
   const moveStatusMutation = useMutation({
-    mutationFn: async (targetStatus: string) => {
+    mutationFn: async (request: string | { status: string; note: string; confirmed: true; expected_status: string }) => {
+      const targetStatus = typeof request === "string" ? request : request.status;
       if (job?.type === "service_job" && (targetStatus === "delivered" || targetStatus === "paid")) {
         const latestInvoice = await checkCurrentInvoice(invoices[0].id);
         if (latestInvoice.status !== "paid") throw new Error("The invoice must be paid before delivering the vehicle.");
@@ -940,7 +949,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
       const r = await fetch(`${API}/api/jobs/${id}/status?tenant=${TENANT}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: targetStatus }),
+        body: JSON.stringify(typeof request === "string" ? { status: request, expected_status: job?.status } : request),
       });
       if (!r.ok) {
         const error = await r.json().catch(() => null);
@@ -949,6 +958,8 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
       return { targetStatus, data: await r.json() };
     },
     onSuccess: ({ targetStatus }) => {
+      setBackwardTarget(null);
+      setBackwardReason("");
       qc.invalidateQueries({ queryKey: ["jobs"] });
       qc.invalidateQueries({ queryKey: ["jobs-kanban"] });
       qc.invalidateQueries({ queryKey: ["inspections-kanban"] });
@@ -959,8 +970,40 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
     onError: (error: Error) => toast.error(error.message || "Could not update status"),
   });
 
+  const comebackMutation = useMutation({
+    mutationFn: async () => {
+      const response = await fetch(`${API}/api/jobs/${id}/comeback?tenant=${TENANT}`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: comebackReason.trim(), confirmed: true }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "Could not create comeback.");
+      return result;
+    },
+    onSuccess: result => {
+      qc.invalidateQueries({ queryKey: ["job", id] });
+      qc.invalidateQueries({ queryKey: ["jobs"] });
+      qc.invalidateQueries({ queryKey: ["jobs-kanban"] });
+      setComebackOpen(false); setComebackReason("");
+      toast.success(`Comeback ${result.job.ref} created. The original job stays closed.`);
+      navigate(`/jobs/${result.job.id}`);
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
   const moveStatus = (targetStatus: string) => {
-    if (job?.status === "new" && targetStatus === "waiting" && job.type !== "inspection" && job.type !== "quick_repair") {
+    if (!job || job.status === targetStatus || moveStatusMutation.isPending) return;
+    if (job.status === "delivered") {
+      if (!canManageBilledStages(getSession()?.role)) { toast.error("Only an Owner or Admin can reopen this job as a comeback."); return; }
+      setComebackReason(""); setComebackOpen(true); return;
+    }
+    if (isBackwardStage(job.status, targetStatus, job.type === "inspection")) {
+      if ((invoices.length > 0 || ["invoiced", "paid"].includes(job.status)) && !canManageBilledStages(getSession()?.role)) {
+        toast.error("Only an Owner or Admin can move a job backward after invoicing."); return;
+      }
+      setBackwardReason(""); setBackwardFrom(job.status); setBackwardTarget(targetStatus); return;
+    }
+    if (job?.status === "new" && targetStatus === "waiting" && !data?.checkIn && job.type !== "inspection" && job.type !== "quick_repair") {
       setCheckInOpen(true);
       return;
     }
@@ -1135,7 +1178,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
       fetch(`${API}/api/jobs/${id}/status?tenant=${TENANT}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "cancelled", cancellation_note: note || null }),
+        body: JSON.stringify({ status: "cancelled", cancellation_note: note.trim() || undefined }),
       }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["job", id] });
@@ -1502,7 +1545,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                {job.status !== "cancelled" && (
+                {!["cancelled", "delivered"].includes(job.status) && (
                   <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => { setCancelNote(""); setCancelOpen(true); }}>
                     <X className="w-3.5 h-3.5 mr-2" />Cancel job
                   </DropdownMenuItem>
@@ -1521,6 +1564,62 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
         isInspection={isInspection}
         onStepClick={isFinance ? undefined : (key) => moveStatus(key)}
       />
+      {job.status === "delivered" && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4">
+          <div>
+            <p className="font-semibold text-blue-950">This delivered job stays closed</p>
+            <p className="text-sm text-blue-900">A comeback creates a separate linked job. The original invoice and payment stay unchanged.</p>
+          </div>
+          {canManageBilledStages(getSession()?.role) ? (
+            <Button onClick={() => { setComebackReason(""); setComebackOpen(true); }}>Reopen as comeback</Button>
+          ) : <p className="text-sm text-blue-900">Ask an Owner or Admin to reopen as a comeback.</p>}
+        </div>
+      )}
+      {data.comebackLinks?.map(link => (
+        <div key={link.jobId} className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm">
+          <button className="font-semibold text-blue-800 underline" onClick={() => navigate(`/jobs/${link.jobId}`)}>
+            {link.direction === "parent" ? "Comeback for" : "Linked comeback"} {link.ref}
+          </button>
+          <p className="mt-1 whitespace-pre-wrap">{link.reason}</p>
+        </div>
+      ))}
+      <Dialog open={backwardTarget !== null} onOpenChange={open => { if (!moveStatusMutation.isPending && !open) setBackwardTarget(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Confirm backward move</DialogTitle>
+            <DialogDescription>
+              Move from {jobStatusLabel(backwardFrom, isInspection)} to {jobStatusLabel(backwardTarget ?? "", isInspection)}?
+              {" "}Your name, the time, and your reason will be recorded. This does not undo invoice payments or customer approvals.
+            </DialogDescription>
+          </DialogHeader>
+          <Label htmlFor="backward-reason">Reason for moving backward *</Label>
+          <Textarea id="backward-reason" maxLength={2000} value={backwardReason} onChange={e => setBackwardReason(e.target.value)} placeholder="Explain what needs to be corrected…" />
+          <DialogFooter>
+            <Button variant="outline" disabled={moveStatusMutation.isPending} onClick={() => setBackwardTarget(null)}>Cancel</Button>
+            <Button disabled={!backwardReason.trim() || moveStatusMutation.isPending} onClick={() => {
+              if (backwardTarget && validateTransition(backwardTarget)) moveStatusMutation.mutate({
+                status: backwardTarget, note: backwardReason.trim(), confirmed: true, expected_status: backwardFrom,
+              });
+            }}>{moveStatusMutation.isPending ? "Moving…" : "Confirm backward move"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={comebackOpen} onOpenChange={open => { if (!comebackMutation.isPending) setComebackOpen(open); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Reopen as comeback</DialogTitle>
+            <DialogDescription>Create a new service job for the same customer and vehicle. The original job stays Delivered. Its invoice, payment, signed check-in and approvals will not be copied or changed. The comeback starts with a fresh check-in.</DialogDescription>
+          </DialogHeader>
+          <Label htmlFor="comeback-reason">Reason for comeback *</Label>
+          <Textarea id="comeback-reason" maxLength={2000} value={comebackReason} onChange={e => setComebackReason(e.target.value)} placeholder="Describe why the vehicle has returned…" />
+          <DialogFooter>
+            <Button variant="outline" disabled={comebackMutation.isPending} onClick={() => setComebackOpen(false)}>Cancel</Button>
+            <Button disabled={!comebackReason.trim() || comebackMutation.isPending} onClick={() => comebackMutation.mutate()}>
+              {comebackMutation.isPending ? "Creating…" : "Create comeback job"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Cancellation banner */}
       {quotation?.status !== "approved" && quotationChanges.length > 0 && (
@@ -1786,6 +1885,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                           {h.changed_by_name ? `${h.changed_by_name} · ` : ""}
                           {new Date(h.created_at).toLocaleTimeString("en-AE", { hour: "2-digit", minute: "2-digit" })}
                         </p>
+                        {h.note && <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{h.note}</p>}
                       </div>
                     </div>
                   ))}
@@ -2697,6 +2797,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                         {h.changed_by_name && (
                           <p className="text-xs text-muted-foreground mt-0.5">{h.changed_by_name}</p>
                         )}
+                        {h.note && <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{h.note}</p>}
                       </div>
                     </div>
                   ))}

@@ -21,14 +21,19 @@ import type {
 
 import type {
   CheckInJobParams,
+  CreateJobComeback201,
+  CreateJobComebackParams,
   DemoRequestInput,
   DemoRequestReceipt,
   GetCheckInMediaParams,
   GetJobCheckInParams,
   HealthStatus,
   JobCheckInInput,
+  JobComebackInput,
+  JobStageInput,
   PrepareCheckInUpload200,
   PrepareCheckInUploadParams,
+  UpdateJobStageParams,
   WebsiteVisitorInput
 } from './api.schemas';
 
@@ -58,6 +63,190 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getUpdateJobStageUrl = (id: string,
+    params: UpdateJobStageParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/jobs/${id}/status?${stringifiedParams}` : `/api/jobs/${id}/status`
+}
+
+export const updateJobStage = async (id: string,
+    jobStageInput: JobStageInput,
+    params: UpdateJobStageParams, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<void>(getUpdateJobStageUrl(id,params),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(jobStageInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateJobStageMutationKey = () => ['updateJobStage'] as const;
+
+export const getUpdateJobStageMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateJobStage>>, TError,UpdateJobStageMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateJobStage>>, TError,UpdateJobStageMutationVariables, TContext> => {
+
+const mutationKey = getUpdateJobStageMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateJobStage>>, UpdateJobStageMutationVariables> = (props) => {
+          const {id,data,params} = props ?? {};
+
+          return  updateJobStage(id,data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateJobStageMutationResult = NonNullable<Awaited<ReturnType<typeof updateJobStage>>>
+    export type UpdateJobStageMutationBody = BodyType<JobStageInput>
+    export type UpdateJobStageMutationError = ErrorType<void>
+    export type UpdateJobStageMutationVariables = {id: string;data: BodyType<JobStageInput>;params: UpdateJobStageParams}
+
+    export const useUpdateJobStage = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateJobStage>>, TError,UpdateJobStageMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateJobStage>>,
+        TError,
+        UpdateJobStageMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateJobStageMutationOptions(options));
+    }
+
+export const getCreateJobComebackUrl = (id: string,
+    params: CreateJobComebackParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/jobs/${id}/comeback?${stringifiedParams}` : `/api/jobs/${id}/comeback`
+}
+
+export const createJobComeback = async (id: string,
+    jobComebackInput: JobComebackInput,
+    params: CreateJobComebackParams, options?: Parameters<typeof customFetch>[1]): Promise<CreateJobComeback201> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CreateJobComeback201>(getCreateJobComebackUrl(id,params),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(jobComebackInput)
+  }
+);}
+
+
+
+
+
+export const getCreateJobComebackMutationKey = () => ['createJobComeback'] as const;
+
+export const getCreateJobComebackMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createJobComeback>>, TError,CreateJobComebackMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createJobComeback>>, TError,CreateJobComebackMutationVariables, TContext> => {
+
+const mutationKey = getCreateJobComebackMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createJobComeback>>, CreateJobComebackMutationVariables> = (props) => {
+          const {id,data,params} = props ?? {};
+
+          return  createJobComeback(id,data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateJobComebackMutationResult = NonNullable<Awaited<ReturnType<typeof createJobComeback>>>
+    export type CreateJobComebackMutationBody = BodyType<JobComebackInput>
+    export type CreateJobComebackMutationError = ErrorType<void>
+    export type CreateJobComebackMutationVariables = {id: string;data: BodyType<JobComebackInput>;params: CreateJobComebackParams}
+
+    export const useCreateJobComeback = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createJobComeback>>, TError,CreateJobComebackMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createJobComeback>>,
+        TError,
+        CreateJobComebackMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateJobComebackMutationOptions(options));
+    }
 
 export const getGetJobCheckInUrl = (id: string,
     params: GetJobCheckInParams,) => {

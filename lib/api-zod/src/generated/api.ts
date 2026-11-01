@@ -8,6 +8,56 @@
 import * as zod from 'zod';
 
 
+export const UpdateJobStageParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const UpdateJobStageQueryParams = zod.object({
+  "tenant": zod.coerce.string()
+})
+
+export const updateJobStageBodyNoteMax = 2000;
+
+export const updateJobStageBodyCancellationNoteMax = 2000;
+
+
+
+export const UpdateJobStageBody = zod.object({
+  "status": zod.enum(['new', 'waiting', 'on_hold', 'qc', 'in_progress', 'waiting_parts', 'completed', 'invoiced', 'paid', 'delivered', 'cancelled']),
+  "note": zod.string().max(updateJobStageBodyNoteMax).optional(),
+  "confirmed": zod.boolean().optional(),
+  "expected_status": zod.string().optional(),
+  "cancellation_note": zod.string().max(updateJobStageBodyCancellationNoteMax).optional()
+})
+
+export const UpdateJobStageResponse = zod.unknown()
+
+
+export const CreateJobComebackParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const CreateJobComebackQueryParams = zod.object({
+  "tenant": zod.coerce.string()
+})
+
+export const createJobComebackBodyReasonMax = 2000;
+
+
+
+export const CreateJobComebackBody = zod.object({
+  "reason": zod.string().min(1).max(createJobComebackBodyReasonMax),
+  "confirmed": zod.literal(true)
+})
+
+export const CreateJobComebackResponse = zod.object({
+  "job": zod.object({
+  "id": zod.uuid(),
+  "ref": zod.string()
+})
+})
+
+
 export const GetJobCheckInParams = zod.object({
   "id": zod.uuid()
 })

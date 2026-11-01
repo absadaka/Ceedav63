@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
@@ -13,6 +13,7 @@ import { AlertTriangle, Car } from "lucide-react";
 
 import { getTenantSlug } from "@/lib/tenant";
 import { CheckInDialog } from "@/components/check-in/CheckInDialog";
+import { isBackwardStage } from "@/lib/jobStageMoves";
 const TENANT = getTenantSlug();
 const API     = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -62,6 +63,12 @@ export default function StatusTransitionModal({
 
   const [target,     setTarget]     = useState<string>("");
   const [note,       setNote]       = useState("");
+  const [reviewedStatus, setReviewedStatus] = useState(currentStatus);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open && !wasOpen.current) setReviewedStatus(currentStatus);
+    wasOpen.current = open;
+  }, [open, currentStatus]);
   const [vinWarning, setVinWarning] = useState(false);
 
   const [inputVin,     setInputVin]     = useState("");
@@ -72,6 +79,7 @@ export default function StatusTransitionModal({
   }, [open, initialTarget]);
 
   const statuses = moduleType === "inspection" ? INSPECTION_STATUSES : JOB_STATUSES;
+  const backward = isBackwardStage(currentStatus, target, moduleType === "inspection");
 
   const findLabel = (key: string) =>
     [...INSPECTION_STATUSES, ...JOB_STATUSES].find(s => s.key === key)?.label ?? key;
@@ -90,9 +98,10 @@ export default function StatusTransitionModal({
       const r = await fetch(`${API}/api/jobs/${jobId}/status?tenant=${TENANT}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: target, note: note.trim() || undefined }),
+        body: JSON.stringify({ status: target, note: note.trim() || undefined, confirmed: backward,
+          expected_status: reviewedStatus }),
       });
-      if (!r.ok) throw new Error("Status transition failed");
+      if (!r.ok) { const error = await r.json(); throw new Error(error.error ?? "Status transition failed"); }
       return r.json();
     },
     onSuccess: (data) => {
@@ -115,7 +124,7 @@ export default function StatusTransitionModal({
       setInputVin("");
       setInputMileage("");
     },
-    onError: () => toast.error(target === MOVE_TO_SERVICE_KEY ? "Could not create service job" : "Could not update status"),
+    onError: (error: Error) => toast.error(error.message),
   });
 
   const saveVehicleMutation = useMutation({
@@ -144,6 +153,7 @@ export default function StatusTransitionModal({
   const needsVin = moduleType !== "inspection" && currentStatus === "new" && target === "waiting" && !vehicleVin;
 
   const handleConfirm = () => {
+    if (backward && !note.trim()) { toast.error("Enter a reason for moving backward."); return; }
     if (needsVin) { setVinWarning(true); return; }
     mutation.mutate();
   };
@@ -181,8 +191,9 @@ export default function StatusTransitionModal({
       <DialogContent className="max-w-sm">
         <DialogHeader>
           <DialogTitle>Move {jobRef}</DialogTitle>
-          <DialogDescription>Select a new status for this job card.</DialogDescription>
+          <DialogDescription>{currentStatus === "delivered" ? "Delivered jobs stay closed. Open the job to reopen it as a separate comeback." : backward ? `Confirm moving from ${findLabel(reviewedStatus)} back to ${findLabel(target)}. Your name and reason will be recorded. Payments are not reversed.` : "Select a new status. Backward moves require a reason and record your name."}</DialogDescription>
         </DialogHeader>
+        {currentStatus === "delivered" && <a className="text-sm text-primary underline" href={`${API}/jobs/${jobId}`}>Open job — Reopen as comeback</a>}
 
         <div className="grid grid-cols-2 gap-2 py-2">
           {statuses.map(s => {
@@ -190,7 +201,7 @@ export default function StatusTransitionModal({
             const isSelected = s.key === target;
             const isConvert  = s.key === MOVE_TO_SERVICE_KEY;
             const isNew      = s.key === "new";
-            const disabled   = isCurrent || (isNew && currentStatus !== "new");
+            const disabled   = isCurrent || currentStatus === "delivered" || currentStatus === "cancelled" || (isNew && currentStatus !== "new");
             return (
               <button
                 key={s.key}
@@ -281,9 +292,10 @@ export default function StatusTransitionModal({
 
         {target !== MOVE_TO_SERVICE_KEY && !vinWarning && (
           <div className="space-y-1.5">
-            <Label className="text-sm">Note <span className="text-muted-foreground font-normal">(optional)</span></Label>
+            <Label className="text-sm">{backward ? "Reason for moving backward *" : "Note (optional)"}</Label>
             <Textarea
               rows={2}
+              maxLength={2000}
               placeholder="Reason for status change…"
               value={note}
               onChange={e => setNote(e.target.value)}
@@ -297,6 +309,7 @@ export default function StatusTransitionModal({
             <Button
               disabled={!target || isBusy}
               onClick={handleConfirm}
+              aria-label={backward ? "Confirm backward move" : undefined}
             >
               {isBusy
                 ? (target === MOVE_TO_SERVICE_KEY ? "Creating…" : "Saving…")
