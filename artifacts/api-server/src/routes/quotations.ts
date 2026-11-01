@@ -5,7 +5,7 @@ import {
   db, tenantsTable, clientsTable, vehiclesTable, usersTable,
   quotationsTable, quoteLineItemsTable, jobsTable, jobPartsTable,
   bookingsTable, catalogItemsTable, jobStatusHistoryTable,
-  tenantSettingsTable,
+  tenantSettingsTable, jobNotesTable,
 } from "@workspace/db";
 import { getCachedTenantBySlug } from "../lib/authCache.js";
 import { retryOnSeqConflict, withTenantSeqLock } from "../lib/seqInsert.js";
@@ -19,6 +19,7 @@ import { quotationPdfHtml } from "../services/pdfTemplates.js";
 import { getUncachableStripeClient } from "../services/stripeClient.js";
 import { createDocToken, verifyDocToken, createPaymentReceiptToken } from "../lib/docToken.js";
 import type { AuthRequest } from "../middleware/requireTenant.js";
+import { approvalChanges, approveCurrentQuotation, getQuotationChanges, QuotationRevisionError, withQuoteRevision } from "../services/quotationRevision.js";
 
 const router = Router();
 
@@ -52,13 +53,13 @@ async function tenantDefaultTaxRate(tenantId: string): Promise<string> {
 }
 
 /* ─── Totals recalc helper ────────────────────────────────────────────────── */
-async function recalcTotals(quotationId: string, overrideDiscount?: number, overrideTaxRate?: number) {
-  const lines = await db
+async function recalcTotals(quotationId: string, overrideDiscount?: number, overrideTaxRate?: number, queryDb: Pick<typeof db, "select" | "update"> = db) {
+  const lines = await queryDb
     .select({ line_total: quoteLineItemsTable.line_total })
     .from(quoteLineItemsTable)
     .where(eq(quoteLineItemsTable.quotation_id, quotationId));
 
-  const [qt] = await db
+  const [qt] = await queryDb
     .select({ discount: quotationsTable.discount, tax_rate: quotationsTable.tax_rate })
     .from(quotationsTable)
     .where(eq(quotationsTable.id, quotationId))
@@ -71,7 +72,7 @@ async function recalcTotals(quotationId: string, overrideDiscount?: number, over
   const tax_amount = parseFloat((taxable * taxRate / 100).toFixed(2));
   const total      = parseFloat((taxable + tax_amount).toFixed(2));
 
-  await db
+  await queryDb
     .update(quotationsTable)
     .set({
       subtotal:   subtotal.toFixed(2),
@@ -224,6 +225,7 @@ router.all("/email-action", async (req, res) => {
         client_id: quotationsTable.client_id,
         advance_type: quotationsTable.advance_type, advance_amount: quotationsTable.advance_amount,
         advance_paid: quotationsTable.advance_paid,
+        sent_at: quotationsTable.sent_at,
       })
       .from(quotationsTable)
       .where(and(eq(quotationsTable.id, parsed.quotationId), eq(quotationsTable.tenant_id, tenant.id)))
@@ -242,16 +244,20 @@ router.all("/email-action", async (req, res) => {
       return res.send(quoteActionResultHtml(shopName, alreadyAction as "approve" | "reject", existing.ref, true, alreadyMsg));
     }
 
+    const changes = await getQuotationChanges(existing.id, tenant.id);
+    if (!["sent", "viewed"].includes(existing.status) ||
+        (parsed.version ? parsed.version !== String(existing.sent_at?.getTime()) : changes.length > 0)) {
+      return res.status(409).send(quoteActionResultHtml(tenant.name ?? "Workshop", parsed.action, existing.ref, false,
+        "This quotation has changed. Please use the latest quotation sent by the workshop."));
+    }
     // Link previews and security scanners must never approve/reject a quotation.
     if (req.method === "GET") return res.send(quotationApprovalPrompt({
-      shopName: tenant.name ?? "Workshop", reference: existing.ref, action: parsed.action,
+      shopName: tenant.name ?? "Workshop", reference: existing.ref, action: parsed.action, changes,
     }));
     const now = new Date();
 
     if (parsed.action === "approve") {
-      await db.update(quotationsTable)
-        .set({ status: "approved", approved_at: now, updated_at: now })
-        .where(eq(quotationsTable.id, parsed.quotationId));
+      await approveCurrentQuotation(parsed.quotationId, tenant.id, parsed.version ?? null);
 
       const advanceAmount = parseFloat(existing.advance_amount ?? "0");
       if (existing.advance_type !== "none" && advanceAmount > 0 && existing.advance_paid !== "true") {
@@ -419,7 +425,11 @@ router.get("/:id", async (req, res) => {
     const totalPaid = advancePayments.reduce((s, p) => s + parseFloat(p.amount ?? "0"), 0);
     const balance   = parseFloat(quotation.total ?? "0") - totalPaid;
 
-    res.json({ quotation, lineItems, advancePayments, totalPaid, balance });
+    const revisionNotes = await db.select({ note: jobNotesTable.note, type: jobNotesTable.type })
+      .from(jobNotesTable).innerJoin(jobsTable, eq(jobNotesTable.job_id, jobsTable.id))
+      .where(and(eq(jobsTable.quotation_id, quotation.id), eq(jobNotesTable.tenant_id, tenant.id), eq(jobNotesTable.type, "quotation_revision")))
+      .orderBy(jobNotesTable.created_at);
+    res.json({ quotation, lineItems, advancePayments, totalPaid, balance, approvalChanges: approvalChanges(revisionNotes, quotation.id) });
   } catch (e: any) {
     console.error("GET /quotations/:id", e);
     res.status(500).json({ error: e.message });
@@ -684,7 +694,8 @@ router.post("/sync-from-job/:jobId", async (req, res) => {
       .limit(1);
     if (!quotation) return res.status(404).json({ error: "Quotation not found" });
 
-    // Delete existing non-discount line items (preserve any manual discounts)
+    await withQuoteRevision(quotation.id, tenant.id, (req as AuthRequest).user?.id, async (db) => {
+    // Explicit sync replaces the quotation with current job items.
     await db.delete(quoteLineItemsTable)
       .where(eq(quoteLineItemsTable.quotation_id, quotation.id));
 
@@ -728,7 +739,8 @@ router.post("/sync-from-job/:jobId", async (req, res) => {
       });
     }
 
-    await recalcTotals(quotation.id);
+    await recalcTotals(quotation.id, undefined, undefined, db);
+    });
     const [fresh] = await db.select().from(quotationsTable).where(eq(quotationsTable.id, quotation.id)).limit(1);
 
     return res.status(200).json({ quotation: fresh });
@@ -762,6 +774,7 @@ router.put("/:id", async (req, res) => {
     if (discount         !== undefined) updates.discount         = String(discount);
     if (tax_rate         !== undefined) updates.tax_rate         = String(tax_rate);
 
+    await withQuoteRevision(req.params.id, tenant.id, (req as AuthRequest).user?.id, async (db) => {
     await db
       .update(quotationsTable)
       .set(updates)
@@ -773,8 +786,10 @@ router.put("/:id", async (req, res) => {
         req.params.id,
         discount  !== undefined ? Number(discount)  : undefined,
         tax_rate  !== undefined ? Number(tax_rate)  : undefined,
+        db,
       );
     }
+    });
 
     const [quotation] = await db
       .select().from(quotationsTable)
@@ -807,6 +822,7 @@ router.post("/:id/lines", async (req, res) => {
     const disc  = parseFloat(discount);
     const lt    = parseFloat(((q * up) - disc).toFixed(2));
 
+    const result = await withQuoteRevision(req.params.id, tenant.id, (req as AuthRequest).user?.id, async (db) => {
     // Max sort order
     const [{ maxOrder }] = await db
       .select({ maxOrder: sql<number>`cast(coalesce(max(sort_order), 0) as int)` })
@@ -856,9 +872,11 @@ router.post("/:id/lines", async (req, res) => {
       })
       .returning();
 
-    const totals = await recalcTotals(req.params.id);
+    const totals = await recalcTotals(req.params.id, undefined, undefined, db);
+    return { line, totals };
+    });
     await syncDraftInvoicesForQuotation(req.params.id).catch(e => console.error("auto-sync invoice", e));
-    res.status(201).json({ line, totals });
+    res.status(201).json(result);
   } catch (e: any) {
     console.error("POST /quotations/:id/lines", e);
     res.status(500).json({ error: e.message });
@@ -904,6 +922,7 @@ router.put("/:id/lines/:lid", async (req, res) => {
     updates.discount   = d.toString();
     updates.line_total = ((q * up) - d).toFixed(2);
 
+    const result = await withQuoteRevision(req.params.id, tenant.id, (req as AuthRequest).user?.id, async (db) => {
     const [line] = await db
       .update(quoteLineItemsTable)
       .set(updates)
@@ -913,9 +932,12 @@ router.put("/:id/lines/:lid", async (req, res) => {
       ))
       .returning();
 
-    const totals = await recalcTotals(req.params.id);
+    if (!line) throw new QuotationRevisionError("Line item not found", 404);
+    const totals = await recalcTotals(req.params.id, undefined, undefined, db);
+    return { line, totals };
+    });
     await syncDraftInvoicesForQuotation(req.params.id).catch(e => console.error("auto-sync invoice", e));
-    res.json({ line, totals });
+    res.json(result);
   } catch (e: any) {
     console.error("PUT /quotations/:id/lines/:lid", e);
     res.status(500).json({ error: e.message });
@@ -936,11 +958,13 @@ router.delete("/:id/lines/:lid", async (req, res) => {
       .limit(1);
     if (!qt) return res.status(404).json({ error: "Quotation not found" });
 
+    const totals = await withQuoteRevision(req.params.id, tenant.id, (req as AuthRequest).user?.id, async (db) => {
     await db.delete(quoteLineItemsTable).where(and(
       eq(quoteLineItemsTable.id, req.params.lid),
       eq(quoteLineItemsTable.quotation_id, req.params.id),
     ));
-    const totals = await recalcTotals(req.params.id);
+    return recalcTotals(req.params.id, undefined, undefined, db);
+    });
     await syncDraftInvoicesForQuotation(req.params.id).catch(e => console.error("auto-sync invoice", e));
     res.json({ ok: true, totals });
   } catch (e: any) {
@@ -1241,8 +1265,8 @@ router.post("/:id/send", async (req, res) => {
       ?? (process.env.REPLIT_DEV_DOMAIN
         ? `https://${process.env.REPLIT_DEV_DOMAIN}`
         : "https://www.ceeda.me");
-    const approveToken = generateQuoteActionToken(quotation.id, "approve");
-    const rejectToken = generateQuoteActionToken(quotation.id, "reject");
+    const approveToken = generateQuoteActionToken(quotation.id, "approve", String(quotation.sent_at!.getTime()));
+    const rejectToken = generateQuoteActionToken(quotation.id, "reject", String(quotation.sent_at!.getTime()));
     const approveUrl = `${baseUrl}/api/quotations/email-action?token=${approveToken}&tenant=${slug}`;
     const rejectUrl = `${baseUrl}/api/quotations/email-action?token=${rejectToken}&tenant=${slug}`;
 
@@ -1323,15 +1347,12 @@ router.post("/:id/approve", async (req, res) => {
     const tenant = await resolveTenant(slug);
     if (!tenant) return res.status(404).json({ error: "Tenant not found" });
 
-    const [quotation] = await db
-      .update(quotationsTable)
-      .set({ status: "approved", approved_at: new Date(), updated_at: new Date() })
-      .where(and(eq(quotationsTable.id, req.params.id), eq(quotationsTable.tenant_id, tenant.id)))
-      .returning();
+    const quotation = await approveCurrentQuotation(req.params.id, tenant.id);
 
     if (!quotation) return res.status(404).json({ error: "Quotation not found" });
     res.json({ quotation });
   } catch (e: any) {
+    if (e instanceof QuotationRevisionError) return res.status(e.status).json({ error: e.message });
     console.error("POST /quotations/:id/approve", e);
     res.status(500).json({ error: e.message });
   }

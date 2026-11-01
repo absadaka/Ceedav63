@@ -14,8 +14,9 @@
  *   - Valid edit with draft quotation             → 200, quote-line payload exact, totals exact
  *   - Valid edit with sent quotation              → 200, same recalc (still mutable)
  *   - Discount + tax precision case               → 200, subtotal/tax/total match expected math
- *   - Valid edit with approved quotation          → 200, quotation NOT touched, invoice sync called
- *   - Valid edit with rejected quotation          → 200, quotation NOT touched, invoice sync called
+ *   - Approval invalidation belongs to the outer revision transaction, tested
+ *     by quotationRevision tests and the real-browser/API revision regression.
+ *     This suite isolates the legacy inline arithmetic/validation callback.
  *   - Description-only edit                       → 200, no price recalc, invoice sync called
  */
 
@@ -90,6 +91,17 @@ function makeChain(result: unknown) {
 /* ──────────────────────────────────────────────────────────────────────────
    Module mocks — vi.mock() is hoisted before any import by vitest
    ────────────────────────────────────────────────────────────────────────── */
+
+vi.mock("../services/quotationRevision.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../services/quotationRevision.js")>();
+  return {
+    ...actual,
+    withJobQuoteRevision: vi.fn(async (_job: string, _tenant: string, _actor: unknown, mutate: (database: unknown) => Promise<unknown>) => {
+      const { db } = await import("@workspace/db");
+      return mutate(db);
+    }),
+  };
+});
 
 vi.mock("@workspace/db", () => {
   const db = {
@@ -544,7 +556,7 @@ describe("PATCH /jobs/:id/parts/:partId — valid edits", () => {
     expect(invoiceSyncSpy).toHaveBeenCalledOnce();
   });
 
-  it("does NOT mutate an approved quotation — invoice sync still fires", async () => {
+  it("delegates approval invalidation to the revision boundary, separate from inline arithmetic", async () => {
     // Approved = customer signed off; quote is frozen. Only the job part is updated.
     const updated = fakePart({ qty: "2.00", unit_price: "80.00", line_total: "160.00" });
     selectQueue.push([fakePart()]);
@@ -572,6 +584,8 @@ describe("PATCH /jobs/:id/parts/:partId — valid edits", () => {
     const res = await patchPart({ qty: 1, unit_price: 20 });
 
     expect(res.status).toBe(200);
+    const { withJobQuoteRevision } = await import("../services/quotationRevision.js");
+    expect(withJobQuoteRevision).toHaveBeenCalled();
     expect(updateLineItemSpy).not.toHaveBeenCalled();
     expect(updateQuotationSpy).not.toHaveBeenCalled();
     expect(invoiceSyncSpy).toHaveBeenCalledOnce();

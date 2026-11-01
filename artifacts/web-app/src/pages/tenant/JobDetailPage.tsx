@@ -871,6 +871,12 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
 
   const validateTransition = (targetStatus: string): boolean => {
     if (!job) return false;
+    if (job.type === "service_job" && targetStatus === "in_progress" &&
+        (quotation?.status !== "approved" || quotationOutOfSync)) {
+      toast.error("Review the revised quotation and obtain customer approval before starting work.");
+      setActiveTab("cost");
+      return false;
+    }
     if (job.type === "service_job" && (targetStatus === "delivered" || targetStatus === "paid")) {
       const invoice = invoices[0];
       if (!invoice || invoice.status !== "paid") {
@@ -1321,7 +1327,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   }
 
   const { job, statusHistory, assignments, timeLogs, totalMinutes, parts, photos, quotation,
-          quotationOutOfSync = false,
+          quotationOutOfSync = false, quotationChanges = [],
           inspectionParts = [], inspectionTechNote, inspectionRef,
           techNotes = [], reportNotes = [], invoices = [] } = data as any;
   const isInspection = moduleType === "inspection";
@@ -1517,6 +1523,16 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
       />
 
       {/* Cancellation banner */}
+      {quotation?.status !== "approved" && quotationChanges.length > 0 && (
+        <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950">
+          <p className="font-semibold">Quotation changed — customer re-approval required</p>
+          <p className="mt-1 text-sm">The previous approval no longer covers these items. Review pricing and send the revised quotation for approval before starting work.</p>
+          <ul className="mt-2 max-h-48 overflow-auto list-disc pl-5 text-sm space-y-1">
+            {quotationChanges.map((change: string, index: number) => <li key={index}>{change}</li>)}
+          </ul>
+          <Button variant="outline" size="sm" className="mt-3" onClick={() => setActiveTab("cost")}>Review revised quotation</Button>
+        </div>
+      )}
       {job.status === "cancelled" && (
         <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 flex items-start gap-3">
           <X className="w-4 h-4 text-destructive mt-0.5 shrink-0" />
@@ -1596,7 +1612,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                         <span className="text-xs font-bold">Move to Estimation</span>
                       </button>
                     ) : job.status === "qc" ? (() => {
-                      const qApproved = quotation?.status === "approved";
+                      const qApproved = quotation?.status === "approved" && !quotationOutOfSync;
                       return (
                         <button
                           onClick={() => {
@@ -1615,7 +1631,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                           )}
                         >
                           {qApproved ? <Hammer className="w-4 h-4" /> : <Calculator className="w-4 h-4" />}
-                          <span className="text-xs font-bold">{qApproved ? "Start the Work" : "Create Quotation"}</span>
+                          <span className="text-xs font-bold">{qApproved ? "Start the Work" : quotation ? "Review Quotation" : "Create Quotation"}</span>
                         </button>
                       );
                     })() : job.status === "in_progress" ? (() => {

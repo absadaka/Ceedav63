@@ -20,6 +20,7 @@ import jobCheckInsRouter from "./jobCheckIns.js";
 import { parseCheckIn } from "../lib/jobCheckIn.js";
 import { checkInvoiceNeedsSync } from "../services/invoiceSync.js";
 import { JobDeliveryBlocked, requirePaidDeliveryInvoice } from "../lib/jobDeliveryPolicy.js";
+import { approvalChanges, quotationItemsMatch, QuotationRevisionError, withJobQuoteRevision } from "../services/quotationRevision.js";
 
 const router = Router();
 router.use("/:id/check-in", jobCheckInsRouter);
@@ -406,23 +407,10 @@ router.get("/:id", async (req, res) => {
     }));
 
     // ── Quotation out-of-sync detection ────────────────────────────────────
-    // Compare current job parts against quotation positive line items.
-    // A "fingerprint" is: sorted array of "description|qty" strings.
+    // Include zero-priced work and duplicate items in the approved scope.
     let quotationOutOfSync = false;
-    if (quotation[0] && (quoteLines as any[]).length >= 0) {
-      const positiveLines = (quoteLines as any[]).filter(l => parseFloat(l.line_total ?? "0") >= 0);
-
-      const partsFP = [...parts]
-        .map(p => `${(p.description ?? "").trim().toLowerCase()}|${parseFloat(String(p.qty ?? 1)).toFixed(4)}`)
-        .sort();
-
-      const linesFP = [...positiveLines]
-        .map(l => `${(l.description ?? "").trim().toLowerCase()}|${parseFloat(String(l.qty ?? 1)).toFixed(4)}`)
-        .sort();
-
-      quotationOutOfSync =
-        partsFP.length !== linesFP.length ||
-        partsFP.some((fp, i) => fp !== linesFP[i]);
+    if (quotation[0]) {
+      quotationOutOfSync = !quotationItemsMatch(parts as any[], quoteLines as any[]);
     }
 
     const qtTotalPaid = (advancePayments as any[]).reduce((s: number, p: any) => s + parseFloat(p.amount ?? "0"), 0);
@@ -438,6 +426,7 @@ router.get("/:id", async (req, res) => {
       photos,
       quotation: quotation[0] ?? null,
       quotationOutOfSync,
+      quotationChanges: quotation[0] ? approvalChanges(notes, quotation[0].id) : [],
       quoteLineItems: quoteLines,
       quoteAdvancePayments: advancePayments,
       quoteTotalPaid: qtTotalPaid,
@@ -446,7 +435,7 @@ router.get("/:id", async (req, res) => {
       inspectionTechNote: (inspectionJob as any[])[0]?.technician_note ?? null,
       inspectionRef:      (inspectionJob as any[])[0]?.ref ?? null,
       checkIn: parseCheckIn(notes.find(note => note.type === "check_in")?.note),
-      techNotes: normalizedNotes.filter(note => note.type !== "report" && note.type !== "check_in"),
+      techNotes: normalizedNotes.filter(note => note.type !== "report" && note.type !== "check_in" && note.type !== "quotation_revision"),
       reportNotes: normalizedNotes.filter(note => note.type === "report"),
       invoices: await (async () => {
         const invRows = await db
@@ -904,6 +893,7 @@ router.post("/:id/status", async (req, res) => {
           .from(catalogItemsTable)
           .where(eq(catalogItemsTable.tenant_id, tenant.id));
 
+        await withJobQuoteRevision(existing.id, tenant.id, (req as AuthRequest).user?.id, async (db) => {
         for (const part of zeroPriceParts) {
           const match = catalogItems.find(c =>
             c.name.toLowerCase() === part.description.toLowerCase() ||
@@ -920,6 +910,7 @@ router.post("/:id/status", async (req, res) => {
               .where(eq(jobPartsTable.id, part.id));
           }
         }
+        });
       }
     }
     if (status === "cancelled") {
@@ -927,6 +918,17 @@ router.post("/:id/status", async (req, res) => {
     }
 
     const job = await db.transaction(async tx => {
+      if (existing.type === "service_job" && status === "in_progress") {
+        const [lockedJob] = await tx.select().from(jobsTable)
+          .where(and(eq(jobsTable.id, existing.id), eq(jobsTable.tenant_id, tenant.id))).for("update");
+        if (!lockedJob.quotation_id) throw new QuotationRevisionError("Create and approve a quotation before starting work.");
+        const [quote] = await tx.select().from(quotationsTable)
+          .where(and(eq(quotationsTable.id, lockedJob.quotation_id), eq(quotationsTable.tenant_id, tenant.id))).for("update");
+        if (!quote || quote.status !== "approved") throw new QuotationRevisionError("Items have changed. Review the revised Draft quotation and obtain customer re-approval before starting work.");
+        const parts = await tx.select().from(jobPartsTable).where(and(eq(jobPartsTable.job_id, existing.id), eq(jobPartsTable.tenant_id, tenant.id)));
+        const lines = await tx.select().from(quoteLineItemsTable).where(eq(quoteLineItemsTable.quotation_id, quote.id));
+        if (!quotationItemsMatch(parts, lines)) throw new QuotationRevisionError("Job items differ from the approved quotation. Sync the quotation and obtain customer re-approval before starting work.");
+      }
       if (existing.type === "service_job" && (status === "delivered" || status === "paid")) {
         // Serialize delivery with changes to this job and its latest invoice.
         await tx.select({ id: jobsTable.id }).from(jobsTable)
@@ -1008,6 +1010,7 @@ router.post("/:id/status", async (req, res) => {
 
     return res.json({ job });
   } catch (err) {
+    if (err instanceof QuotationRevisionError) return res.status(err.status).json({ error: err.message, code: "quotation_reapproval_required" });
     if (err instanceof JobDeliveryBlocked) return res.status(409).json({ error: err.message, code: err.code });
     console.error("POST /jobs/:id/status", err);
     return res.status(500).json({ error: "Internal server error" });
@@ -1168,6 +1171,7 @@ router.post("/:id/parts", async (req, res) => {
     }
     const total    = (qtyNum * priceNum).toFixed(2);
 
+    const part = await withJobQuoteRevision(req.params.id, tenant.id, (req as AuthRequest).user?.id, async (db) => {
     const [{ maxSort }] = await db
       .select({ maxSort: sql<number>`coalesce(max(sort_order), 0)` })
       .from(jobPartsTable)
@@ -1193,7 +1197,7 @@ router.post("/:id/parts", async (req, res) => {
     if (job?.quotation_id) {
       const [qt] = await db.select({ id: quotationsTable.id, discount: quotationsTable.discount, tax_rate: quotationsTable.tax_rate, status: quotationsTable.status })
         .from(quotationsTable).where(and(eq(quotationsTable.id, job.quotation_id), eq(quotationsTable.tenant_id, tenant.id))).limit(1);
-      // Approved/rejected quotations are frozen — they reflect what the customer signed off on.
+      // The revision transaction revoked any previous approval before this sync.
       if (qt && ["draft", "sent", "viewed"].includes(qt.status ?? "draft")) {
         const [{ maxQOrder }] = await db
           .select({ maxQOrder: sql<number>`coalesce(max(sort_order), 0)` })
@@ -1224,11 +1228,14 @@ router.post("/:id/parts", async (req, res) => {
       }
     }
 
+    return part;
+    });
     const { syncDraftInvoicesForJob } = await import("./invoices.js");
     await syncDraftInvoicesForJob(req.params.id, tenant.id).catch(e => console.error("auto-sync invoice", e));
 
     return res.status(201).json({ part });
   } catch (err) {
+    if (err instanceof QuotationRevisionError) return res.status(err.status).json({ error: err.message });
     console.error("POST /jobs/:id/parts", err);
     return res.status(500).json({ error: "Internal server error" });
   }
@@ -1290,6 +1297,7 @@ router.patch("/:id/parts/:partId", async (req, res) => {
     if (validatedQty   !== undefined) patch.qty        = validatedQty.toFixed(2);
     if (description !== undefined) patch.description = typeof description === "string" ? description : undefined;
 
+    const updated = await withJobQuoteRevision(req.params.id!, tenant.id, (req as AuthRequest).user?.id, async (db) => {
     if (patch.unit_price !== undefined || patch.qty !== undefined) {
       const qVal = patch.qty !== undefined ? parseFloat(patch.qty as string) : undefined;
       const pVal = patch.unit_price !== undefined ? parseFloat(patch.unit_price as string) : undefined;
@@ -1299,7 +1307,7 @@ router.patch("/:id/parts/:partId", async (req, res) => {
         eq(jobPartsTable.job_id, req.params.id!),
         eq(jobPartsTable.tenant_id, tenant.id),
       )).limit(1);
-      if (!existing) return res.status(404).json({ error: "Part not found" });
+      if (!existing) throw new QuotationRevisionError("Part not found", 404);
 
       const finalQty   = qVal ?? parseFloat(existing.qty);
       const finalPrice = pVal ?? parseFloat(existing.unit_price);
@@ -1321,7 +1329,7 @@ router.patch("/:id/parts/:partId", async (req, res) => {
       if (job?.quotation_id) {
         const [qt] = await db.select({ id: quotationsTable.id, discount: quotationsTable.discount, tax_rate: quotationsTable.tax_rate, status: quotationsTable.status })
           .from(quotationsTable).where(and(eq(quotationsTable.id, job.quotation_id), eq(quotationsTable.tenant_id, tenant.id))).limit(1);
-        // Approved/rejected quotations are frozen — they reflect what the customer signed off on.
+        // The revision transaction revoked any previous approval before this sync.
         if (qt && ["draft", "sent", "viewed"].includes(qt.status ?? "draft")) {
           // Match the quote line for this job part. Description alone can be
           // ambiguous when duplicates exist, so align duplicates by position:
@@ -1366,11 +1374,15 @@ router.patch("/:id/parts/:partId", async (req, res) => {
       }
     }
 
+    if (!updated) throw new QuotationRevisionError("Part not found", 404);
+    return updated;
+    });
     const { syncDraftInvoicesForJob } = await import("./invoices.js");
     await syncDraftInvoicesForJob(req.params.id!, tenant.id).catch(e => console.error("auto-sync invoice", e));
 
     return res.json({ part: updated });
   } catch (err) {
+    if (err instanceof QuotationRevisionError) return res.status(err.status).json({ error: err.message });
     console.error("PATCH /jobs/:id/parts/:partId", err);
     return res.status(500).json({ error: "Internal server error" });
   }
@@ -1382,6 +1394,7 @@ router.delete("/:id/parts/:partId", async (req, res) => {
     const tenant = await resolveTenant(slug);
     if (!tenant) return res.status(404).json({ error: "Tenant not found" });
 
+    await withJobQuoteRevision(req.params.id, tenant.id, (req as AuthRequest).user?.id, async (db) => {
     const [removedPart] = await db
       .select({ description: jobPartsTable.description, part_number: jobPartsTable.part_number })
       .from(jobPartsTable)
@@ -1391,6 +1404,7 @@ router.delete("/:id/parts/:partId", async (req, res) => {
         eq(jobPartsTable.tenant_id, tenant.id),
       )).limit(1);
 
+    if (!removedPart) throw new QuotationRevisionError("Part not found", 404);
     await db
       .delete(jobPartsTable)
       .where(and(
@@ -1405,7 +1419,7 @@ router.delete("/:id/parts/:partId", async (req, res) => {
       if (job?.quotation_id) {
         const [qt] = await db.select({ id: quotationsTable.id, discount: quotationsTable.discount, tax_rate: quotationsTable.tax_rate, status: quotationsTable.status })
           .from(quotationsTable).where(and(eq(quotationsTable.id, job.quotation_id), eq(quotationsTable.tenant_id, tenant.id))).limit(1);
-        // Approved/rejected quotations are frozen — they reflect what the customer signed off on.
+        // The revision transaction revoked any previous approval before this sync.
         if (qt && ["draft", "sent", "viewed"].includes(qt.status ?? "draft")) {
           const matchConditions = [
             eq(quoteLineItemsTable.quotation_id, qt.id),
@@ -1438,11 +1452,13 @@ router.delete("/:id/parts/:partId", async (req, res) => {
       }
     }
 
+    });
     const { syncDraftInvoicesForJob } = await import("./invoices.js");
     await syncDraftInvoicesForJob(req.params.id, tenant.id).catch(e => console.error("auto-sync invoice", e));
 
     return res.json({ ok: true });
   } catch (err) {
+    if (err instanceof QuotationRevisionError) return res.status(err.status).json({ error: err.message });
     console.error("DELETE /jobs/:id/parts/:partId", err);
     return res.status(500).json({ error: "Internal server error" });
   }
