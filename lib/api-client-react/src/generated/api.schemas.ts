@@ -5,6 +5,47 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type JobDetailsUpdatePriority = typeof JobDetailsUpdatePriority[keyof typeof JobDetailsUpdatePriority];
+
+
+export const JobDetailsUpdatePriority = {
+  low: 'low',
+  normal: 'normal',
+  high: 'high',
+  urgent: 'urgent',
+} as const;
+
+export interface JobDetailsUpdate {
+  /** @nullable */
+  advisor_id?: string | null;
+  /** @nullable */
+  technician_id?: string | null;
+  priority?: JobDetailsUpdatePriority;
+  /** @nullable */
+  bay?: string | null;
+  /** @nullable */
+  customer_concern?: string | null;
+  /** @nullable */
+  technician_note?: string | null;
+  /** @nullable */
+  qc_note?: string | null;
+  /** @nullable */
+  internal_note?: string | null;
+  /** @nullable */
+  scheduled_date?: string | null;
+  mileage_in?: string | number;
+  mileage_out?: string | number;
+  mileage_override?: boolean;
+  /** @maxLength 2000 */
+  mileage_override_reason?: string;
+  /** @nullable */
+  expected_mileage_in?: string | null;
+  /** @nullable */
+  expected_mileage_out?: string | null;
+  /** @nullable */
+  expected_vehicle_mileage?: string | null;
+}
+
 export type JobStageInputStatus = typeof JobStageInputStatus[keyof typeof JobStageInputStatus];
 
 
@@ -150,6 +191,13 @@ export interface JobCheckInInput {
      * @maximum 99999999
      */
   mileage: number;
+  mileage_override?: boolean;
+  /** @maxLength 2000 */
+  mileage_override_reason?: string;
+  /** @nullable */
+  expected_mileage_in?: string | null;
+  /** @nullable */
+  expected_vehicle_mileage?: string | null;
   /**
      * @minimum 0
      * @maximum 100
@@ -184,6 +232,10 @@ export interface JobCheckInInput {
 export interface HealthStatus {
   status: string;
 }
+
+export type UpdateJobDetailsParams = {
+tenant: string;
+};
 
 export type UpdateJobStageParams = {
 tenant: string;

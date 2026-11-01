@@ -11,6 +11,23 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /jobs/{id}:
+    put:
+      operationId: updateJobDetails
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: tenant, in: query, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/JobDetailsUpdate" }
+      responses:
+        "200": { description: Job saved with authoritative mileage and named audit entries }
+        "400": { description: Invalid mileage or job details }
+        "401": { description: Sign in required }
+        "404": { description: Job not found }
+        "409": { description: Lower mileage needs an explicit reasoned override or readings have changed }
   /jobs/{id}/status:
     post:
       operationId: updateJobStage
@@ -174,6 +191,31 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    JobDetailsUpdate:
+      type: object
+      properties:
+        advisor_id: { type: ["string", "null"] }
+        technician_id: { type: ["string", "null"] }
+        priority: { type: string, enum: [low, normal, high, urgent] }
+        bay: { type: ["string", "null"] }
+        customer_concern: { type: ["string", "null"] }
+        technician_note: { type: ["string", "null"] }
+        qc_note: { type: ["string", "null"] }
+        internal_note: { type: ["string", "null"] }
+        scheduled_date: { type: ["string", "null"] }
+        mileage_in:
+          oneOf:
+            - { type: string }
+            - { type: integer, minimum: 0, maximum: 99999999 }
+        mileage_out:
+          oneOf:
+            - { type: string }
+            - { type: integer, minimum: 0, maximum: 99999999 }
+        mileage_override: { type: boolean }
+        mileage_override_reason: { type: string, maxLength: 2000 }
+        expected_mileage_in: { type: ["string", "null"] }
+        expected_mileage_out: { type: ["string", "null"] }
+        expected_vehicle_mileage: { type: ["string", "null"] }
     JobStageInput:
       type: object
       required: [status]
@@ -251,6 +293,10 @@ components:
       required: [mileage, checkedInAt, concern, services, notes, valuablesAccepted, termsAccepted, termsVersion, signature, damage, photos]
       properties:
         mileage: { type: integer, minimum: 0, maximum: 99999999 }
+        mileage_override: { type: boolean }
+        mileage_override_reason: { type: string, maxLength: 2000 }
+        expected_mileage_in: { type: ["string", "null"] }
+        expected_vehicle_mileage: { type: ["string", "null"] }
         levelPercent: { type: ["integer", "null"], minimum: 0, maximum: 100 }
         checkedInAt: { type: string, format: date-time }
         concern: { type: string, minLength: 1, maxLength: 500 }

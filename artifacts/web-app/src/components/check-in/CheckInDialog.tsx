@@ -4,6 +4,7 @@ import { CarFront, Check, Gauge, LockKeyhole, PenLine, ShieldCheck, Wrench, Batt
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { getTenantSlug } from "@/lib/tenant";
 import { toast } from "sonner";
+import { lowerMileage, MileageOverrideFields } from "@/components/MileageOverrideFields";
 import type { JobCheckInInput, CheckInAttachment } from "@workspace/api-client-react";
 import { VehicleDiagram, type DamageMark } from "./VehicleDiagram";
 import { CheckInAssignmentForm } from "./CheckInAssignmentForm";
@@ -63,6 +64,8 @@ function CheckInForm({ jobId, onClose, onSuccess, onBusy }: { jobId: string; onC
     staleTime: 0, refetchOnWindowFocus: false,
   });
   const [mileage, setMileage] = useState("");
+  const [mileageOverride, setMileageOverride] = useState(false);
+  const [mileageOverrideReason, setMileageOverrideReason] = useState("");
   const [level, setLevel] = useState("");
   const [arrival, setArrival] = useState(() => {
     const now = new Date(); return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -119,6 +122,7 @@ function CheckInForm({ jobId, onClose, onSuccess, onBusy }: { jobId: string; onC
     if (pending) return;
     setError("");
     if (invalidLevel || !mileage.trim() || !Number.isInteger(Number(mileage)) || Number(mileage) < 0 || Number(mileage) > 99999999) return setError("Enter valid arrival mileage and a fuel/charge percentage from 0 to 100.");
+    if (lowerMileage(mileage, job.mileage_in, job.vehicle_mileage) && (!mileageOverride || !mileageOverrideReason.trim())) return setError("Confirm the mileage override and enter a reason before recording a lower reading.");
     if (!concern.trim() || !valuables || !terms || (mode === "typed" ? name.trim().length < 2 : !hasDrawing)) return setError("Complete service requirements, both customer confirmations and the customer signature.");
     setPending(true);
     setSaveProgress("Preparing check-in…");
@@ -155,6 +159,8 @@ function CheckInForm({ jobId, onClose, onSuccess, onBusy }: { jobId: string; onC
         : { mode: "drawn", image: attached(signatureFile.current!) };
       const payload: JobCheckInInput = {
         mileage: Number(mileage), levelPercent: level === "" ? null : Number(level),
+        mileage_override: mileageOverride, mileage_override_reason: mileageOverrideReason.trim(),
+        expected_mileage_in: job.mileage_in ?? null, expected_vehicle_mileage: job.vehicle_mileage ?? null,
         checkedInAt: new Date(arrival).toISOString(), concern: concern.trim(), services: selected, notes: notes.trim(),
         valuablesAccepted: true, termsAccepted: true, termsVersion: query.data.terms.version,
         signature, photos: photos.map(attached),
@@ -217,6 +223,10 @@ function CheckInForm({ jobId, onClose, onSuccess, onBusy }: { jobId: string; onC
                   {invalidLevel && <p role="alert" className="mt-1 text-xs text-red-600">Enter a whole number from 0 to 100.</p>}
                 </div>
               </div>
+              {lowerMileage(mileage, job.mileage_in, job.vehicle_mileage) && (
+                <MileageOverrideFields id="checkin-mileage" enabled={mileageOverride} reason={mileageOverrideReason}
+                  onEnabledChange={setMileageOverride} onReasonChange={setMileageOverrideReason} />
+              )}
             </div>
           </Section>
           <Section number="3" title="Service Requirements" icon={<Wrench size={15} className="text-blue-600" />}>

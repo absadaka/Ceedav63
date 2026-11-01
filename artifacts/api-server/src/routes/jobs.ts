@@ -21,7 +21,8 @@ import { parseCheckIn } from "../lib/jobCheckIn.js";
 import { checkInvoiceNeedsSync } from "../services/invoiceSync.js";
 import { JobDeliveryBlocked, requirePaidDeliveryInvoice } from "../lib/jobDeliveryPolicy.js";
 import { approvalChanges, quotationItemsMatch, QuotationRevisionError, withJobQuoteRevision } from "../services/quotationRevision.js";
-import { UpdateJobStageBody } from "@workspace/api-zod";
+import { UpdateJobStageBody, UpdateJobDetailsBody } from "@workspace/api-zod";
+import { applyJobMileage, MileageError } from "../lib/jobMileage.js";
 import { isBackwardMove, JobTransitionBlocked, parseComebackLink, requireStageTransition } from "../lib/jobTransitionPolicy.js";
 import jobComebacksRouter from "./jobComebacks.js";
 
@@ -599,7 +600,10 @@ router.post("/", async (req, res) => {
       ? (priority as "low" | "normal" | "high" | "urgent")
       : "normal";
 
-    const [job] = await db
+    const actor = (req as AuthRequest).user;
+    if (!actor) return res.status(401).json({ error: "Sign in required." });
+    const job = await db.transaction(async tx => {
+    const [job] = await tx
       .insert(jobsTable)
       .values({
         tenant_id:    tenant.id,
@@ -621,13 +625,13 @@ router.post("/", async (req, res) => {
         status:       "new",
       })
       .returning();
-
-    // Keep the vehicle's master mileage in sync with the newly registered reading
-    if (mileage_in && (vehicle_id || job.vehicle_id)) {
-      await db.update(vehiclesTable)
-        .set({ mileage: String(mileage_in), updated_at: new Date() })
-        .where(and(eq(vehiclesTable.id, (vehicle_id || job.vehicle_id)!), eq(vehiclesTable.tenant_id, tenant.id)));
+    if (mileage_in !== undefined && mileage_in !== "") {
+      const reading = await applyJobMileage(tx, { ...job, mileage_in: null }, tenant.id, actor, { ...req.body, mileage_in });
+      await tx.update(jobsTable).set(reading.patch).where(eq(jobsTable.id, job.id));
+      Object.assign(job, reading.patch);
     }
+    return job;
+    });
 
     const initialStatus = "new";
     await db.insert(jobStatusHistoryTable).values({
@@ -681,6 +685,7 @@ router.post("/", async (req, res) => {
 
     return res.status(201).json({ job });
   } catch (err) {
+    if (err instanceof MileageError) return res.status(err.status).json({ error: err.message, code: err.code });
     console.error("POST /jobs", err);
     return res.status(500).json({ error: "Internal server error" });
   }
@@ -694,20 +699,21 @@ router.put("/:id", async (req, res) => {
     const tenant = await resolveTenant(slug);
     if (!tenant) return res.status(404).json({ error: "Tenant not found" });
 
-    const [existing] = await db
-      .select({ id: jobsTable.id })
-      .from(jobsTable)
-      .where(and(eq(jobsTable.id, req.params.id), eq(jobsTable.tenant_id, tenant.id)))
-      .limit(1);
-    if (!existing) return res.status(404).json({ error: "Job not found" });
-
+    const actor = (req as AuthRequest).user;
+    if (!actor) return res.status(401).json({ error: "Sign in required." });
+    const parsed = UpdateJobDetailsBody.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: "Check the mileage and job details." });
     const {
       advisor_id, technician_id, priority, bay,
       customer_concern, technician_note, qc_note, internal_note,
-      mileage_in, mileage_out, scheduled_date,
-    } = req.body as Record<string, string>;
-
-    const [job] = await db
+      scheduled_date,
+    } = parsed.data;
+    const result = await db.transaction(async tx => {
+      const [existing] = await tx.select().from(jobsTable)
+        .where(and(eq(jobsTable.id, String(req.params.id)), eq(jobsTable.tenant_id, tenant.id))).for("update");
+      if (!existing) throw new MileageError("Job not found.", "job_not_found", 404);
+      const mileage = await applyJobMileage(tx, existing, tenant.id, actor, parsed.data);
+      const [job] = await tx
       .update(jobsTable)
       .set({
         advisor_id:       advisor_id === "" ? null : advisor_id ?? undefined,
@@ -718,23 +724,17 @@ router.put("/:id", async (req, res) => {
         technician_note:  technician_note  ?? undefined,
         qc_note:          qc_note          ?? undefined,
         internal_note:    internal_note    ?? undefined,
-        mileage_in:       mileage_in       ?? undefined,
-        mileage_out:      mileage_out      ?? undefined,
+        ...mileage.patch,
         scheduled_date:   scheduled_date === "" ? null : scheduled_date ?? undefined,
         updated_at:       new Date(),
       })
       .where(and(eq(jobsTable.id, req.params.id), eq(jobsTable.tenant_id, tenant.id)))
       .returning();
-
-    // Keep the vehicle's master mileage in sync with the newly registered reading
-    if (mileage_in && job?.vehicle_id) {
-      await db.update(vehiclesTable)
-        .set({ mileage: String(mileage_in), updated_at: new Date() })
-        .where(and(eq(vehiclesTable.id, job.vehicle_id), eq(vehiclesTable.tenant_id, tenant.id)));
-    }
-
-    return res.json({ job });
+      return { job, ...(mileage.vehicleMileage !== undefined ? { vehicleMileage: mileage.vehicleMileage } : {}), mileageHistory: mileage.mileageHistory };
+    });
+    return res.json(result);
   } catch (err) {
+    if (err instanceof MileageError) return res.status(err.status).json({ error: err.message, code: err.code });
     console.error("PUT /jobs/:id", err);
     return res.status(500).json({ error: "Internal server error" });
   }

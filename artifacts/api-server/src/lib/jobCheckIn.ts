@@ -9,6 +9,10 @@ const attachment = z.object({
 }).strict();
 export const checkInInput = z.object({
   mileage: z.number().int().min(0).max(99999999),
+  mileage_override: z.boolean().optional(),
+  mileage_override_reason: z.string().trim().max(2000).optional(),
+  expected_mileage_in: z.string().nullable().optional(),
+  expected_vehicle_mileage: z.string().nullable().optional(),
   levelPercent: z.number().int().min(0).max(100).nullable().optional(),
   checkedInAt: z.string().datetime({ offset: true }),
   concern: z.string().trim().min(1).max(500),

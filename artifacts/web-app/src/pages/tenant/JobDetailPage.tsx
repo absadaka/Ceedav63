@@ -38,6 +38,7 @@ import { CheckInRecord } from "@/components/check-in/CheckInRecord";
 
 import { getSession } from "@/hooks/useAuth";
 import { canManageBilledStages, isBackwardStage } from "@/lib/jobStageMoves";
+import { lowerMileage, MileageOverrideFields } from "@/components/MileageOverrideFields";
 import { useDistanceUnit } from "@/hooks/useSettings";
 import CarBrandLogo from "@/components/CarBrandLogo";
 
@@ -818,6 +819,9 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   const [checkInOpen, setCheckInOpen] = useState(false);
   const [detailsForm, setDetailsForm] = useState({ vin: "", mileage: "", bay: "", estCompletion: "__none", technician: "__none" });
   const [detailsSavePending, setDetailsSavePending] = useState(false);
+  const [mileageOverride, setMileageOverride] = useState(false);
+  const [mileageOverrideReason, setMileageOverrideReason] = useState("");
+  const mileageBaseline = useRef<{ job: string | null; vehicle: string | null }>({ job: null, vehicle: null });
   const [showShareInvoice, setShowShareInvoice] = useState(false);
   const [shareChannels, setShareChannels] = useState<{ whatsapp: boolean; email: boolean }>({ whatsapp: false, email: false });
   const [markPaidOpen, setMarkPaidOpen] = useState(false);
@@ -842,15 +846,39 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   const [activeTab, setActiveTab] = useState(isTechnician ? "parts" : "work");
   const tabsRef = useRef<HTMLDivElement>(null);
 
+  const applySavedJob = (result: any) => {
+    qc.setQueriesData<DetailData>({ queryKey: ["job", id] }, previous => {
+      if (!previous) return previous;
+      const seen = new Set(previous.statusHistory.map(entry => entry.id));
+      return {
+        ...previous,
+        job: { ...previous.job, ...result.job, ...(result.vehicleMileage !== undefined ? { vehicle_mileage: result.vehicleMileage } : {}) },
+        statusHistory: [...previous.statusHistory, ...(result.mileageHistory ?? []).filter((entry: StatusHistoryEntry) => !seen.has(entry.id))],
+      };
+    });
+  };
+  const saveJobDetails = async (body: Record<string, unknown>) => {
+    const response = await fetch(`${API}/api/jobs/${id}?tenant=${TENANT}`, {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error ?? "Job update failed");
+    applySavedJob(result);
+    return result;
+  };
+  const refreshMileageViews = async () => {
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ["job", id] }),
+      qc.invalidateQueries({ queryKey: ["vehicles"] }),
+      qc.invalidateQueries({ queryKey: ["vehicle"] }),
+      qc.invalidateQueries({ queryKey: ["jobs"] }),
+    ]);
+  };
   const patchJobMutation = useMutation({
     mutationFn: (data: Record<string, string>) =>
-      fetch(`${API}/api/jobs/${id}?tenant=${TENANT}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["job", id] }); toast.success("Saved"); setInlineField(null); },
-    onError: () => toast.error("Failed to save"),
+      saveJobDetails(data),
+    onSuccess: async () => { await refreshMileageViews(); toast.success("Saved"); setInlineField(null); },
+    onError: (error: Error) => toast.error(error.message),
   });
 
   const patchVehicleMutation = useMutation({
@@ -1151,6 +1179,11 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   });
 
   const jobStatus = (data as any)?.job?.status;
+  useEffect(() => {
+    if (!detailsEditOpen) return;
+    mileageBaseline.current = { job: data?.job.mileage_in ?? null, vehicle: (data?.job as any)?.vehicle_mileage ?? null };
+    setMileageOverride(false); setMileageOverrideReason("");
+  }, [detailsEditOpen]);
   useEffect(() => {
     if (!jobStatus) return;
     // Technicians can only see Inspection + Job Report tabs — default to Inspection,
@@ -2066,6 +2099,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                     variant="outline"
                     size="sm"
                     className="h-7 text-xs gap-1.5"
+                    aria-label="Edit vehicle and job details"
                     onClick={() => {
                       setDetailsForm({
                         vin: job.vin ?? "",
@@ -2088,7 +2122,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   </div>
                   <div className={cn("border rounded-lg bg-background p-3 space-y-1.5", needsMileage && "border-red-300 bg-red-50/50")}>
                     <p className={cn("text-[10px] font-semibold uppercase tracking-wide", needsMileage ? "text-red-600" : "text-muted-foreground")}>Mileage{needsMileage ? " *" : ""}</p>
-                    <p className={cn("text-sm font-semibold", job.mileage_in ? "text-foreground" : "text-muted-foreground/50 italic")}>
+                    <p data-testid="job-mileage-reading" className={cn("text-sm font-semibold", job.mileage_in ? "text-foreground" : "text-muted-foreground/50 italic")}>
                       {(() => { const v = job.mileage_in ?? (job as any).vehicle_mileage; if (!v) return "Not set"; const n = parseInt(String(v).replace(/,/g, "")); return isNaN(n) ? String(v) : `${n.toLocaleString()} ${distanceUnit}`; })()}
                     </p>
                   </div>
@@ -2859,6 +2893,9 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                 <Input
                   id="edit-mileage"
                   type="number"
+                  min="0"
+                  max="99999999"
+                  step="1"
                   placeholder="e.g. 45000"
                   value={detailsForm.mileage}
                   onChange={e => setDetailsForm(f => ({ ...f, mileage: e.target.value }))}
@@ -2874,6 +2911,10 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                 />
               </div>}
             </div>
+            {lowerMileage(detailsForm.mileage, mileageBaseline.current.job, mileageBaseline.current.vehicle) && (
+              <MileageOverrideFields id="edit-mileage" enabled={mileageOverride} reason={mileageOverrideReason}
+                onEnabledChange={setMileageOverride} onReasonChange={setMileageOverrideReason} />
+            )}
             <div className="space-y-1.5">
               <Label>Estimated Completion</Label>
               <Select
@@ -2922,20 +2963,20 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
               onClick={async () => {
                 setDetailsSavePending(true);
                 try {
-                  const promises: Promise<any>[] = [];
                   const vinTrimmed = detailsForm.vin.trim();
-                  if (vinTrimmed !== (job.vin ?? "") && job.vehicle_id) {
-                    promises.push(
-                      fetch(`${API}/api/vehicles/${job.vehicle_id}?tenant=${TENANT}`, {
-                        method: "PATCH",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ vin: vinTrimmed }),
-                      }).then(r => { if (!r.ok) throw new Error("Vehicle update failed"); })
-                    );
-                  }
                   const jobPatch: Record<string, any> = {};
                   const mileageTrimmed = detailsForm.mileage.trim();
-                  if (mileageTrimmed !== (job.mileage_in ?? "")) jobPatch.mileage_in = mileageTrimmed;
+                  if (mileageTrimmed !== (mileageBaseline.current.job ?? "")) {
+                    if (!/^\d+$/.test(mileageTrimmed) || Number(mileageTrimmed) > 99999999) throw new Error("Enter a whole-number mileage from 0 to 99,999,999 km.");
+                    if (lowerMileage(mileageTrimmed, mileageBaseline.current.job, mileageBaseline.current.vehicle) && (!mileageOverride || !mileageOverrideReason.trim())) {
+                      throw new Error("Confirm the mileage override and enter a reason before saving a lower reading.");
+                    }
+                    Object.assign(jobPatch, {
+                      mileage_in: mileageTrimmed, mileage_override: mileageOverride,
+                      mileage_override_reason: mileageOverrideReason.trim(),
+                      expected_mileage_in: mileageBaseline.current.job, expected_vehicle_mileage: mileageBaseline.current.vehicle,
+                    });
+                  }
                   const bayTrimmed = detailsForm.bay.trim();
                   if (bayTrimmed !== (job.bay ?? "")) jobPatch.bay = bayTrimmed;
                   const techVal = detailsForm.technician === "__none" ? null : detailsForm.technician;
@@ -2947,24 +2988,20 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                     }
                   }
                   if (Object.keys(jobPatch).length > 0) {
-                    promises.push(
-                      fetch(`${API}/api/jobs/${id}?tenant=${TENANT}`, {
-                        method: "PUT",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify(jobPatch),
-                      }).then(r => { if (!r.ok) throw new Error("Job update failed"); })
-                    );
+                    await saveJobDetails(jobPatch);
                   }
-                  if (promises.length === 0) {
-                    setDetailsEditOpen(false);
-                    return;
+                  if (vinTrimmed !== (job.vin ?? "") && job.vehicle_id) {
+                    const response = await fetch(`${API}/api/vehicles/${job.vehicle_id}?tenant=${TENANT}`, {
+                      method: "PATCH", headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ vin: vinTrimmed }),
+                    });
+                    if (!response.ok) throw new Error("Job details were saved, but the VIN update failed. Please retry the VIN.");
                   }
-                  await Promise.all(promises);
-                  qc.invalidateQueries({ queryKey: ["job", id] });
+                  await refreshMileageViews();
                   toast.success("Details saved");
                   setDetailsEditOpen(false);
-                } catch {
-                  toast.error("Failed to save");
+                } catch (error) {
+                  toast.error(error instanceof Error ? error.message : "Failed to save");
                 } finally {
                   setDetailsSavePending(false);
                 }

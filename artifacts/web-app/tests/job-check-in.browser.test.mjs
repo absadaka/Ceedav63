@@ -8,7 +8,7 @@ import { once } from "node:events";
 // Never accepts a production URL, and removes only the job this test creates.
 const drawnSignature = process.env.CHECK_IN_SIGNATURE_MODE === "drawn";
 test(`real service-job check-in persists with ${drawnSignature ? "drawn" : "typed"} signature and cannot change fetched identity`, {
-  skip: process.env.RUN_CHECK_IN_E2E !== "1", timeout: process.env.RUN_STAGE_POLICY_E2E === "1" ? 300_000 : process.env.RUN_QUOTE_REVISION_E2E === "1" ? 240_000 : 90_000,
+  skip: process.env.RUN_CHECK_IN_E2E !== "1", timeout: process.env.RUN_STAGE_POLICY_E2E === "1" ? 300_000 : process.env.RUN_QUOTE_REVISION_E2E === "1" || process.env.RUN_MILEAGE_E2E === "1" ? 240_000 : 90_000,
 }, async () => {
   const origin = "http://localhost:80";
   const login = await fetch(`${origin}/api/auth/login`, {
@@ -26,8 +26,18 @@ test(`real service-job check-in persists with ${drawnSignature ? "drawn" : "type
   };
   const clients = await api("clients"), vehicles = await api("vehicles"), bookings = await api("bookings");
   assert.equal(clients.status, 200); assert.equal(vehicles.status, 200);
+  let mileageVehicleId;
+  if (process.env.RUN_MILEAGE_E2E === "1") {
+    const vehicle = await api("vehicles", "POST", {
+      client_id: clients.data.data[0].id, plate: `MILEAGE-${Date.now().toString().slice(-7)}`,
+      make: "Toyota", model: "Corolla", mileage: "34000", vin: "FICTIONALMILEAGETEST",
+    });
+    assert.equal(vehicle.status, 201);
+    mileageVehicleId = vehicle.data.id;
+    assert.ok(mileageVehicleId);
+  }
   const created = await api("jobs", "POST", {
-    type: "service_job", client_id: clients.data.data[0].id, vehicle_id: vehicles.data.data[0].id,
+    type: "service_job", client_id: clients.data.data[0].id, vehicle_id: mileageVehicleId ?? vehicles.data.data[0].id,
     booking_id: bookings.data.rows?.[0]?.id, internal_note: "Fictional check-in regression fixture",
   });
   assert.equal(created.status, 201);
@@ -35,6 +45,40 @@ test(`real service-job check-in persists with ${drawnSignature ? "drawn" : "type
   const profile = await mkdtemp("/tmp/ceeda-check-in-test-");
   let browser, socket, deliveryInvoiceId, revisionQuoteId, comebackId;
   try {
+    if (process.env.RUN_MILEAGE_E2E === "1") {
+      assert.equal((await api(`jobs/${jobId}`, "PUT", { mileage_in: "34000" })).status, 200);
+      const before = (await api(`jobs/${jobId}`)).data;
+      for (const reading of ["-1", "1.5", "NaN", "", "100000000"]) {
+        assert.equal((await api(`jobs/${jobId}`, "PUT", { mileage_in: reading })).status, 400);
+      }
+      const blocked = await api(`jobs/${jobId}`, "PUT", { mileage_in: "100", bay: "MUST-NOT-SAVE" });
+      assert.equal(blocked.status, 409);
+      assert.equal(blocked.data.code, "mileage_override_required");
+      let detail = (await api(`jobs/${jobId}`)).data;
+      assert.equal(detail.job.mileage_in, "34000");
+      assert.equal(detail.job.vehicle_mileage, "34000");
+      assert.equal(detail.job.bay, null);
+      assert.equal(detail.statusHistory.length, before.statusHistory.length);
+      assert.equal((await api(`jobs/${jobId}`, "PUT", { mileage_in: "100", mileage_override: true })).status, 409);
+      const override = await api(`jobs/${jobId}`, "PUT", {
+        mileage_in: "100", mileage_override: true, mileage_override_reason: "Fictional original reading was a typo",
+        expected_mileage_in: "34000", expected_vehicle_mileage: "34000", changed_by: "11111111-1111-4111-8111-111111111111",
+      });
+      assert.equal(override.status, 200, JSON.stringify(override.data));
+      detail = (await api(`jobs/${jobId}`)).data;
+      assert.equal(detail.job.mileage_in, "100");
+      assert.equal(detail.job.vehicle_mileage, "34000", "An override must never lower vehicle mileage");
+      assert.ok(detail.statusHistory.at(-1).note.includes("34,000 km → 100 km"));
+      assert.ok(detail.statusHistory.at(-1).note.includes("Fictional original reading was a typo"));
+      assert.equal(detail.statusHistory.at(-1).changed_by_name, auth.user.name);
+      assert.equal((await api(`jobs/${jobId}`, "PUT", {
+        mileage_in: "50", mileage_override: true, mileage_override_reason: "Fictional stale form",
+        expected_mileage_in: "34000", expected_vehicle_mileage: "34000",
+      })).data.code, "mileage_changed");
+      const unchanged = await api(`jobs/${jobId}`, "PUT", { mileage_in: "100" });
+      assert.equal(unchanged.status, 200);
+      assert.equal(unchanged.data.mileageHistory.length, 0);
+    }
     assert.equal((await api(`jobs/${jobId}/status`, "POST", { status: "waiting" })).status, 409, "Cannot bypass check-in form");
     const options = await api(`jobs/${jobId}/check-in`);
     assert.equal(options.status, 200);
@@ -207,6 +251,41 @@ test(`real service-job check-in persists with ${drawnSignature ? "drawn" : "type
     input.signature = { mode: "typed", name: "Fictional duplicate attempt" };
     for (const key of ["version", "recordedAt", "recordedBy", "bookingId", "customer", "vehicle", "levelKind", "termsText"]) delete input[key];
     assert.equal((await api(`jobs/${jobId}/check-in`, "POST", input)).status, 409);
+    if (process.env.RUN_MILEAGE_E2E === "1") {
+      await until(`!!document.querySelector('[aria-label="Edit vehicle and job details"]')`);
+      await evaluate(`document.querySelector('[aria-label="Edit vehicle and job details"]').click()`);
+      await until(`!!document.querySelector('#edit-mileage')`);
+      await evaluate(`(()=>{const field=document.querySelector('#edit-mileage');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,'100');field.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+      await until(`!!document.querySelector('#edit-mileage-override')`);
+      await evaluate(`[...document.querySelectorAll('[role=dialog] button')].find(b=>b.textContent==='Save').click()`);
+      await until(`document.body.innerText.includes('Confirm the mileage override and enter a reason')`);
+      assert.equal((await api(`jobs/${jobId}`)).data.job.mileage_in, "65432");
+      await evaluate(`document.querySelector('#edit-mileage-override').click()`);
+      await until(`!!document.querySelector('#edit-mileage-override-reason')`);
+      await evaluate(`(()=>{const field=document.querySelector('#edit-mileage-override-reason');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,'Fictional audited correction in browser');field.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+      await evaluate(`[...document.querySelectorAll('[role=dialog] button')].find(b=>b.textContent==='Save').click()`);
+      await until(`!document.querySelector('#edit-mileage')`);
+      assert.equal(await evaluate(`document.querySelector('[data-testid="job-mileage-reading"]').textContent.trim()`), "100 km", "Saved reading appears immediately without reloading");
+      assert.equal(await evaluate(`document.body.innerText.includes('65,432 km → 100 km')`), true);
+      let detail = (await api(`jobs/${jobId}`)).data;
+      assert.equal(detail.job.vehicle_mileage, "65432");
+      assert.equal(detail.statusHistory.at(-1).changed_by_name, auth.user.name);
+      await evaluate(`document.querySelector('[aria-label="Edit vehicle and job details"]').click()`);
+      await until(`!!document.querySelector('#edit-mileage')`);
+      assert.equal(await evaluate(`document.querySelector('#edit-mileage').value`), "100");
+      assert.equal(await evaluate(`document.querySelector('#edit-mileage-override').checked`), false);
+      await evaluate(`(()=>{const field=document.querySelector('#edit-mileage');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,'70000');field.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+      await evaluate(`[...document.querySelectorAll('[role=dialog] button')].find(b=>b.textContent==='Save').click()`);
+      await until(`!document.querySelector('#edit-mileage')`);
+      assert.equal(await evaluate(`document.querySelector('[data-testid="job-mileage-reading"]').textContent.trim()`), "70,000 km");
+      detail = (await api(`jobs/${jobId}`)).data;
+      assert.equal(detail.job.vehicle_mileage, "70000");
+      assert.equal(detail.checkIn.mileage, 65432, "Signed intake must remain unchanged by later edits");
+      await reload();
+      await until(`document.body.innerText.includes('70,000 km')`);
+      assert.equal(await evaluate(`document.body.innerText.includes('Fictional audited correction in browser')`), true);
+      console.log("Mileage cannot decrease without a reasoned override; vehicle mileage never decreases; named changes render immediately and survive reload.");
+    }
     if (process.env.RUN_QUOTE_REVISION_E2E === "1") {
       const add = async (description, unit_price) => {
         const response = await api(`jobs/${jobId}/parts`, "POST", { description, qty: "1", unit_price });
@@ -425,5 +504,6 @@ test(`real service-job check-in persists with ${drawnSignature ? "drawn" : "type
     if (deliveryInvoiceId) await api(`invoices/${deliveryInvoiceId}`, "DELETE");
     if (revisionQuoteId) await api(`quotations/${revisionQuoteId}`, "DELETE");
     await api(`jobs/${jobId}`, "DELETE");
+    if (mileageVehicleId) await api(`vehicles/${mileageVehicleId}`, "DELETE");
   }
 });
