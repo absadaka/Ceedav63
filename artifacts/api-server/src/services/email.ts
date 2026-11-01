@@ -24,25 +24,27 @@ export function absoluteAssetUrl(path: string | null | undefined): string | unde
   return `${base}${path.startsWith("/") ? "" : "/"}${path}`;
 }
 
-export function generateQuoteActionToken(quotationId: string, action: "approve" | "reject"): string {
+export function generateQuoteActionToken(quotationId: string, action: "approve" | "reject", version?: string): string {
   const exp = Date.now() + QUOTE_TOKEN_TTL_MS;
-  const payload = `${quotationId}:${action}:${exp}`;
+  const payload = `${quotationId}:${action}:${exp}${version ? `:${version}` : ""}`;
   const hmac = crypto.createHmac("sha256", TOKEN_SECRET!).update(payload).digest("hex");
   return Buffer.from(`${payload}:${hmac}`).toString("base64url");
 }
 
-export function verifyQuoteActionToken(token: string): { quotationId: string; action: "approve" | "reject" } | null {
+export function verifyQuoteActionToken(token: string): { quotationId: string; action: "approve" | "reject"; version?: string } | null {
   try {
     const decoded = Buffer.from(token, "base64url").toString("utf-8");
     const parts = decoded.split(":");
-    if (parts.length !== 4) return null;
-    const [quotationId, action, expStr, hmac] = parts;
+    if (parts.length !== 4 && parts.length !== 5) return null;
+    const [quotationId, action, expStr] = parts;
+    const version = parts.length === 5 ? parts[3] : undefined;
+    const hmac = parts[parts.length - 1];
     if (action !== "approve" && action !== "reject") return null;
     const exp = parseInt(expStr, 10);
     if (!Number.isFinite(exp) || Date.now() > exp) return null;
-    const expected = crypto.createHmac("sha256", TOKEN_SECRET!).update(`${quotationId}:${action}:${expStr}`).digest("hex");
+    const expected = crypto.createHmac("sha256", TOKEN_SECRET!).update(parts.slice(0, -1).join(":")).digest("hex");
     if (hmac.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(hmac), Buffer.from(expected))) return null;
-    return { quotationId, action };
+    return { quotationId, action, ...(version ? { version } : {}) };
   } catch {
     return null;
   }

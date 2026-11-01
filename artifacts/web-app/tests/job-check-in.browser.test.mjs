@@ -8,7 +8,7 @@ import { once } from "node:events";
 // Never accepts a production URL, and removes only the job this test creates.
 const drawnSignature = process.env.CHECK_IN_SIGNATURE_MODE === "drawn";
 test(`real service-job check-in persists with ${drawnSignature ? "drawn" : "typed"} signature and cannot change fetched identity`, {
-  skip: process.env.RUN_CHECK_IN_E2E !== "1", timeout: 90_000,
+  skip: process.env.RUN_CHECK_IN_E2E !== "1", timeout: process.env.RUN_QUOTE_REVISION_E2E === "1" ? 240_000 : 90_000,
 }, async () => {
   const origin = "http://localhost:80";
   const login = await fetch(`${origin}/api/auth/login`, {
@@ -33,7 +33,7 @@ test(`real service-job check-in persists with ${drawnSignature ? "drawn" : "type
   assert.equal(created.status, 201);
   const jobId = created.data.job.id;
   const profile = await mkdtemp("/tmp/ceeda-check-in-test-");
-  let browser, socket, deliveryInvoiceId;
+  let browser, socket, deliveryInvoiceId, revisionQuoteId;
   try {
     assert.equal((await api(`jobs/${jobId}/status`, "POST", { status: "waiting" })).status, 409, "Cannot bypass check-in form");
     const options = await api(`jobs/${jobId}/check-in`);
@@ -197,7 +197,7 @@ test(`real service-job check-in persists with ${drawnSignature ? "drawn" : "type
     assert.equal(assigned.data.job.technician_id, technicianId);
     assert.equal(assigned.data.job.status, "waiting", "Assignment must not advance the inspection stage");
     assert.deepEqual(assigned.data.checkIn, saved.data.checkIn, "Assignment must preserve the signed check-in");
-    await page("Page.reload");
+    await reload();
     await until(`document.body.innerText.includes('Vehicle check-in record')`);
     await until(`document.body.innerText.includes('65,432')`);
     assert.equal((await api(`jobs/${jobId}`)).data.job.bay, "TEST-BAY-2");
@@ -207,9 +207,73 @@ test(`real service-job check-in persists with ${drawnSignature ? "drawn" : "type
     input.signature = { mode: "typed", name: "Fictional duplicate attempt" };
     for (const key of ["version", "recordedAt", "recordedBy", "bookingId", "customer", "vehicle", "levelKind", "termsText"]) delete input[key];
     assert.equal((await api(`jobs/${jobId}/check-in`, "POST", input)).status, 409);
+    if (process.env.RUN_QUOTE_REVISION_E2E === "1") {
+      const add = async (description, unit_price) => {
+        const response = await api(`jobs/${jobId}/parts`, "POST", { description, qty: "1", unit_price });
+        assert.equal(response.status, 201);
+        return response.data.part;
+      };
+      const first = await add("Fictional approved service", "10");
+      await add("Fictional second service", "20");
+      const quote = await api(`quotations/from-job/${jobId}`, "POST", {});
+      assert.equal(quote.status, 201);
+      revisionQuoteId = quote.data.quotation.id;
+      const approve = async () => assert.equal((await api(`quotations/${revisionQuoteId}/approve`, "POST", {})).status, 200);
+      const getDraft = async () => {
+        const detail = (await api(`jobs/${jobId}`)).data;
+        assert.equal(detail.quotation.status, "draft");
+        assert.equal(detail.quotation.approved_at, null);
+        const blocked = await api(`jobs/${jobId}/status`, "POST", { status: "in_progress" });
+        assert.equal(blocked.status, 409, JSON.stringify(blocked.data));
+        return detail;
+      };
+      await approve();
+      assert.equal((await api(`jobs/${jobId}/status`, "POST", { status: "in_progress" })).status, 200);
+      assert.equal((await api(`jobs/${jobId}/status`, "POST", { status: "on_hold" })).status, 200);
+      const added = await add("Fictional added zero-price item", "0");
+      let revised = await getDraft();
+      assert.equal(revised.parts.length, 3);
+      assert.equal(revised.quoteLineItems.length, 3);
+      assert.ok(revised.quotationChanges.some(change => change.includes("Fictional added zero-price item") && change.includes("zero-priced")));
+      await reload();
+      await until(`document.body.innerText.includes('Quotation changed — customer re-approval required')`);
+      assert.equal(await evaluate(`document.body.innerText.includes('Fictional added zero-price item')`), true);
+      await approve();
+      assert.equal((await api(`jobs/${jobId}/status`, "POST", { status: "in_progress" })).status, 200, "New explicit approval allows work");
+      assert.equal((await api(`jobs/${jobId}/status`, "POST", { status: "on_hold" })).status, 200);
+      for (const patch of [{ qty: "2" }, { unit_price: "25" }, { description: "Fictional revised item", unit_price: "26" }]) {
+        assert.equal((await api(`jobs/${jobId}/parts/${added.id}`, "PATCH", patch)).status, 200);
+        revised = await getDraft();
+        assert.ok(revised.quotationChanges.some(change => change.includes("Changed")));
+        await approve();
+      }
+      assert.equal((await api(`jobs/${jobId}/parts/${added.id}`, "DELETE")).status, 200);
+      revised = await getDraft();
+      assert.equal(revised.parts.length, 2);
+      assert.equal(revised.quoteLineItems.length, 2);
+      assert.ok(revised.quotationChanges.some(change => change.includes("Removed")));
+      await approve();
+      // An unchanged form save preserves approval.
+      assert.equal((await api(`jobs/${jobId}/parts/${first.id}`, "PATCH", { qty: "1" })).status, 200);
+      assert.equal((await api(`jobs/${jobId}`)).data.quotation.status, "approved");
+      const line = await api(`quotations/${revisionQuoteId}/lines`, "POST", { description: "Fictional quotation-only addition", qty: "1", unit_price: "5" });
+      assert.equal(line.status, 201);
+      revised = await getDraft();
+      assert.equal(revised.parts.length, 3, "Quotation edits also synchronize the job scope");
+      await approve();
+      assert.equal((await api(`quotations/${revisionQuoteId}/lines/${line.data.line.id}`, "PUT", { qty: "3", unit_price: "6" })).status, 200);
+      revised = await getDraft();
+      assert.equal(revised.parts.find(part => part.description === "Fictional quotation-only addition").qty, "3.00");
+      await approve();
+      assert.equal((await api(`quotations/${revisionQuoteId}/lines/${line.data.line.id}`, "DELETE")).status, 200);
+      revised = await getDraft();
+      assert.equal(revised.parts.length, 2);
+      await approve();
+      console.log("Quotation approval is reset after add/edit/delete in both job and quotation editors; new approval permits work.");
+    }
     // Reproduce Work Done -> tracker Delivered with no invoice.
     assert.equal((await api(`jobs/${jobId}/status`, "POST", { status: "completed", note: "Fictional regression work completed" })).status, 200);
-    await page("Page.reload", { ignoreCache: true });
+    await reload();
     await until(`!!document.querySelector('[aria-label="Go to Delivered"]')`);
     await evaluate(`document.querySelector('[aria-label="Go to Delivered"]').click()`);
     await until(`document.body.innerText.includes('Create and fully pay an invoice')`);
@@ -227,22 +291,37 @@ test(`real service-job check-in persists with ${drawnSignature ? "drawn" : "type
     });
     assert.equal(draft.status, 201);
     deliveryInvoiceId = draft.data.invoice.id;
+    if (revisionQuoteId) {
+      const current = (await api(`jobs/${jobId}`)).data;
+      for (const part of current.parts) {
+        const line = await api(`invoices/${deliveryInvoiceId}/lines`, "POST", {
+          description: part.description, qty: part.qty, unit_price: part.unit_price, type: "part", discount: "0",
+        });
+        assert.equal(line.status, 201);
+      }
+    }
     blocked = await api(`jobs/${jobId}/status`, "POST", { status: "delivered" });
     assert.equal(blocked.status, 409);
     assert.equal(blocked.data.code, "invoice_unpaid");
-    await page("Page.reload", { ignoreCache: true });
+    await reload();
     await until(`!!document.querySelector('[aria-label="Go to Delivered"]')`);
     await evaluate(`document.querySelector('[aria-label="Go to Delivered"]').click()`);
     await until(`document.body.innerText.includes('The invoice must be paid before delivering')`);
     unchanged = await api(`jobs/${jobId}`);
     assert.equal(unchanged.data.job.status, "completed");
     assert.equal(unchanged.data.statusHistory.some(row => row.to_status === "delivered"), false);
+    async function reload() {
+      await evaluate(`window.__ceedaTestReload = true`);
+      await page("Page.reload", { ignoreCache: true });
+      await until(`window.__ceedaTestReload !== true && document.readyState === 'complete'`);
+    }
     assert.equal(exceptions.length, 0, exceptions.join("\n"));
   } finally {
     socket?.close();
     if (browser) { const stopped = once(browser, "exit"); browser.kill(); await stopped; }
     await rm(profile, { recursive: true, force: true });
     if (deliveryInvoiceId) await api(`invoices/${deliveryInvoiceId}`, "DELETE");
+    if (revisionQuoteId) await api(`quotations/${revisionQuoteId}`, "DELETE");
     await api(`jobs/${jobId}`, "DELETE");
   }
 });

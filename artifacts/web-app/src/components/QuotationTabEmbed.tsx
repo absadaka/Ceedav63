@@ -329,7 +329,15 @@ export default function QuotationTabEmbed({ quotationId, jobId }: { quotationId:
 
   return (
     <div className="space-y-4">
-
+      {qt.status !== "approved" && data.approvalChanges?.length > 0 && (
+        <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950">
+          <p className="font-semibold">Customer re-approval required</p>
+          <p className="text-sm mt-1">This quotation changed after approval. Check the changes and pricing, then send it to the customer again.</p>
+          <ul className="mt-2 list-disc pl-5 text-sm max-h-48 overflow-auto">
+            {data.approvalChanges.map((change: string, index: number) => <li key={index}>{change}</li>)}
+          </ul>
+        </div>
+      )}
       {/* Header row: ref + status + actions */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-2.5">
