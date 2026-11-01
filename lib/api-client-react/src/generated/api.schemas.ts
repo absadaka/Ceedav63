@@ -5,6 +5,42 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type JobStageInputStatus = typeof JobStageInputStatus[keyof typeof JobStageInputStatus];
+
+
+export const JobStageInputStatus = {
+  new: 'new',
+  waiting: 'waiting',
+  on_hold: 'on_hold',
+  qc: 'qc',
+  in_progress: 'in_progress',
+  waiting_parts: 'waiting_parts',
+  completed: 'completed',
+  invoiced: 'invoiced',
+  paid: 'paid',
+  delivered: 'delivered',
+  cancelled: 'cancelled',
+} as const;
+
+export interface JobStageInput {
+  status: JobStageInputStatus;
+  /** @maxLength 2000 */
+  note?: string;
+  confirmed?: boolean;
+  expected_status?: string;
+  /** @maxLength 2000 */
+  cancellation_note?: string;
+}
+
+export interface JobComebackInput {
+  /**
+     * @minLength 1
+     * @maxLength 2000
+     */
+  reason: string;
+  confirmed: true;
+}
+
 export interface WebsiteVisitorInput {
   /** @maxLength 250 */
   page: string;
@@ -148,6 +184,23 @@ export interface JobCheckInInput {
 export interface HealthStatus {
   status: string;
 }
+
+export type UpdateJobStageParams = {
+tenant: string;
+};
+
+export type CreateJobComebackParams = {
+tenant: string;
+};
+
+export type CreateJobComeback201Job = {
+  id: string;
+  ref: string;
+};
+
+export type CreateJobComeback201 = {
+  job: CreateJobComeback201Job;
+};
 
 export type GetJobCheckInParams = {
 tenant: string;

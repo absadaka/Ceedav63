@@ -26,3 +26,4 @@
 - [Vehicle check-in scope](vehicle-checkin-scope.md) — reference-led arrival form; prefill booking details; technician and bay belong in the next stage; approve design before integration.
 - [Service-job billing gates](service-job-billing-gates.md) — tracker and buttons must require a paid, current invoice for delivery; job status alone never proves payment.
 - [Quotation re-approval](quotation-reapproval.md) — item changes revoke approval, preserve the accepted snapshot, show differences, and require fresh consent before work.
+- [Job stage corrections](job-stage-corrections.md) — backward moves need confirmation and a named reason; invoice corrections are Owner/Admin-only; Delivered uses linked comebacks.

@@ -21,8 +21,12 @@ import { parseCheckIn } from "../lib/jobCheckIn.js";
 import { checkInvoiceNeedsSync } from "../services/invoiceSync.js";
 import { JobDeliveryBlocked, requirePaidDeliveryInvoice } from "../lib/jobDeliveryPolicy.js";
 import { approvalChanges, quotationItemsMatch, QuotationRevisionError, withJobQuoteRevision } from "../services/quotationRevision.js";
+import { UpdateJobStageBody } from "@workspace/api-zod";
+import { isBackwardMove, JobTransitionBlocked, parseComebackLink, requireStageTransition } from "../lib/jobTransitionPolicy.js";
+import jobComebacksRouter from "./jobComebacks.js";
 
 const router = Router();
+router.use(jobComebacksRouter);
 router.use("/:id/check-in", jobCheckInsRouter);
 const objectStorageService = new ObjectStorageService();
 
@@ -435,7 +439,8 @@ router.get("/:id", async (req, res) => {
       inspectionTechNote: (inspectionJob as any[])[0]?.technician_note ?? null,
       inspectionRef:      (inspectionJob as any[])[0]?.ref ?? null,
       checkIn: parseCheckIn(notes.find(note => note.type === "check_in")?.note),
-      techNotes: normalizedNotes.filter(note => note.type !== "report" && note.type !== "check_in" && note.type !== "quotation_revision"),
+      comebackLinks: notes.filter(note => note.type === "comeback_link").map(note => parseComebackLink(note.note)).filter(Boolean),
+      techNotes: normalizedNotes.filter(note => !["report", "check_in", "quotation_revision", "comeback_link"].includes(note.type)),
       reportNotes: normalizedNotes.filter(note => note.type === "report"),
       invoices: await (async () => {
         const invRows = await db
@@ -554,7 +559,7 @@ router.delete("/:id/notes/:noteId", async (req, res) => {
         eq(jobNotesTable.id, req.params.noteId),
         eq(jobNotesTable.job_id, req.params.id),
         eq(jobNotesTable.tenant_id, tenant.id),
-        not(eq(jobNotesTable.type, "check_in")),
+        not(inArray(jobNotesTable.type, ["check_in", "quotation_revision", "comeback_link"])),
       ))
       .returning();
 
@@ -843,14 +848,31 @@ router.post("/:id/status", async (req, res) => {
       .limit(1);
     if (!existing) return res.status(404).json({ error: "Job not found" });
 
-    const { status, note, changed_by, cancellation_note } = req.body as { status: JobStatus; note?: string; changed_by?: string; cancellation_note?: string };
+    const actor = (req as AuthRequest).user;
+    if (!actor) return res.status(401).json({ error: "Sign in required." });
+    const parsed = UpdateJobStageBody.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: "Invalid stage change details." });
+    const { status, note, cancellation_note, confirmed, expected_status } = parsed.data;
+    const changed_by = actor.id;
+    const [existingInvoice] = await db.select({ id: invoicesTable.id }).from(invoicesTable)
+      .where(and(eq(invoicesTable.job_id, existing.id), eq(invoicesTable.tenant_id, tenant.id))).limit(1);
+    const checkTransition = (from: string, invoiced: boolean) => requireStageTransition({
+      from, to: status, type: existing.type, role: actor.role, invoiced,
+      confirmed, reason: note, expectedStatus: expected_status,
+    });
+    checkTransition(existing.status, !!existingInvoice);
+    const rewinding = isBackwardMove(existing.status, status, existing.type);
 
     if (!VALID_STATUSES.includes(status)) {
       return res.status(400).json({ error: `Invalid status. Must be one of: ${VALID_STATUSES.join(", ")}` });
     }
 
     if (existing.status === "new" && status !== "cancelled" && existing.type !== "inspection" && existing.type !== "quick_repair") {
-      return res.status(409).json({ error: "Complete the vehicle check-in form before moving this service job.", code: "check_in_required" });
+      const [signed] = await db.select({ note: jobNotesTable.note }).from(jobNotesTable).where(and(
+        eq(jobNotesTable.job_id, existing.id), eq(jobNotesTable.tenant_id, tenant.id), eq(jobNotesTable.type, "check_in"))).limit(1);
+      if (status !== "waiting" || !parseCheckIn(signed?.note)) {
+        return res.status(409).json({ error: "Complete the vehicle check-in form before moving this service job.", code: "check_in_required" });
+      }
     }
 
     if (status === "in_progress" && existing.status === "qc" && existing.type !== "quick_repair") {
@@ -870,13 +892,13 @@ router.post("/:id/status", async (req, res) => {
       updated_at: now,
     };
 
-    if (status === "in_progress" && !existing.status.includes("in_progress")) {
+    if (!rewinding && status === "in_progress" && !existing.status.includes("in_progress")) {
       updates.started_at = now;
     }
-    if (status === "completed") {
+    if (!rewinding && status === "completed") {
       updates.completed_at = now;
     }
-    if (status === "qc") {
+    if (!rewinding && status === "qc") {
       updates.qc_at = now;
       if (changed_by) updates.qc_by = changed_by;
 
@@ -918,6 +940,12 @@ router.post("/:id/status", async (req, res) => {
     }
 
     const job = await db.transaction(async tx => {
+      const [current] = await tx.select().from(jobsTable)
+        .where(and(eq(jobsTable.id, existing.id), eq(jobsTable.tenant_id, tenant.id))).for("update");
+      if (!current) throw new JobTransitionBlocked("Job not found.", "job_not_found", 404);
+      const [currentInvoice] = await tx.select({ id: invoicesTable.id }).from(invoicesTable)
+        .where(and(eq(invoicesTable.job_id, existing.id), eq(invoicesTable.tenant_id, tenant.id))).limit(1);
+      checkTransition(current.status, !!currentInvoice);
       if (existing.type === "service_job" && status === "in_progress") {
         const [lockedJob] = await tx.select().from(jobsTable)
           .where(and(eq(jobsTable.id, existing.id), eq(jobsTable.tenant_id, tenant.id))).for("update");
@@ -941,15 +969,15 @@ router.post("/:id/status", async (req, res) => {
       const [updated] = await tx.update(jobsTable).set(updates as any)
         .where(and(eq(jobsTable.id, req.params.id), eq(jobsTable.tenant_id, tenant.id))).returning();
       await tx.insert(jobStatusHistoryTable).values({
-        job_id: updated.id, tenant_id: tenant.id, from_status: existing.status as any,
-        to_status: status, note: note ?? null, changed_by: changed_by ?? null,
+        job_id: updated.id, tenant_id: tenant.id, from_status: current.status as any,
+        to_status: status, note: note?.trim() ?? null, changed_by,
       });
       return updated;
     });
 
     // When marking as completed with a note, also save it as a report job_note
     // so it appears in the invoice "Job Report" section.
-    if (status === "completed" && note?.trim()) {
+    if (!rewinding && status === "completed" && note?.trim()) {
       await db.insert(jobNotesTable).values({
         job_id:    job.id,
         tenant_id: tenant.id,
@@ -959,7 +987,7 @@ router.post("/:id/status", async (req, res) => {
       });
     }
 
-    if (status === "completed" && existing.status !== "completed") {
+    if (!rewinding && status === "completed" && existing.status !== "completed") {
       await notifyCustomerEvent({
         event: "vehicle_ready", kind: "job", id: job.id, tenantId: tenant.id,
         version: job.completed_at?.toISOString() ?? now.toISOString(),
@@ -968,7 +996,7 @@ router.post("/:id/status", async (req, res) => {
 
     // Notify customer on meaningful status changes (gated by tenant_settings.notifications.job_status)
     // The dedicated vehicle_ready notification owns completed, avoiding duplicate collection messages.
-    if (status !== "completed" && NOTIFIABLE_JOB_STATUSES.has(status) && status !== existing.status && job.client_id) {
+    if (!rewinding && status !== "completed" && NOTIFIABLE_JOB_STATUSES.has(status) && status !== existing.status && job.client_id) {
       const [client] = await db
         .select({ name: clientsTable.name, phone: clientsTable.phone, whatsapp: clientsTable.whatsapp })
         .from(clientsTable)
@@ -1010,6 +1038,7 @@ router.post("/:id/status", async (req, res) => {
 
     return res.json({ job });
   } catch (err) {
+    if (err instanceof JobTransitionBlocked) return res.status(err.status).json({ error: err.message, code: err.code });
     if (err instanceof QuotationRevisionError) return res.status(err.status).json({ error: err.message, code: "quotation_reapproval_required" });
     if (err instanceof JobDeliveryBlocked) return res.status(409).json({ error: err.message, code: err.code });
     console.error("POST /jobs/:id/status", err);

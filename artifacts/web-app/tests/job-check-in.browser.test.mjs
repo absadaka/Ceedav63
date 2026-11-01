@@ -8,7 +8,7 @@ import { once } from "node:events";
 // Never accepts a production URL, and removes only the job this test creates.
 const drawnSignature = process.env.CHECK_IN_SIGNATURE_MODE === "drawn";
 test(`real service-job check-in persists with ${drawnSignature ? "drawn" : "typed"} signature and cannot change fetched identity`, {
-  skip: process.env.RUN_CHECK_IN_E2E !== "1", timeout: process.env.RUN_QUOTE_REVISION_E2E === "1" ? 240_000 : 90_000,
+  skip: process.env.RUN_CHECK_IN_E2E !== "1", timeout: process.env.RUN_STAGE_POLICY_E2E === "1" ? 300_000 : process.env.RUN_QUOTE_REVISION_E2E === "1" ? 240_000 : 90_000,
 }, async () => {
   const origin = "http://localhost:80";
   const login = await fetch(`${origin}/api/auth/login`, {
@@ -33,7 +33,7 @@ test(`real service-job check-in persists with ${drawnSignature ? "drawn" : "type
   assert.equal(created.status, 201);
   const jobId = created.data.job.id;
   const profile = await mkdtemp("/tmp/ceeda-check-in-test-");
-  let browser, socket, deliveryInvoiceId, revisionQuoteId;
+  let browser, socket, deliveryInvoiceId, revisionQuoteId, comebackId;
   try {
     assert.equal((await api(`jobs/${jobId}/status`, "POST", { status: "waiting" })).status, 409, "Cannot bypass check-in form");
     const options = await api(`jobs/${jobId}/check-in`);
@@ -229,7 +229,7 @@ test(`real service-job check-in persists with ${drawnSignature ? "drawn" : "type
       };
       await approve();
       assert.equal((await api(`jobs/${jobId}/status`, "POST", { status: "in_progress" })).status, 200);
-      assert.equal((await api(`jobs/${jobId}/status`, "POST", { status: "on_hold" })).status, 200);
+      assert.equal((await api(`jobs/${jobId}/status`, "POST", { status: "on_hold", confirmed: true, expected_status: "in_progress", note: "Fictional inspection revision" })).status, 200);
       const added = await add("Fictional added zero-price item", "0");
       let revised = await getDraft();
       assert.equal(revised.parts.length, 3);
@@ -240,7 +240,7 @@ test(`real service-job check-in persists with ${drawnSignature ? "drawn" : "type
       assert.equal(await evaluate(`document.body.innerText.includes('Fictional added zero-price item')`), true);
       await approve();
       assert.equal((await api(`jobs/${jobId}/status`, "POST", { status: "in_progress" })).status, 200, "New explicit approval allows work");
-      assert.equal((await api(`jobs/${jobId}/status`, "POST", { status: "on_hold" })).status, 200);
+      assert.equal((await api(`jobs/${jobId}/status`, "POST", { status: "on_hold", confirmed: true, expected_status: "in_progress", note: "Fictional inspection revision" })).status, 200);
       for (const patch of [{ qty: "2" }, { unit_price: "25" }, { description: "Fictional revised item", unit_price: "26" }]) {
         assert.equal((await api(`jobs/${jobId}/parts/${added.id}`, "PATCH", patch)).status, 200);
         revised = await getDraft();
@@ -273,6 +273,34 @@ test(`real service-job check-in persists with ${drawnSignature ? "drawn" : "type
     }
     // Reproduce Work Done -> tracker Delivered with no invoice.
     assert.equal((await api(`jobs/${jobId}/status`, "POST", { status: "completed", note: "Fictional regression work completed" })).status, 200);
+    if (process.env.RUN_STAGE_POLICY_E2E === "1") {
+      const before = (await api(`jobs/${jobId}`)).data;
+      const noReason = await api(`jobs/${jobId}/status`, "POST", { status: "on_hold" });
+      assert.equal(noReason.status, 409);
+      assert.equal(noReason.data.code, "backward_confirmation_required");
+      assert.equal((await api(`jobs/${jobId}/status`, "POST", {
+        status: "on_hold", confirmed: true, note: "Fictional stale review", expected_status: "in_progress",
+      })).data.code, "stage_changed");
+      assert.equal((await api(`jobs/${jobId}`)).data.statusHistory.length, before.statusHistory.length);
+      await reload();
+      await until(`!!document.querySelector('[aria-label="Go to Inspection"]')`);
+      await evaluate(`document.querySelector('[aria-label="Go to Inspection"]').click()`);
+      await until(`!!document.querySelector('#backward-reason')`);
+      assert.equal(await evaluate(`[...document.querySelectorAll('[role=dialog] button')].find(b=>b.textContent==='Confirm backward move').disabled`), true);
+      await evaluate(`[...document.querySelectorAll('[role=dialog] button')].find(b=>b.textContent==='Cancel').click()`);
+      assert.equal((await api(`jobs/${jobId}`)).data.job.status, "completed", "Cancel makes no stage change");
+      await evaluate(`document.querySelector('[aria-label="Go to Inspection"]').click()`);
+      await until(`!!document.querySelector('#backward-reason')`);
+      await evaluate(`(()=>{const field=document.querySelector('#backward-reason');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,'Fictional return to inspect the leak');field.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+      await evaluate(`[...document.querySelectorAll('[role=dialog] button')].find(b=>b.textContent==='Confirm backward move').click()`);
+      await until(`!document.querySelector('#backward-reason')`);
+      const moved = (await api(`jobs/${jobId}`)).data;
+      assert.equal(moved.job.status, "on_hold");
+      assert.equal(moved.statusHistory.at(-1).changed_by_name, auth.user.name);
+      assert.equal(moved.statusHistory.at(-1).note, "Fictional return to inspect the leak");
+      assert.equal(await evaluate(`document.body.innerText.includes('Fictional return to inspect the leak')`), true);
+      assert.equal((await api(`jobs/${jobId}/status`, "POST", { status: "completed" })).status, 200);
+    }
     await reload();
     await until(`!!document.querySelector('[aria-label="Go to Delivered"]')`);
     await evaluate(`document.querySelector('[aria-label="Go to Delivered"]').click()`);
@@ -310,6 +338,79 @@ test(`real service-job check-in persists with ${drawnSignature ? "drawn" : "type
     unchanged = await api(`jobs/${jobId}`);
     assert.equal(unchanged.data.job.status, "completed");
     assert.equal(unchanged.data.statusHistory.some(row => row.to_status === "delivered"), false);
+    if (process.env.RUN_STAGE_POLICY_E2E === "1") {
+      const technicianLogin = await fetch(`${origin}/api/auth/login`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "technician@preview.invalid", password: "PreviewOnly!2026", tenantSlug: "demo-workshop" }),
+      });
+      assert.equal(technicianLogin.status, 200);
+      const technicianAuth = await technicianLogin.json();
+      const tech = async (path, body) => {
+        const response = await fetch(`${origin}/api/${path}?tenant=demo-workshop`, {
+          method: "POST", headers: { ...headers, "x-session-token": technicianAuth.sessionToken }, body: JSON.stringify(body),
+        });
+        return { status: response.status, data: await response.json() };
+      };
+      const before = (await api(`jobs/${jobId}`)).data;
+      assert.equal((await tech(`jobs/${jobId}/status`, {
+        status: "on_hold", confirmed: true, expected_status: "completed", note: "Fictional unauthorized correction",
+      })).status, 403);
+      assert.equal((await api(`jobs/${jobId}`)).data.statusHistory.length, before.statusHistory.length);
+      const ownerCorrection = await api(`jobs/${jobId}/status`, "POST", {
+        status: "on_hold", confirmed: true, expected_status: "completed", note: "Fictional manager correction after invoicing",
+        changed_by: technicianAuth.user.id,
+      });
+      assert.equal(ownerCorrection.status, 200, JSON.stringify(ownerCorrection.data));
+      const audit = (await api(`jobs/${jobId}`)).data.statusHistory.at(-1);
+      assert.equal(audit.changed_by_name, auth.user.name, "Ignore caller-supplied staff identity");
+      assert.equal((await api(`jobs/${jobId}/status`, "POST", { status: "completed" })).status, 200);
+      const invoice = (await api(`invoices/${deliveryInvoiceId}`)).data.invoice;
+      const due = Number(invoice.total) - Number(invoice.paid_amount ?? 0) - Number(invoice.advance_from_quotation ?? 0);
+      assert.ok(due > 0, "Fictional invoice must have a real balance to test paid delivery");
+      const payment = await api(`invoices/${deliveryInvoiceId}/payments`, "POST", { amount: String(due), method: "cash", note: "Fictional comeback regression payment" });
+      assert.equal(payment.status, 201, JSON.stringify(payment.data));
+      assert.equal((await api(`jobs/${jobId}/status`, "POST", { status: "delivered" })).status, 200);
+      const closed = (await api(`jobs/${jobId}`)).data;
+      assert.equal(closed.invoices[0].status, "paid");
+      const immutableInvoice = (await api(`invoices/${deliveryInvoiceId}`)).data.invoice;
+      assert.equal((await api(`jobs/${jobId}/status`, "POST", {
+        status: "on_hold", confirmed: true, expected_status: "delivered", note: "Fictional forbidden rewind",
+      })).data.code, "comeback_required");
+      assert.equal((await api(`jobs/${jobId}/status`, "POST", { status: "cancelled" })).data.code, "comeback_required");
+      assert.equal((await api(`jobs/${jobId}`)).data.statusHistory.length, closed.statusHistory.length);
+      assert.equal((await tech(`jobs/${jobId}/comeback`, { confirmed: true, reason: "Fictional unauthorized comeback" })).status, 403);
+      assert.equal((await api(`jobs/${jobId}/comeback`, "POST", { confirmed: true, reason: "   " })).status, 400);
+      await reload();
+      await until(`!!document.querySelector('[aria-label="Go to Inspection"]')`);
+      await evaluate(`document.querySelector('[aria-label="Go to Inspection"]').click()`);
+      await until(`!!document.querySelector('#comeback-reason')`);
+      assert.equal(await evaluate(`[...document.querySelectorAll('[role=dialog] button')].find(b=>b.textContent==='Create comeback job').disabled`), true);
+      await evaluate(`[...document.querySelectorAll('[role=dialog] button')].find(b=>b.textContent==='Cancel').click()`);
+      await evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Reopen as comeback').click()`);
+      await until(`!!document.querySelector('#comeback-reason')`);
+      await evaluate(`(()=>{const field=document.querySelector('#comeback-reason');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,'Fictional leak returned after collection');field.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+      await evaluate(`[...document.querySelectorAll('[role=dialog] button')].find(b=>b.textContent==='Create comeback job').click()`);
+      await until(`location.pathname !== '/jobs/${jobId}' && !document.querySelector('#comeback-reason')`);
+      comebackId = await evaluate(`location.pathname.split('/').at(-1)`);
+      await until(`document.body.innerText.includes('Comeback for')`);
+      const child = (await api(`jobs/${comebackId}`)).data;
+      assert.equal(child.job.status, "new");
+      assert.equal(child.job.client_id, closed.job.client_id);
+      assert.equal(child.job.vehicle_id, closed.job.vehicle_id);
+      assert.equal(child.quotation, null);
+      assert.equal(child.invoices.length, 0);
+      assert.equal(child.checkIn, null);
+      assert.equal(child.parts.length, 0);
+      assert.equal(child.comebackLinks[0].jobId, jobId);
+      const original = (await api(`jobs/${jobId}`)).data;
+      assert.equal(original.job.status, "delivered");
+      assert.equal(original.comebackLinks[0].jobId, comebackId);
+      assert.deepEqual((await api(`invoices/${deliveryInvoiceId}`)).data.invoice, immutableInvoice, "Comeback must not change the original paid invoice");
+      assert.equal((await api(`jobs/${jobId}/comeback`, "POST", { reason: "Fictional double click", confirmed: true })).data.code, "comeback_exists");
+      await reload();
+      await until(`document.body.innerText.includes('Comeback for')`);
+      console.log("Backward clicks require confirmation and a named reason; invoiced roles are enforced; delivered jobs create a separate linked comeback without changing billing.");
+    }
     async function reload() {
       await evaluate(`window.__ceedaTestReload = true`);
       await page("Page.reload", { ignoreCache: true });
@@ -320,6 +421,7 @@ test(`real service-job check-in persists with ${drawnSignature ? "drawn" : "type
     socket?.close();
     if (browser) { const stopped = once(browser, "exit"); browser.kill(); await stopped; }
     await rm(profile, { recursive: true, force: true });
+    if (comebackId) await api(`jobs/${comebackId}`, "DELETE");
     if (deliveryInvoiceId) await api(`invoices/${deliveryInvoiceId}`, "DELETE");
     if (revisionQuoteId) await api(`quotations/${revisionQuoteId}`, "DELETE");
     await api(`jobs/${jobId}`, "DELETE");

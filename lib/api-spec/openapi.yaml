@@ -11,6 +11,55 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /jobs/{id}/status:
+    post:
+      operationId: updateJobStage
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: tenant, in: query, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/JobStageInput" }
+      responses:
+        "200": { description: Stage updated and authenticated actor recorded }
+        "400": { description: Invalid input }
+        "401": { description: Sign in required }
+        "403": { description: Role does not allow this backward move }
+        "404": { description: Job not found }
+        "409": { description: "Confirmation required, stale stage, closed job, or workflow gate" }
+  /jobs/{id}/comeback:
+    post:
+      operationId: createJobComeback
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: tenant, in: query, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/JobComebackInput" }
+      responses:
+        "201":
+          description: Separate linked comeback created; original billing and delivery unchanged
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job]
+                properties:
+                  job:
+                    type: object
+                    required: [id, ref]
+                    properties:
+                      id: { type: string, format: uuid }
+                      ref: { type: string }
+        "400": { description: Confirmation and reason required }
+        "401": { description: Sign in required }
+        "403": { description: Owner or Admin required }
+        "404": { description: Job not found }
+        "409": { description: Not delivered or an active comeback already exists }
   /jobs/{id}/check-in:
     get:
       operationId: getJobCheckIn
@@ -125,6 +174,23 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    JobStageInput:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [new, waiting, on_hold, qc, in_progress, waiting_parts, completed, invoiced, paid, delivered, cancelled]
+        note: { type: string, maxLength: 2000 }
+        confirmed: { type: boolean }
+        expected_status: { type: string }
+        cancellation_note: { type: string, maxLength: 2000 }
+    JobComebackInput:
+      type: object
+      required: [reason, confirmed]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 2000 }
+        confirmed: { type: boolean, const: true }
     WebsiteVisitorInput:
       type: object
       additionalProperties: false
