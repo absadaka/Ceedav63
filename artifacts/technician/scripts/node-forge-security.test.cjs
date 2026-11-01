@@ -37,8 +37,9 @@ function signatureFor(algorithmChildren, extraOuterChildren = []) {
   return pki.rsa.encrypt(asn1.toDer(info).getBytes(), privateKey, 0x01);
 }
 
-test("Expo CLI and certificate signing resolve the same patched forge", () => {
+test("Expo CLI and certificate signing resolve the same upstream-fixed forge", () => {
   assert.equal(certificateRequire.resolve("node-forge"), cliRequire.resolve("node-forge"));
+  assert.equal(cliRequire("node-forge/package.json").version, "1.4.2");
 });
 
 test("accepts valid SHA-256 DigestInfo with NULL parameters", () => {
