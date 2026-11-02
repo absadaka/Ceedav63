@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { selectedChannels, sendDocumentChannel, documentHistory } from "../lib/documentMessages";
 import { sql, eq, and, desc, asc, ilike, or, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
@@ -953,27 +954,23 @@ router.post("/:id/sync", async (req, res) => {
 ─────────────────────────────────────────────────────────────────────────── */
 router.post("/:id/send", async (req, res) => {
   try {
-    const requested = req.body?.channels;
-    if (requested !== undefined && (typeof requested !== "object" || requested === null || Array.isArray(requested)
-      || Object.keys(requested).some((key) => !["email", "whatsapp"].includes(key))
-      || (requested.email !== true && requested.whatsapp !== true))) {
-      return res.status(400).json({ error: "Select email or WhatsApp; SMS is not supported" });
-    }
-    const channels = requested ?? { email: true, whatsapp: true };
+    const channels = selectedChannels(req.body);
+    if (!channels) return res.status(400).json({ error: 'Select channels as ["whatsapp", "email"]; at least one is required' });
     const slug   = (req.query.tenant as string) ?? "demo-workshop";
     const tenant = await resolveTenant(slug);
     if (!tenant) return res.status(404).json({ error: "Tenant not found" });
 
-    const [inv] = await db.update(invoicesTable)
-      .set({ status: "sent", sent_at: new Date(), updated_at: new Date() })
+    const [inv] = await db.select().from(invoicesTable)
       .where(and(eq(invoicesTable.id, req.params.id), eq(invoicesTable.tenant_id, tenant.id)))
-      .returning();
+      .limit(1);
 
     if (!inv) return res.status(404).json({ error: "Invoice not found" });
+    if (inv.status === "void") return res.status(409).json({ error: "Void invoices cannot be sent" });
+    const context = { tenantId: tenant.id, documentType: "invoice" as const, documentId: inv.id };
 
     const [client] = inv.client_id
       ? await db.select({ name: clientsTable.name, email: clientsTable.email, phone: clientsTable.phone, whatsapp: clientsTable.whatsapp })
-          .from(clientsTable).where(eq(clientsTable.id, inv.client_id)).limit(1)
+          .from(clientsTable).where(and(eq(clientsTable.id, inv.client_id), eq(clientsTable.tenant_id, tenant.id))).limit(1)
       : [null];
 
     let emailResult = null;
@@ -990,7 +987,7 @@ router.post("/:id/send", async (req, res) => {
       if (v) vehicleInfo = [v.make, v.model, v.plate].filter(Boolean).join(" ");
     }
 
-    if (!inv.stripe_payment_url) {
+    if (!inv.stripe_payment_url && inv.status !== "paid") {
       const sendAdvance = parseFloat(inv.advance_from_quotation ?? "0");
       const sendBalance = Math.max(0, parseFloat(inv.total ?? "0") - sendAdvance);
       const totalCents = Math.round(sendBalance * 100);
@@ -1046,16 +1043,16 @@ router.post("/:id/send", async (req, res) => {
         jobReport: jobReportNotes.length > 0 ? jobReportNotes : undefined,
         advanceFromQuotation: inv.advance_from_quotation ?? undefined,
       });
-      emailResult = await sendEmail({
-        to: client.email,
+      emailResult = await sendDocumentChannel(context, "email", client.email, () => sendEmail({
+        to: client.email!,
         subject: `Invoice ${inv.ref} from ${tenant.name}`,
         html,
         tenantId: tenant.id,
         shopName: tenant.name,
-      });
+      }));
     }
 
-    let whatsappResult: Awaited<ReturnType<typeof sendWhatsApp>> | null = null;
+    let whatsappResult: Awaited<ReturnType<typeof sendDocumentChannel>> | null = null;
     if (channels.whatsapp && (client?.whatsapp || client?.phone)) {
       const smsBody = invoiceSmsBody({
         shopName: tenant.name,
@@ -1082,10 +1079,20 @@ router.post("/:id/send", async (req, res) => {
         relatedType: "invoice" as const,
         relatedId: inv.id,
       };
-        whatsappResult = await sendWhatsApp(meta);
+        whatsappResult = await sendDocumentChannel(context, "whatsapp", meta.to, () => sendWhatsApp(meta));
     }
 
+    if (channels.email && !emailResult) emailResult = await sendDocumentChannel(context, "email", null, async () => ({ success: false }));
+    if (channels.whatsapp && !whatsappResult) whatsappResult = await sendDocumentChannel(context, "whatsapp", null, async () => ({ success: false }));
+    if (emailResult?.success || whatsappResult?.success) {
+      const [updated] = await db.update(invoicesTable).set({
+        status: sql`CASE WHEN ${invoicesTable.status} = 'draft' THEN 'sent'::invoice_status ELSE ${invoicesTable.status} END`,
+        sent_at: new Date(), updated_at: new Date(),
+      }).where(and(eq(invoicesTable.id, inv.id), eq(invoicesTable.tenant_id, tenant.id))).returning();
+      Object.assign(inv, updated);
+    }
     return res.json({
+      results: [whatsappResult, emailResult].filter(Boolean),
       invoice: inv, emailSent: emailResult?.success ?? false,
       whatsappSent: whatsappResult?.success ?? false,
       whatsappError: channels.whatsapp && !whatsappResult
@@ -1096,6 +1103,17 @@ router.post("/:id/send", async (req, res) => {
     console.error("POST /invoices/:id/send", err);
     return res.status(500).json({ error: "Internal server error" });
   }
+});
+
+router.get("/:id/sent-history", async (req, res) => {
+  try {
+    const tenant = await resolveTenant((req.query.tenant as string) ?? "demo-workshop");
+    if (!tenant) return res.status(404).json({ error: "Tenant not found" });
+    const [document] = await db.select({ id: invoicesTable.id }).from(invoicesTable)
+      .where(and(eq(invoicesTable.id, req.params.id), eq(invoicesTable.tenant_id, tenant.id))).limit(1);
+    if (!document) return res.status(404).json({ error: "Invoice not found" });
+    return res.json(await documentHistory({ tenantId: tenant.id, documentType: "invoice", documentId: document.id }));
+  } catch { return res.status(500).json({ error: "Could not load sent history" }); }
 });
 
 /* ──────────────────────────────────────────────────────────────────────────

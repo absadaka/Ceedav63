@@ -26,3 +26,9 @@ Automated customer-email queues must not be populated or drained by development/
 **Why:** This project uses an external Supabase database shared with production; a preview-created pending message could otherwise be delivered to a real customer by a later production worker.
 
 **How to apply:** Keep production gating at both enqueue and delivery boundaries. Timed reminders also need an always-on worker or a separate scheduled runner: Autoscale traffic-driven wakeups do not guarantee a reminder deadline. Do not replace the live web app with a non-HTTP scheduled deployment.
+
+Document sharing must send only the explicitly selected Email and/or WhatsApp channels, never implicitly default to both. Each selected channel gets its own outcome and persistent attempt history, including missing recipients and provider failures.
+
+**Why:** The user requested channel-specific Share behaviour, a combined partial-success toast, and “Sent history” on invoice and quotation pages.
+
+**How to apply:** Require channel selection at the API boundary as well as in every caller. Store the attempt before contacting the provider. “Sent” means provider acceptance, not confirmed delivery or reading. Keep uncertain attempts pending rather than automatically retrying and risking duplicate customer messages. Sharing must not reset a paid invoice or an approved quotation.

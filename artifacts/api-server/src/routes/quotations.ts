@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { selectedChannels, sendDocumentChannel, documentHistory } from "../lib/documentMessages";
 import { sql, eq, and, or, desc, ilike, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
@@ -1221,28 +1222,24 @@ ${quotation.notes ? `<div style="margin-top:24px;padding:14px 16px;background:#f
 /* ─── POST /quotations/:id/send ───────────────────────────────────────────── */
 router.post("/:id/send", async (req, res) => {
   try {
-    const requested = req.body?.channels;
-    if (requested !== undefined && (typeof requested !== "object" || requested === null || Array.isArray(requested)
-      || Object.keys(requested).some((key) => !["email", "whatsapp"].includes(key))
-      || (requested.email !== true && requested.whatsapp !== true))) {
-      return res.status(400).json({ error: "Select email or WhatsApp; SMS is not supported" });
-    }
-    const channels = requested ?? { email: true, whatsapp: true };
+    const channels = selectedChannels(req.body);
+    if (!channels) return res.status(400).json({ error: 'Select channels as ["whatsapp", "email"]; at least one is required' });
     const slug   = (req.query.tenant as string) ?? "demo-workshop";
     const tenant = await resolveTenant(slug);
     if (!tenant) return res.status(404).json({ error: "Tenant not found" });
 
     const [quotation] = await db
       .update(quotationsTable)
-      .set({ status: "sent", sent_at: new Date(), updated_at: new Date() })
+      .set({ sent_at: sql`COALESCE(${quotationsTable.sent_at}, ${new Date()})`, updated_at: new Date() })
       .where(and(eq(quotationsTable.id, req.params.id), eq(quotationsTable.tenant_id, tenant.id)))
       .returning();
 
     if (!quotation) return res.status(404).json({ error: "Quotation not found" });
+    const context = { tenantId: tenant.id, documentType: "quotation" as const, documentId: quotation.id };
 
     const [client] = quotation.client_id
       ? await db.select({ name: clientsTable.name, email: clientsTable.email, phone: clientsTable.phone, whatsapp: clientsTable.whatsapp })
-          .from(clientsTable).where(eq(clientsTable.id, quotation.client_id)).limit(1)
+          .from(clientsTable).where(and(eq(clientsTable.id, quotation.client_id), eq(clientsTable.tenant_id, tenant.id))).limit(1)
       : [null];
 
     let emailResult = null;
@@ -1291,16 +1288,16 @@ router.post("/:id/send", async (req, res) => {
         advanceType: quotation.advance_type ?? undefined,
         advanceAmount: quotation.advance_amount ?? undefined,
       });
-      emailResult = await sendEmail({
-        to: client.email,
+      emailResult = await sendDocumentChannel(context, "email", client.email, () => sendEmail({
+        to: client.email!,
         subject: `Quotation ${quotation.ref} from ${tenant.name ?? "Workshop"}`,
         html,
         tenantId: tenant.id,
         shopName: tenant.name ?? "Workshop",
-      });
+      }));
     }
 
-    let whatsappResult: Awaited<ReturnType<typeof sendWhatsApp>> | null = null;
+    let whatsappResult: Awaited<ReturnType<typeof sendDocumentChannel>> | null = null;
     if (channels.whatsapp && (client?.whatsapp || client?.phone)) {
       const smsBody = quotationSmsBody({
         shopName: tenant.name ?? "Workshop",
@@ -1324,11 +1321,21 @@ router.post("/:id/send", async (req, res) => {
         relatedType: "quotation" as const,
         relatedId: quotation.id,
       };
-      whatsappResult = await sendWhatsApp(meta);
+      whatsappResult = await sendDocumentChannel(context, "whatsapp", meta.to, () => sendWhatsApp(meta));
     }
 
+    if (channels.email && !emailResult) emailResult = await sendDocumentChannel(context, "email", null, async () => ({ success: false }));
+    if (channels.whatsapp && !whatsappResult) whatsappResult = await sendDocumentChannel(context, "whatsapp", null, async () => ({ success: false }));
+    if (emailResult?.success || whatsappResult?.success) {
+      const [updated] = await db.update(quotationsTable).set({
+        status: sql`CASE WHEN ${quotationsTable.status} = 'draft' THEN 'sent'::quote_status ELSE ${quotationsTable.status} END`,
+        updated_at: new Date(),
+      }).where(and(eq(quotationsTable.id, quotation.id), eq(quotationsTable.tenant_id, tenant.id), eq(quotationsTable.sent_at, quotation.sent_at!))).returning();
+      Object.assign(quotation, updated);
+    }
     res.json({
-      quotation, sent: true, emailSent: emailResult?.success ?? false,
+      results: [whatsappResult, emailResult].filter(Boolean),
+      quotation, sent: Boolean(emailResult?.success || whatsappResult?.success), emailSent: emailResult?.success ?? false,
       whatsappSent: whatsappResult?.success ?? false,
       whatsappError: channels.whatsapp && !whatsappResult
         ? "Customer has no WhatsApp or phone number"
@@ -1338,6 +1345,17 @@ router.post("/:id/send", async (req, res) => {
     console.error("POST /quotations/:id/send", e);
     res.status(500).json({ error: e.message });
   }
+});
+
+router.get("/:id/sent-history", async (req, res) => {
+  try {
+    const tenant = await resolveTenant((req.query.tenant as string) ?? "demo-workshop");
+    if (!tenant) return res.status(404).json({ error: "Tenant not found" });
+    const [document] = await db.select({ id: quotationsTable.id }).from(quotationsTable)
+      .where(and(eq(quotationsTable.id, req.params.id), eq(quotationsTable.tenant_id, tenant.id))).limit(1);
+    if (!document) return res.status(404).json({ error: "Quotation not found" });
+    return res.json(await documentHistory({ tenantId: tenant.id, documentType: "quotation", documentId: document.id }));
+  } catch { return res.status(500).json({ error: "Could not load sent history" }); }
 });
 
 /* ─── POST /quotations/:id/approve ───────────────────────────────────────── */

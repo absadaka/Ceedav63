@@ -71,6 +71,13 @@
       "when": 1791072000000,
       "tag": "0009_add_slack_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1793620800000,
+      "tag": "0010_add_message_log",
+      "breakpoints": true
     }
   ]
 }

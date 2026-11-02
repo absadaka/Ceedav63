@@ -29,6 +29,7 @@ import {
 import { cn }        from "@/lib/utils";
 import { statusClass } from "@/lib/status";
 import { toast }     from "sonner";
+import { DocumentShareButton, SentHistory } from "@/components/DocumentMessaging";
 import InvoiceDrawer from "@/components/InvoiceDrawer";
 
 import { getTenantSlug } from "@/lib/tenant";
@@ -294,21 +295,6 @@ export default function InvoiceDetailPage() {
     staleTime: 10_000,
   });
 
-  const sendMutation = useMutation({
-    mutationFn: () => fetch(`${API}/api/invoices/${id}/send?tenant=${TENANT}`, { method: "POST" })
-      .then(r => { if (!r.ok) throw new Error(); return r.json(); }),
-    onSuccess: (result) => {
-      qc.invalidateQueries({ queryKey: ["invoice", id] });
-      qc.invalidateQueries({ queryKey: ["invoices"] });
-      if (result.emailSent || result.whatsappSent) {
-        toast.success(result.whatsappSent ? "Invoice accepted by WhatsApp" : "Invoice emailed to customer");
-      } else {
-        toast.error(result.whatsappError ?? "Invoice was not delivered to any channel");
-      }
-      if (result.whatsappError && result.emailSent) toast.error(`WhatsApp not sent: ${result.whatsappError}`);
-    },
-    onError: () => toast.error("Failed to update status"),
-  });
 
   const voidMutation = useMutation({
     mutationFn: () => fetch(`${API}/api/invoices/${id}/void?tenant=${TENANT}`, { method: "POST" })
@@ -425,6 +411,7 @@ export default function InvoiceDetailPage() {
       </button>
 
       {/* Header */}
+      <SentHistory kind="invoice" id={invoice.id} />
       <div className="flex items-start justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
@@ -457,10 +444,8 @@ export default function InvoiceDetailPage() {
               <CreditCard className="w-3.5 h-3.5" />Record payment
             </Button>
           )}
-          {invoice.status === "draft" && (
-            <Button size="sm" variant="outline" className="gap-1.5" onClick={() => sendMutation.mutate()} disabled={sendMutation.isPending}>
-              <Send className="w-3.5 h-3.5" />{sendMutation.isPending ? "Marking…" : "Mark sent"}
-            </Button>
+          {!isVoid && (
+            <DocumentShareButton kind="invoice" id={invoice.id} />
           )}
           {!isPaid && !isVoid && (
             <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setSendOpen(true)}>

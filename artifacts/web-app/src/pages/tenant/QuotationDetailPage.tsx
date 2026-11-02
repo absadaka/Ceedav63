@@ -25,6 +25,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
+import { DocumentShareButton, SentHistory } from "@/components/DocumentMessaging";
 import QuotationDrawer, { type QuotationRow } from "@/components/QuotationDrawer";
 
 import { getTenantSlug } from "@/lib/tenant";
@@ -456,6 +457,7 @@ export default function QuotationDetailPage() {
   return (
     <div className="space-y-5">
       {/* Back + header */}
+      <SentHistory kind="quotation" id={qt.id} />
       <div className="grid grid-cols-3 items-center gap-4">
         {/* Left: back + ref */}
         <div className="flex items-start gap-3">
@@ -492,10 +494,8 @@ export default function QuotationDetailPage() {
 
         {/* Right: action buttons */}
         <div className="flex items-center justify-end gap-2">
-          {qt.status === "draft" && !isFinanceUser && (
-            <Button size="sm" className="gap-1.5" onClick={() => action.mutate({ act: "send" })} disabled={action.isPending}>
-              <Send className="w-3.5 h-3.5" />Send to customer
-            </Button>
+          {!isFinanceUser && (
+            <DocumentShareButton kind="quotation" id={qt.id} />
           )}
           {(qt.status === "sent" || qt.status === "viewed") && !isFinanceUser && (
             <>
