@@ -1,0 +1,42 @@
+---
+const { active = "" } = Astro.props;
+import Logo from "./Logo.astro";
+---
+<header class="site-header">
+  <div class="wrap bar">
+    <div class="left">
+      <Logo />
+      <nav class="main-nav" aria-label="Main">
+        <a href="/features">Features</a>
+        <a href="/solutions">Solutions</a>
+        <a href="/pricing">Pricing</a>
+        <a href="/blog" aria-current="page" class="on">Blog</a>
+        <a href="/demo">Book a demo</a>
+      </nav>
+    </div>
+    <div class="right">
+      <a class="btn ghost hide-sm" href="/auth">Sign in</a>
+      <a class="btn" href="https://getceeda.com">Try Ceeda Now »</a>
+      <details class="mobile-menu">
+        <summary aria-label="Open menu"><span></span><span></span><span></span></summary>
+        <nav aria-label="Main mobile">
+          <a href="/features">Features</a>
+          <a href="/solutions">Solutions</a>
+          <a href="/pricing">Pricing</a>
+          <a href="/blog">Blog</a>
+          <a href="/demo">Book a demo</a>
+          <a href="/auth">Sign in</a>
+        </nav>
+      </details>
+    </div>
+  </div>
+  <div class="subnav">
+    <div class="wrap subbar">
+      <span class="subbrand">The Ceeda Blog <span aria-hidden="true">»</span></span>
+      <nav aria-label="Blog">
+        <a href="/blog" class:list={{ on: active === "articles" }} aria-current={active === "articles" ? "page" : undefined}>Articles</a>
+        <a href="/blog/about" class:list={{ on: active === "about" }} aria-current={active === "about" ? "page" : undefined}>About</a>
+      </nav>
+    </div>
+  </div>
+</header>

@@ -1,0 +1,39 @@
+---
+import Base from "../../layouts/Base.astro";
+import Cta from "../../components/Cta.astro";
+import { SITE, LOGO } from "../../lib/site";
+const stages = ["New", "Checked-in", "Inspection", "Estimation", "Work Started", "Work Done", "Invoiced", "Delivered"];
+const description = "About the Ceeda Blog: practical advice for auto repair shop owners, built around Ceeda's 8-stage job flow from check-in to delivery.";
+const jsonld = [
+  { "@context": "https://schema.org", "@type": "AboutPage", name: "About the Ceeda Blog", url: SITE + "/blog/about", description,
+    publisher: { "@type": "Organization", name: "Ceeda", url: SITE, logo: { "@type": "ImageObject", url: LOGO } } },
+  { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
+    { "@type": "ListItem", position: 1, name: "Home", item: SITE + "/" },
+    { "@type": "ListItem", position: 2, name: "Blog", item: SITE + "/blog" },
+    { "@type": "ListItem", position: 3, name: "About", item: SITE + "/blog/about" } ] },
+];
+---
+<Base title="About the Ceeda Blog | Run your garage smarter" description={description} path="/blog/about" jsonld={jsonld} active="about">
+  <div class="article">
+    <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/blog">Blog</a></li><li aria-current="page">About</li></ol></nav>
+    <span class="pill">About</span>
+    <h1>A blog for people who fix cars for a living</h1>
+    <div class="prose">
+      <p>The Ceeda Blog is written for owners and service advisors of independent garages, body shops, tyre shops and quick-lube bays. Every article answers one practical question about running the shop: how to fill the booking diary, move cars through the bay faster, send estimates customers approve, and get paid on the day the car leaves.</p>
+      <h2 id="job-flow">The 8-stage job flow</h2>
+      <p>Ceeda tracks every vehicle through the same eight stages. Most of what we write maps onto one of them.</p>
+      <ol class="stages">{stages.map((s) => <li>{s}</li>)}</ol>
+      <p>When a car stalls between stages — waiting for an inspection, an approval or an invoice — the shop loses bay time and cash flow. Naming the stage makes the bottleneck visible.</p>
+      <h2 id="what-you-will-find">What you will find here</h2>
+      <ul>
+        <li><strong>Operations:</strong> check-in routines, inspection checklists, technician handovers.</li>
+        <li><strong>Customer experience:</strong> clearer estimates, status updates, fewer "is my car ready?" calls.</li>
+        <li><strong>Finance and invoicing:</strong> deposits, partial payments, chasing overdue invoices.</li>
+        <li><strong>Marketing and growth:</strong> repeat visits, service reminders, reviews.</li>
+      </ul>
+      <h2 id="our-approach">Our approach</h2>
+      <p>Short, specific and tested on real workshops. No filler. If a checklist or table explains it faster than a paragraph, we use the checklist.</p>
+    </div>
+    <Cta />
+  </div>
+</Base>

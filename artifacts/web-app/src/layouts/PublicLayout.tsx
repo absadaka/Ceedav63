@@ -165,9 +165,9 @@ function PublicNav() {
             <Link href="/pricing" className={navLinkClass(location === "/pricing")}>
               Pricing
             </Link>
-            <Link href="/blog" className={navLinkClass(location === "/blog")} data-testid="link-nav-blog">
+            <a href="/blog" className={navLinkClass(location === "/blog")} data-testid="link-nav-blog">
               Blog
-            </Link>
+            </a>
             <Link href="/demo" className={navLinkClass(location === "/demo")} data-testid="link-nav-demo">
               Book a demo
             </Link>
@@ -292,9 +292,9 @@ function PublicNav() {
           >
             Pricing
           </Link>
-          <Link href="/blog" className="block px-3 py-2.5 text-sm rounded-md text-foreground/80 hover:text-foreground hover:bg-muted" onClick={() => setMenuOpen(false)} data-testid="link-mobile-blog">
+          <a href="/blog" className="block px-3 py-2.5 text-sm rounded-md text-foreground/80 hover:text-foreground hover:bg-muted" onClick={() => setMenuOpen(false)} data-testid="link-mobile-blog">
             Blog
-          </Link>
+          </a>
           <Link href="/demo" className="block px-3 py-2.5 text-sm rounded-md text-foreground/80 hover:text-foreground hover:bg-muted" onClick={() => setMenuOpen(false)} data-testid="link-mobile-demo">
             Book a demo
           </Link>
@@ -413,13 +413,13 @@ function PublicFooter() {
             <ul className="space-y-3">
               {productLinks.map(([label, href]) => (
                 <li key={label}>
-                  <Link
+                  {href === "/blog" ? <a href={href} className="text-sm text-slate-400 hover:text-white transition-colors">{label}</a> : <Link
                     href={href}
                     onClick={() => window.scrollTo({ top: 0, left: 0, behavior: "auto" })}
                     className="text-sm text-slate-400 hover:text-white transition-colors"
                   >
                     {label}
-                  </Link>
+                  </Link>}
                 </li>
               ))}
             </ul>

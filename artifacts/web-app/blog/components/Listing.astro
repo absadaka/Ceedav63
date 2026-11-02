@@ -1,0 +1,54 @@
+---
+import Base from "../layouts/Base.astro";
+import Card from "./Card.astro";
+import { getPublished, getDrafts } from "../lib/posts";
+import { CATEGORIES, catSlug, SITE, LOGO } from "../lib/site";
+const { category } = Astro.props as { category?: string };
+const all = await getPublished();
+const posts = category ? all.filter((p) => p.data.category === category) : all;
+const drafts = category ? [] : await getDrafts();
+const path = category ? `/blog/category/${catSlug(category)}` : "/blog";
+const title = category ? `${category} articles | The Ceeda Blog` : "The Ceeda Blog | Run your garage smarter";
+const description = category
+  ? `Practical ${category.toLowerCase()} guides for auto repair shop owners, from the Ceeda team.`
+  : "Practical guides for auto repair shop owners on bookings, job flow, estimates, invoicing and growth.";
+const jsonld = [
+  { "@context": "https://schema.org", "@type": "Blog", name: "The Ceeda Blog", url: SITE + path, description,
+    publisher: { "@type": "Organization", name: "Ceeda", url: SITE, logo: { "@type": "ImageObject", url: LOGO } },
+    blogPost: posts.map((p) => ({ "@type": "BlogPosting", headline: p.data.title, url: `${SITE}/blog/${p.data.slug}`, datePublished: p.data.pubDate.toISOString().slice(0,10) })) },
+  { "@context": "https://schema.org", "@type": "Organization", name: "Ceeda", url: SITE, logo: LOGO, slogan: "Run your garage smarter." },
+];
+---
+<Base title={title} description={description} path={path} jsonld={jsonld} active="articles">
+  <section class="hero">
+    <div class="wrap">
+      <p class="eyebrow">The Ceeda Blog</p>
+      <h1>{category ?? "Run your garage smarter"}</h1>
+      <p class="sub">Practical guides for auto repair shop owners on bookings, job flow, estimates, invoicing and growth.</p>
+      {drafts.length > 0 && (
+        <div class="drafts" role="note">
+          <strong>Development preview only — drafts (never published)</strong>
+          <ul>{drafts.map((d) => <li><a href={`/blog/${d.data.slug}`}>{d.data.title}</a> ({d.data.category})</li>)}</ul>
+        </div>
+      )}
+    </div>
+  </section>
+  <div class="wrap">
+    <nav aria-label="Filter by category">
+      <ul class="filters">
+        <li><a href="/blog" aria-current={!category ? "page" : undefined}>All</a></li>
+        {CATEGORIES.map((c) => <li><a href={`/blog/category/${catSlug(c)}`} aria-current={category === c ? "page" : undefined}>{c}</a></li>)}
+      </ul>
+    </nav>
+    {posts.length > 0 ? (
+      <div class="grid">{posts.map((p) => <Card post={p} />)}</div>
+    ) : (
+      <div class="empty">
+        <p class="big" aria-hidden="true">»</p>
+        <h2>No articles {category ? `in ${category} ` : ""}yet</h2>
+        <p>We're writing practical guides for repair shop owners. The first ones land here soon.</p>
+        {category ? <a class="btn ghost" href="/blog">See all categories</a> : <a class="btn" href="/blog/about">About the blog</a>}
+      </div>
+    )}
+  </div>
+</Base>

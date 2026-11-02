@@ -1,0 +1,9 @@
+---
+import Listing from "../../../components/Listing.astro";
+import { CATEGORIES, catSlug } from "../../../lib/site";
+export function getStaticPaths() {
+  return CATEGORIES.map((c) => ({ params: { cat: catSlug(c) }, props: { category: c } }));
+}
+const { category } = Astro.props;
+---
+<Listing category={category} />
