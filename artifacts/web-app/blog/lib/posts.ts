@@ -27,6 +27,23 @@ export async function getRenderable(): Promise<Post[]> {
   return posts;
 }
 
+export function countWords(body = ""): number {
+  return body.replace(/<[^>]+>/g, " ").replace(/!\[[^\]]*\]\([^)]*\)/g, " ").replace(/[#>*_|\[\]()`]/g, " ").replace(/(^|\s)(-{1,3}|\d+\.|:?-+:?)(?=\s)/g, " ").split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+}
+
+/** FAQ written as "## FAQ" + "### Question" in the body; used for FAQPage schema so it matches visible text. */
+export function faqFromBody(body = ""): { question: string; answer: string }[] {
+  const m = body.match(/^## (?:FAQ|Frequently asked questions)\s*$/im);
+  if (!m || m.index === undefined) return [];
+  const rest = body.slice(m.index + m[0].length);
+  const section = rest.split(/^## /m)[0];
+  const plain = (s: string) => s.replace(/\*\*|\*|_|`/g, "").replace(/\s+/g, " ").trim();
+  return section.split(/^### /m).slice(1).map((chunk) => {
+    const [q, ...a] = chunk.split("\n");
+    return { question: plain(q), answer: plain(a.join(" ")) };
+  }).filter((f) => f.question && f.answer);
+}
+
 export function readingTime(body = ""): number {
   const words = body.replace(/```[\s\S]*?```/g, " ").replace(/<[^>]+>/g, " ").replace(/[#>*_\-|\[\]()!]/g, " ").split(/\s+/).filter(Boolean).length;
   return Math.max(1, Math.ceil(words / 220));

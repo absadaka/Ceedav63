@@ -3,7 +3,7 @@ import { render } from "astro:content";
 import Base from "../../layouts/Base.astro";
 import Cta from "../../components/Cta.astro";
 import Card from "../../components/Card.astro";
-import { getRenderable, getPublished, imageSize, readingTime, type Post } from "../../lib/posts";
+import { getRenderable, getPublished, imageSize, readingTime, countWords, faqFromBody, type Post } from "../../lib/posts";
 import { SITE, LOGO, catSlug, fmtDate, isoDate } from "../../lib/site";
 
 export async function getStaticPaths() {
@@ -18,25 +18,29 @@ const minutes = readingTime(post.body);
 const url = `${SITE}/blog/${d.slug}`;
 const published = await getPublished();
 const related = published.filter((p) => p.data.category === d.category && p.data.slug !== d.slug).slice(0, 3);
-const faq = d.faq ?? [];
+// FAQ in the body is rendered by the Markdown itself; frontmatter FAQ is rendered below. Never both.
+const bodyFaq = faqFromBody(post.body);
+const faq = bodyFaq.length ? bodyFaq : (d.faq ?? []);
+const showFaqSection = !bodyFaq.length && faq.length > 0;
+const ogImage = d.ogImage ?? d.heroImage;
+const ogSize = await imageSize(ogImage);
 const jsonld: object[] = [
   { "@context": "https://schema.org", "@type": "BlogPosting", headline: d.title, description: d.description,
-    image: { "@type": "ImageObject", url: SITE + d.heroImage, width: size.width, height: size.height },
+    image: SITE + d.heroImage,
     datePublished: isoDate(d.pubDate), dateModified: isoDate(d.updatedDate ?? d.pubDate),
-    author: { "@type": d.author === "Ceeda Team" ? "Organization" : "Person", name: d.author },
+    author: d.author === "Ceeda Team" ? { "@type": "Organization", name: d.author, url: SITE } : { "@type": "Person", name: d.author },
     publisher: { "@type": "Organization", name: "Ceeda", url: SITE, logo: { "@type": "ImageObject", url: LOGO } },
-    mainEntityOfPage: { "@type": "WebPage", "@id": url }, keywords: d.tags.join(", "), articleSection: d.category,
-    wordCount: (post.body ?? "").split(/\s+/).filter(Boolean).length, inLanguage: "en" },
+    mainEntityOfPage: url, keywords: (d.keywords ?? d.tags).join(", "), articleSection: d.category,
+    wordCount: countWords(post.body), inLanguage: "en" },
   { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
-    { "@type": "ListItem", position: 1, name: "Home", item: SITE + "/" },
+    { "@type": "ListItem", position: 1, name: "Home", item: SITE },
     { "@type": "ListItem", position: 2, name: "Blog", item: SITE + "/blog" },
-    { "@type": "ListItem", position: 3, name: d.category, item: `${SITE}/blog/category/${catSlug(d.category)}` },
-    { "@type": "ListItem", position: 4, name: d.title, item: url } ] },
+    { "@type": "ListItem", position: 3, name: d.title, item: url } ] },
 ];
-if (faq.length) jsonld.push({ "@context": "https://schema.org", "@type": "FAQPage",
+if (faq.length) jsonld.splice(1, 0, { "@context": "https://schema.org", "@type": "FAQPage",
   mainEntity: faq.map((f) => ({ "@type": "Question", name: f.question, acceptedAnswer: { "@type": "Answer", text: f.answer } })) });
 ---
-<Base title={`${d.title} | Ceeda Blog`} description={d.description} path={`/blog/${d.slug}`} image={d.heroImage} imageAlt={d.heroAlt}
+<Base title={d.title} description={d.description} path={`/blog/${d.slug}`} image={ogImage} imageWidth={ogSize.width} imageHeight={ogSize.height} imageAlt={d.heroAlt}
   type="article" jsonld={jsonld} noindex={d.draft} ogTitle={d.ogTitle} ogDescription={d.ogDescription}>
   <Fragment slot="head">
     <meta property="article:published_time" content={isoDate(d.pubDate)} />
@@ -53,10 +57,10 @@ if (faq.length) jsonld.push({ "@context": "https://schema.org", "@type": "FAQPag
     <a class="pill" href={`/blog/category/${catSlug(d.category)}`}>{d.category}</a>
     <h1>{d.title}</h1>
     <p class="meta">{d.author} · <time datetime={isoDate(d.pubDate)}>{fmtDate(d.pubDate)}</time>
-      {d.updatedDate && <> · Updated <time datetime={isoDate(d.updatedDate)}>{fmtDate(d.updatedDate)}</time></>} · {minutes} min read</p>
+      {d.updatedDate && <> · Last updated <time datetime={isoDate(d.updatedDate)}>{fmtDate(d.updatedDate)}</time></>} · {minutes} min read</p>
     <img class="hero-img" src={d.heroImage} alt={d.heroAlt} width={size.width} height={size.height} loading="eager" fetchpriority="high" decoding="async" />
     <div class="prose"><Content /></div>
-    {faq.length > 0 && (
+    {showFaqSection && (
       <section class="faq" aria-labelledby="faq">
         <h2 id="faq">Frequently asked questions</h2>
         {faq.map((f, index) => <><h3 id={`faq-question-${index + 1}`}>{f.question}</h3><p>{f.answer}</p></>)}

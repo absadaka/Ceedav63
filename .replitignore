@@ -5,3 +5,4 @@
 .local
 artifacts/web-app/.astro
 artifacts/web-app/dist/blog-preview
+attached_assets/generated_images/workflow-*.jpg

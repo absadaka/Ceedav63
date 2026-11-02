@@ -95,6 +95,6 @@ export default defineConfig({
   trailingSlash: "ignore",
   build: { format: "directory" },
   integrations: [mdx()],
-  markdown: { gfm: true, rehypePlugins: [rehypeCeeda] },
+  markdown: { gfm: true, smartypants: false, rehypePlugins: [rehypeCeeda] },
   vite: { define: { "import.meta.env.BLOG_INCLUDE_DRAFTS": JSON.stringify(includeDrafts ? "1" : "") } },
 });
