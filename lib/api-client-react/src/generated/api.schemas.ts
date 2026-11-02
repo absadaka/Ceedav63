@@ -5,6 +5,65 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface BlogDraft {
+  title: string;
+  slug: string;
+  description: string;
+  category: string;
+  tags: string[];
+  author: string;
+  pubDate: string;
+  updatedDate: string;
+  heroImage: string;
+  heroAlt: string;
+  ogTitle: string;
+  ogDescription: string;
+  body: string;
+}
+
+export interface BlogQuestion {
+  question: string;
+  answer: string;
+}
+
+export type BlogPublished = BlogDraft & {
+  html: string;
+  readingTime: number;
+  faq: BlogQuestion[];
+};
+
+export interface AdminBlogPost {
+  id: string;
+  draft: BlogDraft;
+  revision: number;
+  published: boolean;
+  /** @nullable */
+  publishedRevision: number | null;
+  updatedAt: string;
+}
+
+export interface BlogRevision {
+  revision: number;
+}
+
+export interface BlogSave {
+  revision: number;
+  draft: BlogDraft;
+}
+
+export interface BlogFile {
+  filename: string;
+  base64: string;
+}
+
+export interface BlogPreview {
+  html: string;
+}
+
+export interface BlogImage {
+  url: string;
+}
+
 export type DocumentSendInputChannelsItem = typeof DocumentSendInputChannelsItem[keyof typeof DocumentSendInputChannelsItem];
 
 

@@ -8,6 +8,267 @@
 import * as zod from 'zod';
 
 
+export const ListAdminBlogPostsResponseItem = zod.object({
+  "id": zod.string(),
+  "draft": zod.object({
+  "title": zod.string(),
+  "slug": zod.string(),
+  "description": zod.string(),
+  "category": zod.string(),
+  "tags": zod.array(zod.string()),
+  "author": zod.string(),
+  "pubDate": zod.string(),
+  "updatedDate": zod.string(),
+  "heroImage": zod.string(),
+  "heroAlt": zod.string(),
+  "ogTitle": zod.string(),
+  "ogDescription": zod.string(),
+  "body": zod.string()
+}),
+  "revision": zod.int(),
+  "published": zod.boolean(),
+  "publishedRevision": zod.int().nullable(),
+  "updatedAt": zod.string()
+})
+export const ListAdminBlogPostsResponse = zod.array(ListAdminBlogPostsResponseItem)
+
+
+export const CreateAdminBlogPostBody = zod.object({
+  "title": zod.string(),
+  "slug": zod.string(),
+  "description": zod.string(),
+  "category": zod.string(),
+  "tags": zod.array(zod.string()),
+  "author": zod.string(),
+  "pubDate": zod.string(),
+  "updatedDate": zod.string(),
+  "heroImage": zod.string(),
+  "heroAlt": zod.string(),
+  "ogTitle": zod.string(),
+  "ogDescription": zod.string(),
+  "body": zod.string()
+})
+
+export const CreateAdminBlogPostResponse = zod.object({
+  "id": zod.string(),
+  "draft": zod.object({
+  "title": zod.string(),
+  "slug": zod.string(),
+  "description": zod.string(),
+  "category": zod.string(),
+  "tags": zod.array(zod.string()),
+  "author": zod.string(),
+  "pubDate": zod.string(),
+  "updatedDate": zod.string(),
+  "heroImage": zod.string(),
+  "heroAlt": zod.string(),
+  "ogTitle": zod.string(),
+  "ogDescription": zod.string(),
+  "body": zod.string()
+}),
+  "revision": zod.int(),
+  "published": zod.boolean(),
+  "publishedRevision": zod.int().nullable(),
+  "updatedAt": zod.string()
+})
+
+
+export const SaveAdminBlogPostParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const SaveAdminBlogPostBody = zod.object({
+  "revision": zod.int(),
+  "draft": zod.object({
+  "title": zod.string(),
+  "slug": zod.string(),
+  "description": zod.string(),
+  "category": zod.string(),
+  "tags": zod.array(zod.string()),
+  "author": zod.string(),
+  "pubDate": zod.string(),
+  "updatedDate": zod.string(),
+  "heroImage": zod.string(),
+  "heroAlt": zod.string(),
+  "ogTitle": zod.string(),
+  "ogDescription": zod.string(),
+  "body": zod.string()
+})
+})
+
+export const SaveAdminBlogPostResponse = zod.object({
+  "id": zod.string(),
+  "draft": zod.object({
+  "title": zod.string(),
+  "slug": zod.string(),
+  "description": zod.string(),
+  "category": zod.string(),
+  "tags": zod.array(zod.string()),
+  "author": zod.string(),
+  "pubDate": zod.string(),
+  "updatedDate": zod.string(),
+  "heroImage": zod.string(),
+  "heroAlt": zod.string(),
+  "ogTitle": zod.string(),
+  "ogDescription": zod.string(),
+  "body": zod.string()
+}),
+  "revision": zod.int(),
+  "published": zod.boolean(),
+  "publishedRevision": zod.int().nullable(),
+  "updatedAt": zod.string()
+})
+
+
+export const DeleteAdminBlogPostParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const DeleteAdminBlogPostResponse = zod.void()
+
+
+export const PublishAdminBlogPostParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const PublishAdminBlogPostBody = zod.object({
+  "revision": zod.int()
+})
+
+export const PublishAdminBlogPostResponse = zod.object({
+  "id": zod.string(),
+  "draft": zod.object({
+  "title": zod.string(),
+  "slug": zod.string(),
+  "description": zod.string(),
+  "category": zod.string(),
+  "tags": zod.array(zod.string()),
+  "author": zod.string(),
+  "pubDate": zod.string(),
+  "updatedDate": zod.string(),
+  "heroImage": zod.string(),
+  "heroAlt": zod.string(),
+  "ogTitle": zod.string(),
+  "ogDescription": zod.string(),
+  "body": zod.string()
+}),
+  "revision": zod.int(),
+  "published": zod.boolean(),
+  "publishedRevision": zod.int().nullable(),
+  "updatedAt": zod.string()
+})
+
+
+export const UnpublishAdminBlogPostParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const UnpublishAdminBlogPostBody = zod.object({
+  "revision": zod.int()
+})
+
+export const UnpublishAdminBlogPostResponse = zod.object({
+  "id": zod.string(),
+  "draft": zod.object({
+  "title": zod.string(),
+  "slug": zod.string(),
+  "description": zod.string(),
+  "category": zod.string(),
+  "tags": zod.array(zod.string()),
+  "author": zod.string(),
+  "pubDate": zod.string(),
+  "updatedDate": zod.string(),
+  "heroImage": zod.string(),
+  "heroAlt": zod.string(),
+  "ogTitle": zod.string(),
+  "ogDescription": zod.string(),
+  "body": zod.string()
+}),
+  "revision": zod.int(),
+  "published": zod.boolean(),
+  "publishedRevision": zod.int().nullable(),
+  "updatedAt": zod.string()
+})
+
+
+export const PreviewAdminBlogPostBody = zod.object({
+  "title": zod.string(),
+  "slug": zod.string(),
+  "description": zod.string(),
+  "category": zod.string(),
+  "tags": zod.array(zod.string()),
+  "author": zod.string(),
+  "pubDate": zod.string(),
+  "updatedDate": zod.string(),
+  "heroImage": zod.string(),
+  "heroAlt": zod.string(),
+  "ogTitle": zod.string(),
+  "ogDescription": zod.string(),
+  "body": zod.string()
+})
+
+export const PreviewAdminBlogPostResponse = zod.object({
+  "html": zod.string()
+})
+
+
+export const ImportAdminBlogPostBody = zod.object({
+  "filename": zod.string(),
+  "base64": zod.string()
+})
+
+export const ImportAdminBlogPostResponse = zod.object({
+  "title": zod.string(),
+  "slug": zod.string(),
+  "description": zod.string(),
+  "category": zod.string(),
+  "tags": zod.array(zod.string()),
+  "author": zod.string(),
+  "pubDate": zod.string(),
+  "updatedDate": zod.string(),
+  "heroImage": zod.string(),
+  "heroAlt": zod.string(),
+  "ogTitle": zod.string(),
+  "ogDescription": zod.string(),
+  "body": zod.string()
+})
+
+
+export const UploadAdminBlogImageBody = zod.object({
+  "filename": zod.string(),
+  "base64": zod.string()
+})
+
+export const UploadAdminBlogImageResponse = zod.object({
+  "url": zod.string()
+})
+
+
+export const GetPublicBlogCatalogResponseItem = zod.object({
+  "title": zod.string(),
+  "slug": zod.string(),
+  "description": zod.string(),
+  "category": zod.string(),
+  "tags": zod.array(zod.string()),
+  "author": zod.string(),
+  "pubDate": zod.string(),
+  "updatedDate": zod.string(),
+  "heroImage": zod.string(),
+  "heroAlt": zod.string(),
+  "ogTitle": zod.string(),
+  "ogDescription": zod.string(),
+  "body": zod.string()
+}).and(zod.object({
+  "html": zod.string(),
+  "readingTime": zod.int(),
+  "faq": zod.array(zod.object({
+  "question": zod.string(),
+  "answer": zod.string()
+}))
+}))
+export const GetPublicBlogCatalogResponse = zod.array(GetPublicBlogCatalogResponseItem)
+
+
 export const SendInvoiceDocumentParams = zod.object({
   "id": zod.uuid()
 })

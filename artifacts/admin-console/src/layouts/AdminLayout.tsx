@@ -6,7 +6,7 @@ import {
   ChevronLeft, ChevronRight, Bell, LogOut, ChevronDown,
   AlertTriangle, Activity, LifeBuoy, Sun, Moon,
   Package, Tag, FileText, AlertCircle, Shield, Puzzle,
-  BarChart3, UserMinus, Settings, Users, Wrench, TrendingUp,
+  BarChart3, UserMinus, Settings, Users, Wrench, TrendingUp, Newspaper,
 } from "lucide-react";
 
 function useSidebarTheme() {
@@ -82,6 +82,12 @@ const adminSections: NavSection[] = [
     ],
   },
   {
+    title: "Content",
+    items: [
+      { label: "Blog", href: "/blog", icon: Newspaper, roles: ADMIN_ONLY },
+    ],
+  },
+  {
     title: "Support",
     items: [
       { label: "Impersonate",   href: "/impersonate", icon: UserSearch, roles: SUPPORT_ROLES },
@@ -133,6 +139,7 @@ export const ROUTE_ROLES: Record<string, PlatformRole[]> = {
   "/tickets":                [...SUPPORT_ROLES, "platform_readonly"],
   "/health":                 [...SUPPORT_ROLES, "platform_readonly"],
   "/analytics/traffic":      [...FINANCE_ROLES, "platform_readonly"],
+  "/blog":                   ADMIN_ONLY,
   "/settings/general":       ADMIN_ONLY,
   "/settings/users":         ADMIN_ONLY,
 };
