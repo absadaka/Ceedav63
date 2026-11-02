@@ -22,6 +22,7 @@ import {
 import { cn }       from "@/lib/utils";
 import { statusClass, statusLabel } from "@/lib/status";
 import { toast }    from "sonner";
+import { channelArray, showSendResult } from "@/components/DocumentMessaging";
 import { getSession } from "@/hooks/useAuth";
 import { getTenantSlug } from "@/lib/tenant";
 const TENANT = getTenantSlug();
@@ -461,18 +462,16 @@ export default function QuickRepairDetailPage() {
     mutationFn: (request: string | { invoiceId: string; channels: { whatsapp: boolean; email: boolean } }) => fetch(`${API}/api/invoices/${typeof request === "string" ? request : request.invoiceId}/send?tenant=${TENANT}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(typeof request === "string" ? {} : { channels: request.channels }),
+      body: JSON.stringify({ channels: typeof request === "string" ? [] : channelArray(request.channels) }),
     }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
     onSuccess: (result) => {
       qc.invalidateQueries({ queryKey: ["quick-repair", id] });
       qc.invalidateQueries({ queryKey: ["invoices"] });
       if (result.emailSent || result.whatsappSent) {
         statusMut.mutate({ status: "invoiced" });
-        toast.success(result.whatsappSent ? "Invoice accepted by WhatsApp" : "Invoice emailed to customer");
-      } else {
-        toast.error(result.whatsappError ?? "Invoice was not delivered to any channel");
       }
-      if (result.whatsappError && result.emailSent) toast.error(`WhatsApp not sent: ${result.whatsappError}`);
+      qc.invalidateQueries({ queryKey: ["message-log"] });
+      showSendResult(result);
     },
     onError: () => toast.error("Failed to send invoice"),
   });

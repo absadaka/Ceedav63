@@ -8,6 +8,92 @@
 import * as zod from 'zod';
 
 
+export const SendInvoiceDocumentParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const sendInvoiceDocumentBodyChannelsMax = 2;
+
+
+
+export const SendInvoiceDocumentBody = zod.object({
+  "channels": zod.array(zod.enum(['whatsapp', 'email'])).min(1).max(sendInvoiceDocumentBodyChannelsMax)
+})
+
+export const SendInvoiceDocumentResponse = zod.object({
+  "results": zod.array(zod.object({
+  "channel": zod.enum(['whatsapp', 'email']),
+  "success": zod.boolean(),
+  "status": zod.enum(['sent', 'failed']),
+  "recipient": zod.string().nullable(),
+  "providerId": zod.string().nullable(),
+  "error": zod.string().nullable(),
+  "logId": zod.string()
+}))
+})
+
+
+export const SendQuotationDocumentParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const sendQuotationDocumentBodyChannelsMax = 2;
+
+
+
+export const SendQuotationDocumentBody = zod.object({
+  "channels": zod.array(zod.enum(['whatsapp', 'email'])).min(1).max(sendQuotationDocumentBodyChannelsMax)
+})
+
+export const SendQuotationDocumentResponse = zod.object({
+  "results": zod.array(zod.object({
+  "channel": zod.enum(['whatsapp', 'email']),
+  "success": zod.boolean(),
+  "status": zod.enum(['sent', 'failed']),
+  "recipient": zod.string().nullable(),
+  "providerId": zod.string().nullable(),
+  "error": zod.string().nullable(),
+  "logId": zod.string()
+}))
+})
+
+
+export const GetInvoiceSentHistoryParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const GetInvoiceSentHistoryResponseItem = zod.object({
+  "id": zod.string(),
+  "document_type": zod.string(),
+  "document_id": zod.string(),
+  "channel": zod.string(),
+  "recipient": zod.string().nullable(),
+  "created_at": zod.date(),
+  "status": zod.string(),
+  "provider_id": zod.string().nullable(),
+  "error": zod.string().nullable()
+})
+export const GetInvoiceSentHistoryResponse = zod.array(GetInvoiceSentHistoryResponseItem)
+
+
+export const GetQuotationSentHistoryParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const GetQuotationSentHistoryResponseItem = zod.object({
+  "id": zod.string(),
+  "document_type": zod.string(),
+  "document_id": zod.string(),
+  "channel": zod.string(),
+  "recipient": zod.string().nullable(),
+  "created_at": zod.date(),
+  "status": zod.string(),
+  "provider_id": zod.string().nullable(),
+  "error": zod.string().nullable()
+})
+export const GetQuotationSentHistoryResponse = zod.array(GetQuotationSentHistoryResponseItem)
+
+
 export const UpdateJobDetailsParams = zod.object({
   "id": zod.uuid()
 })

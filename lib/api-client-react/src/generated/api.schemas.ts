@@ -5,6 +5,70 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type DocumentSendInputChannelsItem = typeof DocumentSendInputChannelsItem[keyof typeof DocumentSendInputChannelsItem];
+
+
+export const DocumentSendInputChannelsItem = {
+  whatsapp: 'whatsapp',
+  email: 'email',
+} as const;
+
+export interface DocumentSendInput {
+  /**
+     * @minItems 1
+     * @maxItems 2
+     */
+  channels: DocumentSendInputChannelsItem[];
+}
+
+export type DocumentChannelResultChannel = typeof DocumentChannelResultChannel[keyof typeof DocumentChannelResultChannel];
+
+
+export const DocumentChannelResultChannel = {
+  whatsapp: 'whatsapp',
+  email: 'email',
+} as const;
+
+export type DocumentChannelResultStatus = typeof DocumentChannelResultStatus[keyof typeof DocumentChannelResultStatus];
+
+
+export const DocumentChannelResultStatus = {
+  sent: 'sent',
+  failed: 'failed',
+} as const;
+
+export interface DocumentChannelResult {
+  channel: DocumentChannelResultChannel;
+  success: boolean;
+  status: DocumentChannelResultStatus;
+  /** @nullable */
+  recipient: string | null;
+  /** @nullable */
+  providerId: string | null;
+  /** @nullable */
+  error: string | null;
+  logId: string;
+}
+
+export interface DocumentSendResult {
+  results: DocumentChannelResult[];
+}
+
+export interface DocumentMessageLog {
+  id: string;
+  document_type: string;
+  document_id: string;
+  channel: string;
+  /** @nullable */
+  recipient: string | null;
+  created_at: string;
+  status: string;
+  /** @nullable */
+  provider_id: string | null;
+  /** @nullable */
+  error: string | null;
+}
+
 export type JobDetailsUpdatePriority = typeof JobDetailsUpdatePriority[keyof typeof JobDetailsUpdatePriority];
 
 

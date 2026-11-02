@@ -25,6 +25,9 @@ import type {
   CreateJobComebackParams,
   DemoRequestInput,
   DemoRequestReceipt,
+  DocumentMessageLog,
+  DocumentSendInput,
+  DocumentSendResult,
   GetCheckInMediaParams,
   GetJobCheckInParams,
   HealthStatus,
@@ -65,6 +68,314 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getSendInvoiceDocumentUrl = (id: string,) => {
+
+
+
+
+  return `/api/invoices/${id}/send`
+}
+
+export const sendInvoiceDocument = async (id: string,
+    documentSendInput: DocumentSendInput, options?: Parameters<typeof customFetch>[1]): Promise<DocumentSendResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<DocumentSendResult>(getSendInvoiceDocumentUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(documentSendInput)
+  }
+);}
+
+
+
+
+
+export const getSendInvoiceDocumentMutationKey = () => ['sendInvoiceDocument'] as const;
+
+export const getSendInvoiceDocumentMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendInvoiceDocument>>, TError,SendInvoiceDocumentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendInvoiceDocument>>, TError,SendInvoiceDocumentMutationVariables, TContext> => {
+
+const mutationKey = getSendInvoiceDocumentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendInvoiceDocument>>, SendInvoiceDocumentMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  sendInvoiceDocument(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendInvoiceDocumentMutationResult = NonNullable<Awaited<ReturnType<typeof sendInvoiceDocument>>>
+    export type SendInvoiceDocumentMutationBody = BodyType<DocumentSendInput>
+    export type SendInvoiceDocumentMutationError = ErrorType<void>
+    export type SendInvoiceDocumentMutationVariables = {id: string;data: BodyType<DocumentSendInput>}
+
+    export const useSendInvoiceDocument = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendInvoiceDocument>>, TError,SendInvoiceDocumentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof sendInvoiceDocument>>,
+        TError,
+        SendInvoiceDocumentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSendInvoiceDocumentMutationOptions(options));
+    }
+
+export const getSendQuotationDocumentUrl = (id: string,) => {
+
+
+
+
+  return `/api/quotations/${id}/send`
+}
+
+export const sendQuotationDocument = async (id: string,
+    documentSendInput: DocumentSendInput, options?: Parameters<typeof customFetch>[1]): Promise<DocumentSendResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<DocumentSendResult>(getSendQuotationDocumentUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(documentSendInput)
+  }
+);}
+
+
+
+
+
+export const getSendQuotationDocumentMutationKey = () => ['sendQuotationDocument'] as const;
+
+export const getSendQuotationDocumentMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendQuotationDocument>>, TError,SendQuotationDocumentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendQuotationDocument>>, TError,SendQuotationDocumentMutationVariables, TContext> => {
+
+const mutationKey = getSendQuotationDocumentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendQuotationDocument>>, SendQuotationDocumentMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  sendQuotationDocument(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendQuotationDocumentMutationResult = NonNullable<Awaited<ReturnType<typeof sendQuotationDocument>>>
+    export type SendQuotationDocumentMutationBody = BodyType<DocumentSendInput>
+    export type SendQuotationDocumentMutationError = ErrorType<void>
+    export type SendQuotationDocumentMutationVariables = {id: string;data: BodyType<DocumentSendInput>}
+
+    export const useSendQuotationDocument = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendQuotationDocument>>, TError,SendQuotationDocumentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof sendQuotationDocument>>,
+        TError,
+        SendQuotationDocumentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSendQuotationDocumentMutationOptions(options));
+    }
+
+export const getGetInvoiceSentHistoryUrl = (id: string,) => {
+
+
+
+
+  return `/api/invoices/${id}/sent-history`
+}
+
+export const getInvoiceSentHistory = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<DocumentMessageLog[]> => {
+
+  return customFetch<DocumentMessageLog[]>(getGetInvoiceSentHistoryUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetInvoiceSentHistoryQueryKey = (id: string,) => {
+    return [
+    `/api/invoices/${id}/sent-history`
+    ] as const;
+    }
+
+
+export const getGetInvoiceSentHistoryQueryOptions = <TData = Awaited<ReturnType<typeof getInvoiceSentHistory>>, TError = ErrorType<unknown>>(id: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getInvoiceSentHistory>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetInvoiceSentHistoryQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getInvoiceSentHistory>>> = ({ signal }) => getInvoiceSentHistory(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getInvoiceSentHistory>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetInvoiceSentHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof getInvoiceSentHistory>>>
+export type GetInvoiceSentHistoryQueryError = ErrorType<unknown>
+
+
+
+export function useGetInvoiceSentHistory<TData = Awaited<ReturnType<typeof getInvoiceSentHistory>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getInvoiceSentHistory>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetInvoiceSentHistoryQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetQuotationSentHistoryUrl = (id: string,) => {
+
+
+
+
+  return `/api/quotations/${id}/sent-history`
+}
+
+export const getQuotationSentHistory = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<DocumentMessageLog[]> => {
+
+  return customFetch<DocumentMessageLog[]>(getGetQuotationSentHistoryUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetQuotationSentHistoryQueryKey = (id: string,) => {
+    return [
+    `/api/quotations/${id}/sent-history`
+    ] as const;
+    }
+
+
+export const getGetQuotationSentHistoryQueryOptions = <TData = Awaited<ReturnType<typeof getQuotationSentHistory>>, TError = ErrorType<unknown>>(id: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getQuotationSentHistory>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetQuotationSentHistoryQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getQuotationSentHistory>>> = ({ signal }) => getQuotationSentHistory(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getQuotationSentHistory>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetQuotationSentHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof getQuotationSentHistory>>>
+export type GetQuotationSentHistoryQueryError = ErrorType<unknown>
+
+
+
+export function useGetQuotationSentHistory<TData = Awaited<ReturnType<typeof getQuotationSentHistory>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getQuotationSentHistory>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetQuotationSentHistoryQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getUpdateJobDetailsUrl = (id: string,
     params: UpdateJobDetailsParams,) => {

@@ -31,6 +31,7 @@ import {
 import { cn }       from "@/lib/utils";
 import { statusClass, statusLabel } from "@/lib/status";
 import { toast }    from "sonner";
+import { channelArray, showSendResult } from "@/components/DocumentMessaging";
 import JobDrawer, { type JobRow } from "@/components/JobDrawer";
 import { JOB_STATUSES, INSPECTION_STATUSES } from "@/components/StatusTransitionModal";
 import { CheckInDialog } from "@/components/check-in/CheckInDialog";
@@ -1071,20 +1072,16 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
     mutationFn: (request: string | { invoiceId: string; channels: { whatsapp: boolean; email: boolean } }) => fetch(`${API}/api/invoices/${typeof request === "string" ? request : request.invoiceId}/send?tenant=${TENANT}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(typeof request === "string" ? {} : { channels: request.channels }),
+      body: JSON.stringify({ channels: typeof request === "string" ? [] : channelArray(request.channels) }),
     }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
     onSuccess: (result, request) => {
       qc.invalidateQueries({ queryKey: ["job", id] });
       qc.invalidateQueries({ queryKey: ["invoices"] });
       if (result.emailSent || result.whatsappSent) {
         moveStatus("invoiced");
-        toast.success(result.whatsappSent ? "Invoice accepted by WhatsApp" : "Invoice emailed to customer");
-      } else {
-        toast.error(result.whatsappError ?? "Invoice was not delivered to any channel");
       }
-      if (typeof request !== "string" && result.whatsappError && result.emailSent) {
-        toast.error(`WhatsApp not sent: ${result.whatsappError}`);
-      }
+      qc.invalidateQueries({ queryKey: ["message-log"] });
+      showSendResult(result);
     },
     onError: () => toast.error("Failed to send invoice"),
   });
@@ -1153,16 +1150,13 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
       fetch(`${API}/api/quotations/${quotation?.id}/send?tenant=${TENANT}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ channels }),
+        body: JSON.stringify({ channels: channelArray(channels) }),
       }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
     onSuccess: (result) => {
       qc.invalidateQueries({ queryKey: ["job", id] });
-      if (result.emailSent || result.whatsappSent) {
-        toast.success(result.whatsappSent ? "Quotation accepted by WhatsApp" : "Quotation emailed to customer");
-      } else {
-        toast.error(result.whatsappError ?? "Quotation was not delivered to any channel");
-      }
-      if (result.whatsappError && result.emailSent) toast.error(`WhatsApp not sent: ${result.whatsappError}`);
+      qc.invalidateQueries({ queryKey: ["quotation"] });
+      qc.invalidateQueries({ queryKey: ["message-log"] });
+      showSendResult(result);
       setShowShareModal(false);
       setShareChannels({ whatsapp: false, email: false });
     },

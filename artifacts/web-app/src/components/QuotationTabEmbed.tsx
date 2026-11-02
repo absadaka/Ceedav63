@@ -15,6 +15,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
+import { DocumentShareButton, SentHistory } from "@/components/DocumentMessaging";
 
 import { getTenantSlug } from "@/lib/tenant";
 import { getSession }    from "@/hooks/useAuth";
@@ -329,6 +330,7 @@ export default function QuotationTabEmbed({ quotationId, jobId }: { quotationId:
 
   return (
     <div className="space-y-4">
+      <SentHistory kind="quotation" id={quotationId} />
       {qt.status !== "approved" && data.approvalChanges?.length > 0 && (
         <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950">
           <p className="font-semibold">Customer re-approval required</p>
@@ -357,15 +359,10 @@ export default function QuotationTabEmbed({ quotationId, jobId }: { quotationId:
         </div>
         <div className="flex items-center gap-2">
           {qt.status === "draft" && !isFinance && (
-            <Button size="sm" className="gap-1.5 h-8 bg-[#161aff] hover:bg-[#1014cc] text-white" onClick={() => action.mutate({ act: "send" })} disabled={action.isPending}>
-              {action.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
-              Create Quotation
-            </Button>
+            <DocumentShareButton kind="quotation" id={qt.id} />
           )}
           {qt.status !== "draft" && !isFinance && (
-            <Button size="sm" className="gap-1.5 h-8" onClick={() => action.mutate({ act: "send" })} disabled={action.isPending}>
-              <Send className="w-3.5 h-3.5" />Send to customer
-            </Button>
+            <DocumentShareButton kind="quotation" id={qt.id} />
           )}
           {(qt.status === "sent" || qt.status === "viewed") && !isFinance && (
             <>
