@@ -1,0 +1,18 @@
+---
+import { imageSize, readingTime, type Post } from "../lib/posts";
+import { fmtDate, isoDate } from "../lib/site";
+const { post } = Astro.props as { post: Post };
+const d = post.data;
+const size = await imageSize(d.heroImage);
+---
+<article class="card">
+  <a href={`/blog/${d.slug}`} class="card-link">
+    <img src={d.heroImage} alt={d.heroAlt} width={size.width} height={size.height} loading="lazy" decoding="async" />
+    <div class="card-body">
+      <p class="card-cat">{d.category}</p>
+      <h3>{d.title}</h3>
+      <p class="card-desc">{d.description}</p>
+      <p class="card-meta"><time datetime={isoDate(d.pubDate)}>{fmtDate(d.pubDate)}</time> · {readingTime(post.body)} min read</p>
+    </div>
+  </a>
+</article>

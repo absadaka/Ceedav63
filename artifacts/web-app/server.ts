@@ -18,6 +18,7 @@ import { createServer } from "node:http";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { mountBlog } from "./blogServer";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isDev = process.env.NODE_ENV !== "production";
@@ -630,17 +631,8 @@ function injectBody(html: string, routePath: string, userAgent?: string): string
 const app = express();
 const httpServer = createServer(app);
 
-// robots.txt — must be text/plain; served before Vite or static middleware
-app.get("/robots.txt", (_req, res) => {
-  const file = path.resolve(__dirname, "public/sitemap.xml");
-  res.type("text/plain").sendFile(file);
-});
-
-// sitemap.xml — must be application/xml
-app.get("/sitemap.xml", (_req, res) => {
-  const file = path.resolve(__dirname, "public/sitemap.xml");
-  res.type("application/xml").sendFile(file);
-});
+// Static blog and discovery files precede Vite and the SPA fallback for every user agent.
+mountBlog(app, __dirname, isDev);
 
 /* ─── Dev mode: Vite middleware ───────────────────────────────────────────── */
 

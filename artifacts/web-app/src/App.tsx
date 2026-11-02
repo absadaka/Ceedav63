@@ -309,6 +309,7 @@ function AppRouter() {
           <Route path="/legal"     component={LegalPage} />
           <Route path="/about"     component={AboutPage} />
           <Route path="/blog"      component={BlogPage} />
+          <Route path="/blog/:rest*" component={BlogPage} />
           <Route path="/demo"      component={DemoPage} />
           <Route component={NotFoundPage} />
         </Switch>
