@@ -18,6 +18,8 @@ const blog = defineCollection({
     author: z.string().default("Ceeda Team"),
     heroImage: z.string().regex(/^\/images\/blog\/.+\.webp$/, "heroImage must be a .webp under /images/blog/"),
     heroAlt: z.string().min(1),
+    ogImage: z.string().regex(/^\/images\/blog\/.+\.webp$/, "ogImage must be a .webp under /images/blog/").optional(),
+    keywords: z.array(z.string()).optional(),
     ogTitle: z.string().optional(),
     ogDescription: z.string().optional(),
     faq: z.array(z.object({ question: z.string(), answer: z.string() })).optional(),

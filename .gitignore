@@ -48,3 +48,4 @@ Thumbs.db
 .cache/
 .local/
 artifacts/web-app/.astro/
+attached_assets/generated_images/workflow-*.jpg

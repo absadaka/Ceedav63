@@ -3,8 +3,8 @@ import "../styles/blog.css";
 import Header from "../components/Header.astro";
 import Footer from "../components/Footer.astro";
 import { SITE } from "../lib/site";
-interface Props { title: string; description: string; path: string; image?: string; imageAlt?: string; type?: string; jsonld?: object[]; active?: string; noindex?: boolean; ogTitle?: string; ogDescription?: string; }
-const { title, description, path, image = "/images/blog/hello-world.webp", imageAlt = "The Ceeda Blog", type = "website", jsonld = [], active, noindex = false, ogTitle, ogDescription } = Astro.props;
+interface Props { title: string; description: string; path: string; image?: string; imageWidth?: number; imageHeight?: number; imageAlt?: string; type?: string; jsonld?: object[]; active?: string; noindex?: boolean; ogTitle?: string; ogDescription?: string; }
+const { title, description, path, image = "/images/blog/hello-world.webp", imageWidth, imageHeight, imageAlt = "The Ceeda Blog", type = "website", jsonld = [], active, noindex = false, ogTitle, ogDescription } = Astro.props;
 const canonical = SITE + path;
 const img = image.startsWith("http") ? image : SITE + image;
 ---
@@ -25,6 +25,8 @@ const img = image.startsWith("http") ? image : SITE + image;
   <meta property="og:title" content={ogTitle ?? title} />
   <meta property="og:description" content={ogDescription ?? description} />
   <meta property="og:image" content={img} />
+  {imageWidth && <meta property="og:image:width" content={String(imageWidth)} />}
+  {imageHeight && <meta property="og:image:height" content={String(imageHeight)} />}
   <meta property="og:image:alt" content={imageAlt} />
   <meta property="og:url" content={canonical} />
   <meta name="twitter:card" content="summary_large_image" />
