@@ -27,6 +27,7 @@ const AboutPage     = lazy(() => import("@/pages/public/AboutPage"));
 const AuthPage      = lazy(() => import("@/pages/public/AuthPage"));
 const RegisterPage  = lazy(() => import("@/pages/public/RegisterPage"));
 const DemoPage      = lazy(() => import("@/pages/public/DemoPage"));
+const BlogPage      = lazy(() => import("@/pages/public/BlogPage"));
 
 // Tenant auth pages (/:tenant/*)
 const TenantLoginPage    = lazy(() => import("@/pages/auth/TenantLoginPage"));
@@ -106,7 +107,7 @@ const queryClient = new QueryClient({
 
 /* ─── Route zone detection ───────────────────────────────────────────────── */
 
-const PUBLIC_PATHS = ["/", "/pricing", "/features", "/solutions", "/legal", "/about", "/docs", "/auth", "/register", "/demo"];
+const PUBLIC_PATHS = ["/", "/pricing", "/features", "/solutions", "/legal", "/about", "/docs", "/auth", "/register", "/demo", "/blog"];
 
 const LEGACY_APP_PREFIXES = [
   "dashboard", "customers", "clients", "vehicles", "bookings", "inspections", "quotations", "jobs",
@@ -307,6 +308,7 @@ function AppRouter() {
           <Route path="/docs"      component={DocsPage} />
           <Route path="/legal"     component={LegalPage} />
           <Route path="/about"     component={AboutPage} />
+          <Route path="/blog"      component={BlogPage} />
           <Route path="/demo"      component={DemoPage} />
           <Route component={NotFoundPage} />
         </Switch>
