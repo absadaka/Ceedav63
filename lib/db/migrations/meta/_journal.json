@@ -78,6 +78,20 @@
       "when": 1793620800000,
       "tag": "0010_add_message_log",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1793707200000,
+      "tag": "0011_blog_posts",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1793707200001,
+      "tag": "0012_blog_initial_article",
+      "breakpoints": true
     }
   ]
 }

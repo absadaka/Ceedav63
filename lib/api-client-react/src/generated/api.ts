@@ -20,6 +20,14 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AdminBlogPost,
+  BlogDraft,
+  BlogFile,
+  BlogImage,
+  BlogPreview,
+  BlogPublished,
+  BlogRevision,
+  BlogSave,
   CheckInJobParams,
   CreateJobComeback201,
   CreateJobComebackParams,
@@ -68,6 +76,793 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getListAdminBlogPostsUrl = () => {
+
+
+
+
+  return `/api/admin/blog`
+}
+
+export const listAdminBlogPosts = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminBlogPost[]> => {
+
+  return customFetch<AdminBlogPost[]>(getListAdminBlogPostsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminBlogPostsQueryKey = () => {
+    return [
+    `/api/admin/blog`
+    ] as const;
+    }
+
+
+export const getListAdminBlogPostsQueryOptions = <TData = Awaited<ReturnType<typeof listAdminBlogPosts>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminBlogPosts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminBlogPostsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminBlogPosts>>> = ({ signal }) => listAdminBlogPosts({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminBlogPosts>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListAdminBlogPostsQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminBlogPosts>>>
+export type ListAdminBlogPostsQueryError = ErrorType<unknown>
+
+
+
+export function useListAdminBlogPosts<TData = Awaited<ReturnType<typeof listAdminBlogPosts>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminBlogPosts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListAdminBlogPostsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateAdminBlogPostUrl = () => {
+
+
+
+
+  return `/api/admin/blog`
+}
+
+export const createAdminBlogPost = async (blogDraft: BlogDraft, options?: Parameters<typeof customFetch>[1]): Promise<AdminBlogPost> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AdminBlogPost>(getCreateAdminBlogPostUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(blogDraft)
+  }
+);}
+
+
+
+
+
+export const getCreateAdminBlogPostMutationKey = () => ['createAdminBlogPost'] as const;
+
+export const getCreateAdminBlogPostMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminBlogPost>>, TError,CreateAdminBlogPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAdminBlogPost>>, TError,CreateAdminBlogPostMutationVariables, TContext> => {
+
+const mutationKey = getCreateAdminBlogPostMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAdminBlogPost>>, CreateAdminBlogPostMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createAdminBlogPost(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAdminBlogPostMutationResult = NonNullable<Awaited<ReturnType<typeof createAdminBlogPost>>>
+    export type CreateAdminBlogPostMutationBody = BodyType<BlogDraft>
+    export type CreateAdminBlogPostMutationError = ErrorType<unknown>
+    export type CreateAdminBlogPostMutationVariables = {data: BodyType<BlogDraft>}
+
+    export const useCreateAdminBlogPost = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminBlogPost>>, TError,CreateAdminBlogPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createAdminBlogPost>>,
+        TError,
+        CreateAdminBlogPostMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateAdminBlogPostMutationOptions(options));
+    }
+
+export const getSaveAdminBlogPostUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/blog/${id}`
+}
+
+export const saveAdminBlogPost = async (id: string,
+    blogSave: BlogSave, options?: Parameters<typeof customFetch>[1]): Promise<AdminBlogPost> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AdminBlogPost>(getSaveAdminBlogPostUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(blogSave)
+  }
+);}
+
+
+
+
+
+export const getSaveAdminBlogPostMutationKey = () => ['saveAdminBlogPost'] as const;
+
+export const getSaveAdminBlogPostMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveAdminBlogPost>>, TError,SaveAdminBlogPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveAdminBlogPost>>, TError,SaveAdminBlogPostMutationVariables, TContext> => {
+
+const mutationKey = getSaveAdminBlogPostMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveAdminBlogPost>>, SaveAdminBlogPostMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  saveAdminBlogPost(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveAdminBlogPostMutationResult = NonNullable<Awaited<ReturnType<typeof saveAdminBlogPost>>>
+    export type SaveAdminBlogPostMutationBody = BodyType<BlogSave>
+    export type SaveAdminBlogPostMutationError = ErrorType<unknown>
+    export type SaveAdminBlogPostMutationVariables = {id: string;data: BodyType<BlogSave>}
+
+    export const useSaveAdminBlogPost = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveAdminBlogPost>>, TError,SaveAdminBlogPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof saveAdminBlogPost>>,
+        TError,
+        SaveAdminBlogPostMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveAdminBlogPostMutationOptions(options));
+    }
+
+export const getDeleteAdminBlogPostUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/blog/${id}`
+}
+
+export const deleteAdminBlogPost = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDeleteAdminBlogPostUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteAdminBlogPostMutationKey = () => ['deleteAdminBlogPost'] as const;
+
+export const getDeleteAdminBlogPostMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAdminBlogPost>>, TError,DeleteAdminBlogPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteAdminBlogPost>>, TError,DeleteAdminBlogPostMutationVariables, TContext> => {
+
+const mutationKey = getDeleteAdminBlogPostMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteAdminBlogPost>>, DeleteAdminBlogPostMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteAdminBlogPost(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteAdminBlogPostMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAdminBlogPost>>>
+
+    export type DeleteAdminBlogPostMutationError = ErrorType<unknown>
+    export type DeleteAdminBlogPostMutationVariables = {id: string}
+
+    export const useDeleteAdminBlogPost = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAdminBlogPost>>, TError,DeleteAdminBlogPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteAdminBlogPost>>,
+        TError,
+        DeleteAdminBlogPostMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteAdminBlogPostMutationOptions(options));
+    }
+
+export const getPublishAdminBlogPostUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/blog/${id}/publish`
+}
+
+export const publishAdminBlogPost = async (id: string,
+    blogRevision: BlogRevision, options?: Parameters<typeof customFetch>[1]): Promise<AdminBlogPost> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AdminBlogPost>(getPublishAdminBlogPostUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(blogRevision)
+  }
+);}
+
+
+
+
+
+export const getPublishAdminBlogPostMutationKey = () => ['publishAdminBlogPost'] as const;
+
+export const getPublishAdminBlogPostMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishAdminBlogPost>>, TError,PublishAdminBlogPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof publishAdminBlogPost>>, TError,PublishAdminBlogPostMutationVariables, TContext> => {
+
+const mutationKey = getPublishAdminBlogPostMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof publishAdminBlogPost>>, PublishAdminBlogPostMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  publishAdminBlogPost(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PublishAdminBlogPostMutationResult = NonNullable<Awaited<ReturnType<typeof publishAdminBlogPost>>>
+    export type PublishAdminBlogPostMutationBody = BodyType<BlogRevision>
+    export type PublishAdminBlogPostMutationError = ErrorType<unknown>
+    export type PublishAdminBlogPostMutationVariables = {id: string;data: BodyType<BlogRevision>}
+
+    export const usePublishAdminBlogPost = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishAdminBlogPost>>, TError,PublishAdminBlogPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof publishAdminBlogPost>>,
+        TError,
+        PublishAdminBlogPostMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPublishAdminBlogPostMutationOptions(options));
+    }
+
+export const getUnpublishAdminBlogPostUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/blog/${id}/unpublish`
+}
+
+export const unpublishAdminBlogPost = async (id: string,
+    blogRevision: BlogRevision, options?: Parameters<typeof customFetch>[1]): Promise<AdminBlogPost> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AdminBlogPost>(getUnpublishAdminBlogPostUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(blogRevision)
+  }
+);}
+
+
+
+
+
+export const getUnpublishAdminBlogPostMutationKey = () => ['unpublishAdminBlogPost'] as const;
+
+export const getUnpublishAdminBlogPostMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unpublishAdminBlogPost>>, TError,UnpublishAdminBlogPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof unpublishAdminBlogPost>>, TError,UnpublishAdminBlogPostMutationVariables, TContext> => {
+
+const mutationKey = getUnpublishAdminBlogPostMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof unpublishAdminBlogPost>>, UnpublishAdminBlogPostMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  unpublishAdminBlogPost(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UnpublishAdminBlogPostMutationResult = NonNullable<Awaited<ReturnType<typeof unpublishAdminBlogPost>>>
+    export type UnpublishAdminBlogPostMutationBody = BodyType<BlogRevision>
+    export type UnpublishAdminBlogPostMutationError = ErrorType<unknown>
+    export type UnpublishAdminBlogPostMutationVariables = {id: string;data: BodyType<BlogRevision>}
+
+    export const useUnpublishAdminBlogPost = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unpublishAdminBlogPost>>, TError,UnpublishAdminBlogPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof unpublishAdminBlogPost>>,
+        TError,
+        UnpublishAdminBlogPostMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUnpublishAdminBlogPostMutationOptions(options));
+    }
+
+export const getPreviewAdminBlogPostUrl = () => {
+
+
+
+
+  return `/api/admin/blog/preview`
+}
+
+export const previewAdminBlogPost = async (blogDraft: BlogDraft, options?: Parameters<typeof customFetch>[1]): Promise<BlogPreview> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<BlogPreview>(getPreviewAdminBlogPostUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(blogDraft)
+  }
+);}
+
+
+
+
+
+export const getPreviewAdminBlogPostMutationKey = () => ['previewAdminBlogPost'] as const;
+
+export const getPreviewAdminBlogPostMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewAdminBlogPost>>, TError,PreviewAdminBlogPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof previewAdminBlogPost>>, TError,PreviewAdminBlogPostMutationVariables, TContext> => {
+
+const mutationKey = getPreviewAdminBlogPostMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof previewAdminBlogPost>>, PreviewAdminBlogPostMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  previewAdminBlogPost(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PreviewAdminBlogPostMutationResult = NonNullable<Awaited<ReturnType<typeof previewAdminBlogPost>>>
+    export type PreviewAdminBlogPostMutationBody = BodyType<BlogDraft>
+    export type PreviewAdminBlogPostMutationError = ErrorType<unknown>
+    export type PreviewAdminBlogPostMutationVariables = {data: BodyType<BlogDraft>}
+
+    export const usePreviewAdminBlogPost = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewAdminBlogPost>>, TError,PreviewAdminBlogPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof previewAdminBlogPost>>,
+        TError,
+        PreviewAdminBlogPostMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPreviewAdminBlogPostMutationOptions(options));
+    }
+
+export const getImportAdminBlogPostUrl = () => {
+
+
+
+
+  return `/api/admin/blog/import`
+}
+
+export const importAdminBlogPost = async (blogFile: BlogFile, options?: Parameters<typeof customFetch>[1]): Promise<BlogDraft> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<BlogDraft>(getImportAdminBlogPostUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(blogFile)
+  }
+);}
+
+
+
+
+
+export const getImportAdminBlogPostMutationKey = () => ['importAdminBlogPost'] as const;
+
+export const getImportAdminBlogPostMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importAdminBlogPost>>, TError,ImportAdminBlogPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof importAdminBlogPost>>, TError,ImportAdminBlogPostMutationVariables, TContext> => {
+
+const mutationKey = getImportAdminBlogPostMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof importAdminBlogPost>>, ImportAdminBlogPostMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  importAdminBlogPost(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ImportAdminBlogPostMutationResult = NonNullable<Awaited<ReturnType<typeof importAdminBlogPost>>>
+    export type ImportAdminBlogPostMutationBody = BodyType<BlogFile>
+    export type ImportAdminBlogPostMutationError = ErrorType<unknown>
+    export type ImportAdminBlogPostMutationVariables = {data: BodyType<BlogFile>}
+
+    export const useImportAdminBlogPost = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importAdminBlogPost>>, TError,ImportAdminBlogPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof importAdminBlogPost>>,
+        TError,
+        ImportAdminBlogPostMutationVariables,
+        TContext
+      > => {
+      return useMutation(getImportAdminBlogPostMutationOptions(options));
+    }
+
+export const getUploadAdminBlogImageUrl = () => {
+
+
+
+
+  return `/api/admin/blog/images`
+}
+
+export const uploadAdminBlogImage = async (blogFile: BlogFile, options?: Parameters<typeof customFetch>[1]): Promise<BlogImage> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<BlogImage>(getUploadAdminBlogImageUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(blogFile)
+  }
+);}
+
+
+
+
+
+export const getUploadAdminBlogImageMutationKey = () => ['uploadAdminBlogImage'] as const;
+
+export const getUploadAdminBlogImageMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadAdminBlogImage>>, TError,UploadAdminBlogImageMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof uploadAdminBlogImage>>, TError,UploadAdminBlogImageMutationVariables, TContext> => {
+
+const mutationKey = getUploadAdminBlogImageMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof uploadAdminBlogImage>>, UploadAdminBlogImageMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  uploadAdminBlogImage(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UploadAdminBlogImageMutationResult = NonNullable<Awaited<ReturnType<typeof uploadAdminBlogImage>>>
+    export type UploadAdminBlogImageMutationBody = BodyType<BlogFile>
+    export type UploadAdminBlogImageMutationError = ErrorType<unknown>
+    export type UploadAdminBlogImageMutationVariables = {data: BodyType<BlogFile>}
+
+    export const useUploadAdminBlogImage = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadAdminBlogImage>>, TError,UploadAdminBlogImageMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof uploadAdminBlogImage>>,
+        TError,
+        UploadAdminBlogImageMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUploadAdminBlogImageMutationOptions(options));
+    }
+
+export const getGetPublicBlogCatalogUrl = () => {
+
+
+
+
+  return `/api/public/blog`
+}
+
+export const getPublicBlogCatalog = async ( options?: Parameters<typeof customFetch>[1]): Promise<BlogPublished[]> => {
+
+  return customFetch<BlogPublished[]>(getGetPublicBlogCatalogUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPublicBlogCatalogQueryKey = () => {
+    return [
+    `/api/public/blog`
+    ] as const;
+    }
+
+
+export const getGetPublicBlogCatalogQueryOptions = <TData = Awaited<ReturnType<typeof getPublicBlogCatalog>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPublicBlogCatalog>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPublicBlogCatalogQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPublicBlogCatalog>>> = ({ signal }) => getPublicBlogCatalog({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPublicBlogCatalog>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPublicBlogCatalogQueryResult = NonNullable<Awaited<ReturnType<typeof getPublicBlogCatalog>>>
+export type GetPublicBlogCatalogQueryError = ErrorType<unknown>
+
+
+
+export function useGetPublicBlogCatalog<TData = Awaited<ReturnType<typeof getPublicBlogCatalog>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPublicBlogCatalog>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPublicBlogCatalogQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getSendInvoiceDocumentUrl = (id: string,) => {
 

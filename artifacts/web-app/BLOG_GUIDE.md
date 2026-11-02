@@ -1,3 +1,24 @@
+# Admin publishing
+
+Use **Platform Admin → Content → Blog** to create, import, preview, and publish articles.
+The database is now the source of truth for live posts. Saving a draft does not change
+its published snapshot. Publish/unpublish takes effect without rebuilding or republishing
+the Replit app. Only platform admins can manage articles.
+
+Supported imports: Markdown with optional YAML frontmatter, text, HTML, Word `.docx`
+(text only), or JSON containing article fields and `body`/`content`. Conversation archives
+and PDFs are not article imports. Upload images separately; they are stored persistently.
+
+The initial deployment creates only the new blog tables and imports the existing article
+once. An initialization marker prevents deleted posts from returning after a restart.
+Development and production retain separate posts and uploaded images.
+
+The Markdown/Astro instructions below describe the original static content and template
+fixtures. Adding a source Markdown file is no longer a way to publish a live article:
+import it through the admin editor instead. Astro still builds the public shell,
+styles, About page, and private development test page; live posts and discovery files
+are rendered on the server from published database snapshots for all visitors.
+
 # Ceeda Blog guide
 
 Static Astro blog living inside `artifacts/web-app`, served at `https://getceeda.com/blog`.

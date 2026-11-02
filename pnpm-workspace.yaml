@@ -38,6 +38,7 @@ onlyBuiltDependencies:
   - unrs-resolver
 
 patchedDependencies:
+  mammoth@1.13.0: patches/mammoth@1.13.0.patch
   image-size-next@2.1.1: patches/image-size-next@2.1.1.patch
   http-cache-semantics@4.3.0: patches/http-cache-semantics@4.3.0.patch
 
@@ -45,6 +46,7 @@ overrides:
   '@babel/core': '>=7.29.6 <8'
   '@tootallnate/once': '>=2.0.1'
   '@xmldom/xmldom': '>=0.8.15'
+  'mammoth>@xmldom/xmldom': '^0.9.12'
   axios: '>=1.14.0'
   baseline-browser-mapping: '>=2.11.0'
   body-parser: '>=2.4.0 <3'

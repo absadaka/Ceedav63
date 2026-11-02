@@ -11,6 +11,131 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /admin/blog:
+    get:
+      operationId: listAdminBlogPosts
+      responses:
+        "200":
+          description: Blog posts
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/AdminBlogPost" } }
+    post:
+      operationId: createAdminBlogPost
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BlogDraft" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminBlogPost" }
+  /admin/blog/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: saveAdminBlogPost
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BlogSave" }
+      responses:
+        "200":
+          description: Saved draft
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminBlogPost" }
+    delete:
+      operationId: deleteAdminBlogPost
+      responses:
+        "204": { description: Deleted unpublished post }
+  /admin/blog/{id}/publish:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: publishAdminBlogPost
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BlogRevision" }
+      responses:
+        "200":
+          description: Published
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminBlogPost" }
+  /admin/blog/{id}/unpublish:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: unpublishAdminBlogPost
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BlogRevision" }
+      responses:
+        "200":
+          description: Unpublished
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminBlogPost" }
+  /admin/blog/preview:
+    post:
+      operationId: previewAdminBlogPost
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BlogDraft" }
+      responses:
+        "200":
+          description: Sanitized preview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BlogPreview" }
+  /admin/blog/import:
+    post:
+      operationId: importAdminBlogPost
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BlogFile" }
+      responses:
+        "200":
+          description: Imported draft; does not publish
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BlogDraft" }
+  /admin/blog/images:
+    post:
+      operationId: uploadAdminBlogImage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BlogFile" }
+      responses:
+        "200":
+          description: Persistent image URL
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BlogImage" }
+  /public/blog:
+    get:
+      operationId: getPublicBlogCatalog
+      responses:
+        "200":
+          description: Published snapshots only
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/BlogPublished" } }
   /invoices/{id}/send:
     post:
       operationId: sendInvoiceDocument
@@ -247,6 +372,75 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    BlogDraft:
+      type: object
+      required: [title, slug, description, category, tags, author, pubDate, updatedDate, heroImage, heroAlt, ogTitle, ogDescription, body]
+      properties:
+        title: { type: string }
+        slug: { type: string }
+        description: { type: string }
+        category: { type: string }
+        tags: { type: array, items: { type: string } }
+        author: { type: string }
+        pubDate: { type: string }
+        updatedDate: { type: string }
+        heroImage: { type: string }
+        heroAlt: { type: string }
+        ogTitle: { type: string }
+        ogDescription: { type: string }
+        body: { type: string }
+    BlogPublished:
+      allOf:
+        - { $ref: "#/components/schemas/BlogDraft" }
+        - type: object
+          required: [html, faq, readingTime]
+          properties:
+            html: { type: string }
+            readingTime: { type: integer }
+            faq: { type: array, items: { $ref: "#/components/schemas/BlogQuestion" } }
+    BlogQuestion:
+      type: object
+      required: [question, answer]
+      properties:
+        question: { type: string }
+        answer: { type: string }
+    AdminBlogPost:
+      type: object
+      required: [id, draft, revision, published, publishedRevision, updatedAt]
+      properties:
+        id: { type: string }
+        draft: { $ref: "#/components/schemas/BlogDraft" }
+        revision: { type: integer }
+        published: { type: boolean }
+        publishedRevision: { type: ["integer", "null"] }
+        updatedAt: { type: string }
+    BlogRevision:
+      type: object
+      required: [revision]
+      properties:
+        revision: { type: integer }
+    BlogSave:
+      type: object
+      required: [revision, draft]
+      properties:
+        revision: { type: integer }
+        draft: { $ref: "#/components/schemas/BlogDraft" }
+    BlogFile:
+      type: object
+      required: [filename, base64]
+      properties:
+        filename: { type: string }
+        base64: { type: string }
+    BlogPreview:
+      type: object
+      required: [html]
+      properties:
+        html: { type: string }
+    BlogImage:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string }
     DocumentSendInput:
       type: object
       required: [channels]

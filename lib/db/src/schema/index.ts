@@ -1,3 +1,4 @@
+export * from "./blog-posts";
 export * from "./platform";
 export * from "./clients";
 export * from "./bookings";

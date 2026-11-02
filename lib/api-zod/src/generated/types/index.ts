@@ -6,6 +6,15 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './adminBlogPost';
+export * from './blogDraft';
+export * from './blogFile';
+export * from './blogImage';
+export * from './blogPreview';
+export * from './blogPublished';
+export * from './blogQuestion';
+export * from './blogRevision';
+export * from './blogSave';
 export * from './checkInAttachment';
 export * from './checkInDamage';
 export * from './checkInDamageType';

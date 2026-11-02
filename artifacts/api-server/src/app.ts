@@ -12,6 +12,7 @@ import websiteVisitorsRouter from "./routes/websiteVisitors.js";
 import pinoHttp from "pino-http";
 import { logger } from "./lib/logger.js";
 import { tenantMiddleware } from "./middleware/requireTenant.js";
+import { adminBlogRouter, publicBlogRouter } from "./routes/blog";
 
 const app: Express = express();
 
@@ -36,6 +37,7 @@ app.use(pinoHttp({
 // Raw body for Stripe webhook
 app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), handleStripeWebhook);
 
+app.use("/api/admin/blog", express.json({ limit: "4mb" }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -50,6 +52,8 @@ app.use("/api", googleAuthRouter);
 
 // Admin routes (self-authenticated; do NOT pass tenantMiddleware)
 app.use("/api", adminRouter);
+app.use("/api", adminBlogRouter);
+app.use("/api", publicBlogRouter);
 
 // Tenant-scoped routes (all other /api routes)
 app.use("/api", tenantMiddleware, router);
