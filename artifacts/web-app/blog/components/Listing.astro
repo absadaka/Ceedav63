@@ -1,12 +1,11 @@
 ---
 import Base from "../layouts/Base.astro";
 import Card from "./Card.astro";
-import { getPublished, getDrafts } from "../lib/posts";
+import { getPublished } from "../lib/posts";
 import { CATEGORIES, catSlug, SITE, LOGO } from "../lib/site";
 const { category } = Astro.props as { category?: string };
 const all = await getPublished();
 const posts = category ? all.filter((p) => p.data.category === category) : all;
-const drafts = category ? [] : await getDrafts();
 const path = category ? `/blog/category/${catSlug(category)}` : "/blog";
 const title = category ? `${category} articles | The Ceeda Blog` : "The Ceeda Blog | Run your garage smarter";
 const description = category
@@ -20,17 +19,11 @@ const jsonld = [
 ];
 ---
 <Base title={title} description={description} path={path} jsonld={jsonld} active="articles">
-  <section class="hero">
+  <section class:list={["hero", { "hero-dark": !category }]}>
     <div class="wrap">
       <p class="eyebrow">The Ceeda Blog</p>
       <h1>{category ?? "Run your garage smarter"}</h1>
       <p class="sub">Practical guides for auto repair shop owners on bookings, job flow, estimates, invoicing and growth.</p>
-      {drafts.length > 0 && (
-        <div class="drafts" role="note">
-          <strong>Development preview only — drafts (never published)</strong>
-          <ul>{drafts.map((d) => <li><a href={`/blog/${d.data.slug}`}>{d.data.title}</a> ({d.data.category})</li>)}</ul>
-        </div>
-      )}
     </div>
   </section>
   <div class="wrap">
