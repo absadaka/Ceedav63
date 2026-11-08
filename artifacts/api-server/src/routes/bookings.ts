@@ -365,10 +365,9 @@ router.post("/:id/status", async (req, res) => {
       const actor = (req as any).user;
       if (!actor) return res.status(401).json({ error: "Sign in required." });
       try {
-        return res.json(await checkInBooking(tenant.id, String(req.params.id), actor, req.body));
+        return res.json(await checkInBooking(tenant.id, String(req.params.id), actor));
       } catch (error) {
-        if (error instanceof MileageError) return res.status(error.status).json({ error: error.message, code: error.code,
-          expected_vehicle_mileage: (error as any).expected_vehicle_mileage, expected_mileage_in: (error as any).expected_mileage_in });
+        if (error instanceof MileageError) return res.status(error.status).json({ error: error.message, code: error.code });
         throw error;
       }
     }
