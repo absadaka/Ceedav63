@@ -483,7 +483,7 @@ const PAGE_BODY: Record<string, string> = {
       <section id="quickstart">
         <h2>Quickstart</h2>
         <ol>
-          <li>Sign up and create your shop at ceeda.me/register</li>
+          <li>Sign up and create your shop at getceeda.com/register</li>
           <li>Add your team members and assign roles</li>
           <li>Set up your services catalogue and pricing</li>
           <li>Take your first booking or walk-in</li>
@@ -568,7 +568,7 @@ function injectMeta(html: string, routePath: string): string {
     ...(meta.noindex ? [`<meta name="robots" content="noindex, follow" />`] : []),
     // Open Graph
     `<meta property="og:type" content="website" />`,
-    `<meta property="og:site_name" content="ceeda" />`,
+    `<meta property="og:site_name" content="Ceeda" />`,
     `<meta property="og:locale" content="${esc(meta.ogLocale ?? DEFAULT_OG_LOCALE)}" />`,
     `<meta property="og:title" content="${esc(meta.title)}" />`,
     `<meta property="og:description" content="${esc(meta.description)}" />`,

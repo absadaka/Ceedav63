@@ -28,4 +28,4 @@ Disallow: /*/re-auth
 Disallow: /*/account/
 Disallow: /*/admin/
 
-Sitemap: https://www.ceeda.me/sitemap.xml
+Sitemap: https://getceeda.com/sitemap.xml
