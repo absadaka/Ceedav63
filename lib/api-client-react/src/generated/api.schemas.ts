@@ -21,6 +21,11 @@ export interface BlogDraft {
   body: string;
 }
 
+export type BlogImportResult = BlogDraft & {
+  imageWarnings: string[];
+  importedImages: number;
+};
+
 export interface BlogQuestion {
   question: string;
   answer: string;

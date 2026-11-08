@@ -24,6 +24,7 @@ import type {
   BlogDraft,
   BlogFile,
   BlogImage,
+  BlogImportResult,
   BlogPreview,
   BlogPublished,
   BlogRevision,
@@ -637,7 +638,7 @@ export const getImportAdminBlogPostUrl = () => {
   return `/api/admin/blog/import`
 }
 
-export const importAdminBlogPost = async (blogFile: BlogFile, options?: Parameters<typeof customFetch>[1]): Promise<BlogDraft> => {
+export const importAdminBlogPost = async (blogFile: BlogFile, options?: Parameters<typeof customFetch>[1]): Promise<BlogImportResult> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -653,7 +654,7 @@ export const importAdminBlogPost = async (blogFile: BlogFile, options?: Paramete
     }
     return headers;
   };
-return customFetch<BlogDraft>(getImportAdminBlogPostUrl(),
+return customFetch<BlogImportResult>(getImportAdminBlogPostUrl(),
   {
     ...options,
     method: 'POST',

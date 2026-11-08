@@ -9,7 +9,7 @@ Editorial handoff files contain internal labels and instructions, not just artic
 
 **Why:** Treating an entire handoff document as Markdown exposed internal instructions instead of the actual article.
 
-**How to apply:** Prefer explicitly labelled article fields and content over a handoff's top-level heading. Keep real FAQs, but never turn image-upload instructions or photo-page links into uploaded assets. Show missing publishing requirements clearly rather than leaving Publish silently disabled.
+**How to apply:** Prefer explicitly labelled article fields and content over a handoff's top-level heading. Keep real FAQs. The user approved automatic downloading of linked images; only mark an image imported after fetching and storing its real bytes. Local file references and failed downloads need explicit warnings, not fabricated assets. Show missing publishing requirements clearly rather than leaving Publish silently disabled.
 
 **Why:** Requiring a site deployment for every editorial change does not fit their workflow.
 
