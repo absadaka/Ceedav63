@@ -112,7 +112,7 @@ paths:
           description: Imported draft; does not publish
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/BlogDraft" }
+              schema: { $ref: "#/components/schemas/BlogImportResult" }
   /admin/blog/images:
     post:
       operationId: uploadAdminBlogImage
@@ -372,6 +372,14 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    BlogImportResult:
+      allOf:
+        - { $ref: "#/components/schemas/BlogDraft" }
+        - type: object
+          required: [imageWarnings, importedImages]
+          properties:
+            imageWarnings: { type: array, items: { type: string } }
+            importedImages: { type: integer }
     BlogDraft:
       type: object
       required: [title, slug, description, category, tags, author, pubDate, updatedDate, heroImage, heroAlt, ogTitle, ogDescription, body]

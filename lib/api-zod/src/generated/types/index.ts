@@ -10,6 +10,7 @@ export * from './adminBlogPost';
 export * from './blogDraft';
 export * from './blogFile';
 export * from './blogImage';
+export * from './blogImportResult';
 export * from './blogPreview';
 export * from './blogPublished';
 export * from './blogQuestion';

@@ -7,6 +7,7 @@ import sharp from "sharp";
 import { objectStorageClient } from "../lib/objectStorage";
 import { compile, draftSchema, importDocument, validatePublication } from "../lib/blog/content";
 import { ensureBlogReady } from "../lib/blog/bootstrap";
+import { importLinkedImages } from "../lib/blog/remoteImages";
 
 export const adminBlogRouter = Router();
 export const publicBlogRouter = Router();
@@ -30,6 +31,15 @@ function mediaFile(id:string) {
   const [bucket,...parts]=dir.replace(/^\/+/,"").split("/");
   return objectStorageClient.bucket(bucket).file([...parts,"blog-media",process.env.NODE_ENV === "production" ? "production" : "development",id].join("/"));
 }
+async function saveBlogImage(buffer: Buffer) {
+  const image=sharp(buffer,{limitInputPixels:25_000_000});
+  const meta=await image.metadata();
+  if(!["jpeg","png","webp"].includes(meta.format ?? "")) throw new Error("Use a JPG, PNG or WebP image.");
+  const data=await image.resize({width:1600,withoutEnlargement:true}).webp({quality:85}).toBuffer();
+  const id=`${randomUUID()}.webp`;
+  await mediaFile(id).save(data,{resumable:false,metadata:{contentType:"image/webp",cacheControl:"public,max-age=31536000,immutable"}});
+  return `/api/public/blog/images/${id}`;
+}
 adminBlogRouter.use("/admin/blog", (req,res,next) => {
   if(admin(req)?.role !== "platform_admin") {res.status(403).json({error:"Platform admin access required."});return;}
   next();
@@ -40,20 +50,16 @@ adminBlogRouter.get("/admin/blog",async(_req,res)=>{
   res.set("Cache-Control","no-store").json((await db.select().from(blogPostsTable)).map(describe));
 });
 adminBlogRouter.post("/admin/blog/import",async(req,res)=>{
-  const file=decode(req.body); res.json(await importDocument(file.filename,file.buffer));
+  const file=decode(req.body);
+  const draft=await importDocument(file.filename,file.buffer);
+  res.json(await importLinkedImages(draft, file.filename.toLowerCase().endsWith(".docx") ? "" : file.buffer.toString("utf8"), saveBlogImage));
 });
 adminBlogRouter.post("/admin/blog/preview",async(req,res)=>{
   res.set("Cache-Control","no-store").json({html:compile(draftSchema.parse(req.body)).html});
 });
 adminBlogRouter.post("/admin/blog/images",async(req,res)=>{
   const file=decode(req.body);
-  const image=sharp(file.buffer,{limitInputPixels:25_000_000});
-  const meta=await image.metadata();
-  if(!["jpeg","png","webp"].includes(meta.format ?? "")) throw new Error("Use a JPG, PNG or WebP image.");
-  const data=await image.resize({width:1600,withoutEnlargement:true}).webp({quality:85}).toBuffer();
-  const id=`${randomUUID()}.webp`;
-  await mediaFile(id).save(data,{resumable:false,metadata:{contentType:"image/webp",cacheControl:"public,max-age=31536000,immutable"}});
-  res.json({url:`/api/public/blog/images/${id}`});
+  res.json({url:await saveBlogImage(file.buffer)});
 });
 adminBlogRouter.post("/admin/blog",async(req,res)=>{
   const draft=draftSchema.parse(req.body);

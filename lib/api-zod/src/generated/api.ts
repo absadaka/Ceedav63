@@ -231,7 +231,10 @@ export const ImportAdminBlogPostResponse = zod.object({
   "ogTitle": zod.string(),
   "ogDescription": zod.string(),
   "body": zod.string()
-})
+}).and(zod.object({
+  "imageWarnings": zod.array(zod.string()),
+  "importedImages": zod.int()
+}))
 
 
 export const UploadAdminBlogImageBody = zod.object({

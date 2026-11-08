@@ -240,6 +240,7 @@ function BlogEditor({ initial, onClose }: { initial: AdminBlogPost | null; onClo
   const [conflict, setConflict] = useState(false);
   const [pendingImport, setPendingImport] = useState<File | null>(null);
   const [imgAlt, setImgAlt] = useState("");
+  const [imageWarnings, setImageWarnings] = useState<string[]>([]);
 
   const importRef = useRef<HTMLInputElement>(null);
   const heroRef = useRef<HTMLInputElement>(null);
@@ -363,7 +364,8 @@ function BlogEditor({ initial, onClose }: { initial: AdminBlogPost | null; onClo
   async function runImport(f: File) {
     setConfirm(null); setPendingImport(null);
     try {
-      const d = await importM.mutateAsync({ data: { filename: f.name, base64: await fileToBase64(f) } });
+      const { imageWarnings: warnings, importedImages, ...d } = await importM.mutateAsync({ data: { filename: f.name, base64: await fileToBase64(f) } });
+      setImageWarnings(warnings);
       setDraft((cur) => {
         const merged: BlogDraft = { ...cur };
         (Object.keys(d) as (keyof BlogDraft)[]).forEach((k) => {
@@ -371,13 +373,14 @@ function BlogEditor({ initial, onClose }: { initial: AdminBlogPost | null; onClo
           if (Array.isArray(v) ? v.length : v) (merged as unknown as Record<string, unknown>)[k] = v;
         });
         if (slugLocked) merged.slug = cur.slug;
+        merged.heroImage = d.heroImage;
         setTagsText(merged.tags.join(", "));
         return merged;
       });
       setTab("write"); setPreview(null);
-      toast.success(`Imported ${f.name}. Review it, then save — nothing has been published.`);
+      toast.success(`Imported ${f.name} and ${importedImages} image${importedImages === 1 ? "" : "s"}. Review, then save — nothing has been published.`);
       if (!d.heroImage) toast.info("Upload a cover image before publishing.", {
-        description: "Photo-page links and image instructions in a document are not uploaded images.",
+        description: "No cover image could be imported. See the import notes for details.",
       });
     } catch (e) { toast.error(`Import failed: ${errMsg(e)}`); }
   }
@@ -455,6 +458,13 @@ function BlogEditor({ initial, onClose }: { initial: AdminBlogPost | null; onClo
         </div>
       )}
 
+      {imageWarnings.length > 0 && (
+        <div role="status" data-testid="image-import-warnings" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          <p className="font-medium">Some images need manual uploading</p>
+          <ul className="mt-1 list-disc pl-5">{imageWarnings.map((warning, i) => <li key={i}>{warning}</li>)}</ul>
+          <p className="mt-1">The article text was imported. Use Upload cover or Insert image for the items above.</p>
+        </div>
+      )}
       {!previewFresh && errors.length === 0 && (
         <p className="text-xs text-muted-foreground flex items-center gap-1.5"><Info className="w-3.5 h-3.5" />Preview the current content to enable Publish.</p>
       )}
@@ -517,11 +527,11 @@ function BlogEditor({ initial, onClose }: { initial: AdminBlogPost | null; onClo
           <section className="rounded-lg border bg-card p-4 space-y-3">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Import file</h3>
             <Button variant="outline" className="w-full" onClick={() => importRef.current?.click()} disabled={importM.isPending} data-testid="button-import">
-              <Upload className="w-4 h-4 mr-1.5" />{importM.isPending ? "Importing…" : "Choose file"}
+              <Upload className="w-4 h-4 mr-1.5" />{importM.isPending ? "Importing article & images…" : "Choose file"}
             </Button>
             <p className="text-[11px] text-muted-foreground leading-relaxed">
               Supported: <span className="font-mono">.md .markdown .txt .html .json .docx</span> — including ChatGPT exports.
-              Word (.docx) imports text and headings only; embedded images aren't carried over, so re-add them with Insert image.
+              Linked JPG, PNG and WebP images, including Pexels photo links, are imported automatically. Local files and embedded Word images still need uploading.
               PDF isn't supported. Imports fill the editor only — nothing is published.
             </p>
           </section>

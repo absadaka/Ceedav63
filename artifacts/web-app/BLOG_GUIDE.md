@@ -3,8 +3,13 @@
 Structured editorial handoffs using **Admin form fields**, labelled fenced metadata,
 and a fenced **Content** section are also supported. Their title and article body
 are imported without the surrounding setup instructions; separately boxed FAQ
-questions/answers become reader-visible FAQs. Image instructions and photo-page
-links are not uploaded images: upload the actual cover image before publishing.
+questions/answers become reader-visible FAQs. Public HTTPS JPG, PNG and WebP links
+are downloaded into persistent storage during import. Pexels photo-page links in
+numbered image tables are supported: the Hero row supplies the cover and IMAGE
+markers place inline photos. Unavailable links, local files and animation references
+are reported for manual uploading; they are never fabricated. Review image rights
+and the preview before publishing. Imports are limited to 16 linked images, 8 MB
+per download and a 30-second download budget.
 
 Use **Platform Admin → Content → Blog** to create, import, preview, and publish articles.
 The database is now the source of truth for live posts. Saving a draft does not change

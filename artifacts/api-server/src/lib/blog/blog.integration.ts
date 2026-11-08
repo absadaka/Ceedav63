@@ -14,6 +14,7 @@ if(databaseConnectionConfig().environment!=="development")throw new Error("Devel
 const id=randomUUID(),slug="test-blog-"+id;
 let cookie="",postId:string|undefined,browser:any,socket:any,profile="";
 let uploadedImage="";
+const importedImages: string[] = [];
 const origin="http://localhost:80";
 const request=async(path:string,method="GET",body?:unknown,auth=true)=>{
   const r=await fetch(origin+"/api/"+path,{method,headers:{"Content-Type":"application/json",...(auth?{Cookie:cookie}:{})},...(body?{body:JSON.stringify(body)}:{})});
@@ -66,7 +67,7 @@ try{
   await page("Network.setCookie",{name:cookie.split("=")[0],value:cookie.slice(cookie.indexOf("=")+1),url:origin,httpOnly:true});
   await page("Page.navigate",{url:origin+"/admin-console/blog"});
   const evaluate=async(expression:string)=>{const result=await page("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});if(result.exceptionDetails)throw new Error(result.exceptionDetails.exception?.description ?? "Browser script failed");return result.result.value;};
-  const until=async(expression:string)=>{for(let n=0;n<100;n++){if(await evaluate(`(async()=>Boolean(await (${expression})))()`))return;await new Promise(r=>setTimeout(r,150));}throw new Error("Browser condition failed: "+expression+"; "+await evaluate("document.body.innerText.slice(-2500)"));};
+  const until=async(expression:string)=>{for(let n=0;n<300;n++){if(await evaluate(`(async()=>Boolean(await (${expression})))()`))return;await new Promise(r=>setTimeout(r,150));}throw new Error("Browser condition failed: "+expression+"; "+await evaluate("document.body.innerText.slice(-2500)"));};
   await until(`document.body?.innerText.includes('New post') && !document.body?.innerText.includes('Loading')`);
   await evaluate(`document.querySelector('[data-testid="button-new-post"]').click()`);
   await until(`document.querySelector('textarea')`);
@@ -79,10 +80,9 @@ try{
   await until(`document.querySelector('textarea')?.value?.length > 0`);
   if(editorialFixture){
     await until(`document.querySelector('[data-testid="input-title"]').value === 'Winter Car Maintenance: 5 Checks Every Repair Shop Should Do'`);
-    await evaluate(`document.querySelector('[data-testid="button-publish"]').click()`);
-    await until(`document.body.innerText.includes('Finish these details before publishing')`);
-    assert.ok(await evaluate(`document.querySelector('[data-testid="publish-requirements"]').innerText.includes('Hero image is required')`));
-    await evaluate(`(()=>{const input=document.querySelector('[data-testid="input-hero-url"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'/images/blog/hello-world.webp');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    importedImages.push(...await evaluate(`Array.from(new Set((document.querySelector('[data-testid="input-hero-url"]').value + '\\n' + Array.from(document.querySelectorAll('textarea')).map(t=>t.value).join('\\n')).match(/\\/api\\/public\\/blog\\/images\\/[a-f0-9-]+\\.webp/g) || []))`));
+    assert.equal(importedImages.length, 6, "All six Pexels photos should be stored");
+    assert.ok(await evaluate(`document.querySelector('[data-testid="image-import-warnings"]').innerText.includes('Image 2: local file')`));
     await until(`!document.querySelector('[data-testid="publish-requirements"]')`);
   }
   await evaluate(`document.querySelector('[data-testid="button-preview"]').click()`);
@@ -112,6 +112,7 @@ try{
   if(uploadedImage){
     const [bucket,...prefix]=process.env.PRIVATE_OBJECT_DIR!.replace(/^\/+/,"").split("/");
     await objectStorageClient.bucket(bucket).file([...prefix,"blog-media","development",uploadedImage.split("/").pop()].join("/")).delete().catch(()=>{});
+    for(const url of importedImages) await objectStorageClient.bucket(bucket).file([...prefix,"blog-media","development",url.split("/").pop()].join("/")).delete().catch(()=>{});
   }
   if(profile)await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:200}).catch(()=>{});
 }
