@@ -19,6 +19,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { mountBlog } from "./blogServer";
+import { canonicalRedirect } from "./canonicalRedirect";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isDev = process.env.NODE_ENV !== "production";
@@ -40,7 +41,7 @@ interface RouteMeta {
   noindex?: boolean;
 }
 
-const DEFAULT_OG_IMAGE = "https://www.ceeda.me/opengraph.jpg";
+const DEFAULT_OG_IMAGE = "https://getceeda.com/opengraph.jpg";
 const DEFAULT_OG_LOCALE = "en_AE";
 
 const ROUTE_META: Record<string, RouteMeta> = {
@@ -48,70 +49,70 @@ const ROUTE_META: Record<string, RouteMeta> = {
     title: "Ceeda - Auto Shops Software Management",
     description:
       "Streamline your auto workshop with ceeda — bookings, job cards, inspections, invoices, and team management in one platform. Built for garages in the UAE.",
-    canonical: "https://www.ceeda.me/",
+    canonical: "https://getceeda.com/",
     ogImage: DEFAULT_OG_IMAGE,
   },
   "/pricing": {
     title: "Pricing — ceeda Garage Management Software",
     description:
       "Simple, transparent pricing for ceeda. From solo technicians to multi-bay workshops — find the plan that fits your garage.",
-    canonical: "https://www.ceeda.me/pricing",
+    canonical: "https://getceeda.com/pricing",
     ogImage: DEFAULT_OG_IMAGE,
   },
   "/demo": {
     title: "Request a Product Demo — ceeda Workshop Software",
     description:
       "See how ceeda helps independent workshops manage bookings, jobs, customers and invoices. Share your details and request a preferred demo time in Dubai.",
-    canonical: "https://www.ceeda.me/demo",
+    canonical: "https://getceeda.com/demo",
     ogImage: DEFAULT_OG_IMAGE,
   },
   "/features": {
     title: "Features — ceeda Garage Management Software",
     description:
       "Digital job cards, vehicle inspections, booking calendar, invoicing, parts inventory, and the ceeda technician app — all in one workshop platform.",
-    canonical: "https://www.ceeda.me/features",
+    canonical: "https://getceeda.com/features",
     ogImage: DEFAULT_OG_IMAGE,
   },
   "/solutions": {
     title: "Solutions — ceeda for Every Workshop Type",
     description:
       "ceeda adapts to general repair shops, tyre centres, bodywork specialists, and fleet workshops. Discover how ceeda fits your business.",
-    canonical: "https://www.ceeda.me/solutions",
+    canonical: "https://getceeda.com/solutions",
     ogImage: DEFAULT_OG_IMAGE,
   },
   "/about": {
     title: "About — ceeda",
     description:
       "Learn about ceeda — the team building the future of garage management software in the UAE and beyond.",
-    canonical: "https://www.ceeda.me/about",
+    canonical: "https://getceeda.com/about",
     ogImage: DEFAULT_OG_IMAGE,
   },
   "/docs": {
     title: "Documentation — ceeda",
     description:
       "Getting started guides, tutorials, and help articles for ceeda garage management software.",
-    canonical: "https://www.ceeda.me/docs",
+    canonical: "https://getceeda.com/docs",
     ogImage: DEFAULT_OG_IMAGE,
   },
   "/legal": {
     title: "Legal — ceeda",
     description:
       "Terms of service, privacy policy, and legal information for ceeda garage management software.",
-    canonical: "https://www.ceeda.me/legal",
+    canonical: "https://getceeda.com/legal",
     ogImage: DEFAULT_OG_IMAGE,
   },
   "/register": {
     title: "Create Your Workshop Account — ceeda",
     description:
       "Create your ceeda workshop account. Set up your garage, add services, and choose a plan to manage bookings, jobs, and invoices in one place.",
-    canonical: "https://www.ceeda.me/register",
+    canonical: "https://getceeda.com/register",
     ogImage: DEFAULT_OG_IMAGE,
   },
   "/auth": {
     title: "Sign In to Your Workshop — ceeda",
     description:
       "Sign in to ceeda to manage your workshop's bookings, job cards, customers, and invoices. New to ceeda? Create your workshop account.",
-    canonical: "https://www.ceeda.me/auth",
+    canonical: "https://getceeda.com/auth",
     ogImage: DEFAULT_OG_IMAGE,
     noindex: true,
   },
@@ -121,7 +122,7 @@ const FALLBACK_META: RouteMeta = {
   title: "Ceeda - Auto Shops Software Management",
   description:
     "ceeda is a garage management platform for auto repair shops.",
-  canonical: "https://www.ceeda.me",
+  canonical: "https://getceeda.com",
   ogImage: DEFAULT_OG_IMAGE,
 };
 
@@ -630,6 +631,8 @@ function injectBody(html: string, routePath: string, userAgent?: string): string
 
 const app = express();
 const httpServer = createServer(app);
+// Only the deployed website redirects; preview and server-to-server APIs stay local.
+app.use(canonicalRedirect(process.env.REPLIT_DEPLOYMENT === "1"));
 
 // Static blog and discovery files precede Vite and the SPA fallback for every user agent.
 mountBlog(app, __dirname, isDev);
