@@ -32,6 +32,8 @@ export function SearchableSelect({
   disabled,
 }: SearchableSelectProps) {
   const [open, setOpen] = React.useState(false);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
+  const [container, setContainer] = React.useState<HTMLElement | null>(null);
 
   const normalized: SelectOption[] = React.useMemo(
     () =>
@@ -44,9 +46,16 @@ export function SearchableSelect({
   const displayLabel = normalized.find(o => o.value === value)?.label ?? value;
 
   return (
-    <Popover open={open} onOpenChange={setOpen} modal>
+    <Popover open={open} onOpenChange={next => {
+      // Stay inside the parent dialog's focus boundary rather than stacking
+      // a second modal that can leave the form unable to receive clicks.
+      if (next) setContainer(triggerRef.current?.closest<HTMLElement>('[role="dialog"]') ?? null);
+      setOpen(next);
+    }}>
       <PopoverTrigger asChild>
         <Button
+          ref={triggerRef}
+          type="button"
           variant="outline"
           role="combobox"
           aria-expanded={open}
@@ -62,6 +71,7 @@ export function SearchableSelect({
         </Button>
       </PopoverTrigger>
       <PopoverContent
+        container={container}
         className="p-0 w-[var(--radix-popover-trigger-width)]"
         align="start"
         side="bottom"

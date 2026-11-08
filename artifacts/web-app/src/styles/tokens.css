@@ -1,0 +1,179 @@
+/* Design tokens shared by the app (index.css) and the public chrome bundle. */
+@theme inline {
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-card-border: hsl(var(--card-border));
+
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+  --color-popover-border: hsl(var(--popover-border));
+
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-primary-border: var(--primary-border);
+
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-secondary-border: var(--secondary-border);
+
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-muted-border: var(--muted-border);
+
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-accent-border: var(--accent-border);
+
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+  --color-destructive-border: var(--destructive-border);
+
+  --color-success: hsl(var(--success));
+  --color-success-foreground: hsl(var(--success-foreground));
+  --color-warning: hsl(var(--warning));
+  --color-warning-foreground: hsl(var(--warning-foreground));
+
+  --color-chart-1: hsl(var(--chart-1));
+  --color-chart-2: hsl(var(--chart-2));
+  --color-chart-3: hsl(var(--chart-3));
+  --color-chart-4: hsl(var(--chart-4));
+  --color-chart-5: hsl(var(--chart-5));
+
+  --color-sidebar: hsl(var(--sidebar));
+  --color-sidebar-foreground: hsl(var(--sidebar-foreground));
+  --color-sidebar-border: hsl(var(--sidebar-border));
+  --color-sidebar-primary: hsl(var(--sidebar-primary));
+  --color-sidebar-primary-foreground: hsl(var(--sidebar-primary-foreground));
+  --color-sidebar-primary-border: var(--sidebar-primary-border);
+  --color-sidebar-accent: hsl(var(--sidebar-accent));
+  --color-sidebar-accent-foreground: hsl(var(--sidebar-accent-foreground));
+  --color-sidebar-accent-border: var(--sidebar-accent-border);
+  --color-sidebar-ring: hsl(var(--sidebar-ring));
+
+  --font-sans: var(--app-font-sans);
+  --font-mono: var(--app-font-mono);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+}
+
+/* ─── CEEDA Design Tokens — Light Mode ─────────────────────────────────── */
+/* Attio-inspired: white/light-gray surfaces, Inter, indigo accent, sparse color */
+:root {
+  --button-outline: rgba(0, 0, 0, 0.10);
+  --badge-outline: rgba(0, 0, 0, 0.05);
+  --opaque-button-border-intensity: -8;
+  --elevate-1: rgba(0, 0, 0, 0.03);
+  --elevate-2: rgba(0, 0, 0, 0.08);
+
+  /* Page & card surfaces */
+  --background:         0 0% 100%;       /* #FFFFFF — page background */
+  --foreground:         221 39% 11%;     /* #111827 — gray-900 primary text */
+
+  --card:               0 0% 100%;       /* #FFFFFF */
+  --card-foreground:    221 39% 11%;     /* #111827 */
+  --card-border:        221 13% 91%;     /* #EAECF0 — gray-150 */
+
+  --popover:            0 0% 100%;
+  --popover-foreground: 221 39% 11%;
+  --popover-border:     221 13% 91%;
+
+  /* Primary action — indigo */
+  --primary:            239 100% 54%;    /* #161aff */
+  --primary-foreground: 0 0% 100%;       /* white */
+
+  /* Secondary — soft gray */
+  --secondary:          220 14% 96%;     /* #F3F4F6 — gray-100 */
+  --secondary-foreground: 215 19% 27%;   /* #374151 — gray-700 */
+
+  /* Muted — near-white */
+  --muted:              210 20% 98%;     /* #F9FAFB — gray-50 */
+  --muted-foreground:   220 9% 46%;      /* #6B7280 — gray-500 */
+
+  /* Accent — light indigo tint for hover/selected states */
+  --accent:             235 89% 97%;     /* #EEF2FF — accent-50 */
+  --accent-foreground:  239 100% 54%;    /* #161aff */
+
+  /* Destructive — red */
+  --destructive:        0 72% 51%;       /* #DC2626 — red-600 */
+  --destructive-foreground: 0 0% 100%;
+
+  /* Status colors */
+  --success:            142 76% 36%;     /* #16A34A — green-600 */
+  --success-foreground: 0 0% 100%;
+  --warning:            32 95% 44%;      /* #D97706 — amber-600 */
+  --warning-foreground: 0 0% 100%;
+
+  /* Border & input */
+  --border:             221 13% 91%;     /* #EAECF0 — gray-150 */
+  --input:              220 9% 83%;      /* #D1D5DB — gray-200 */
+  --ring:               239 100% 54%;    /* #161aff */
+
+  /* Charts */
+  --chart-1:            239 84% 67%;     /* indigo */
+  --chart-2:            217 91% 60%;     /* blue */
+  --chart-3:            142 72% 29%;     /* green */
+  --chart-4:            35 92% 50%;      /* amber */
+  --chart-5:            0 84% 60%;       /* red */
+
+  /* Tenant app sidebar — flat light gray, darker gray active item */
+  --sidebar:                  0 0% 96%;        /* #f5f5f5 */
+  --sidebar-foreground:       220 10% 18%;     /* near-black text */
+  --sidebar-border:           220 9% 85%;      /* subtle divider */
+  --sidebar-primary:          220 10% 18%;     /* same as foreground */
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent:           220 9% 83%;      /* slightly darker gray active */
+  --sidebar-accent-foreground: 220 10% 12%;   /* dark text on active */
+  --sidebar-ring:             220 9% 83%;
+}
+
+/* Sidebar dark theme for the workshop portal — applied to <aside> only */
+.sidebar-dark {
+  --sidebar:                    0 0% 10%;        /* #1a1a1a — matte black */
+  --sidebar-foreground:         220 9% 83%;      /* light gray text */
+  --sidebar-border:             0 0% 18%;        /* #2e2e2e */
+  --sidebar-primary:            239 100% 54%;    /* blue accent */
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent:             0 0% 18%;        /* hover bg */
+  --sidebar-accent-foreground:  0 0% 98%;
+  --sidebar-ring:               239 100% 54%;
+}
+
+:root {
+  /* Typography */
+  --app-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --app-font-mono: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
+
+  /* Base radius: 8px — radius-md=6px, radius-lg=8px, radius-xl=12px */
+  --radius: 0.5rem;
+  --spacing: 0.25rem;
+
+  /* Shadows — subtle, no color */
+  --shadow-2xs: 0 1px 2px 0 rgba(0, 0, 0, 0.04);
+  --shadow-xs:  0 1px 3px 0 rgba(0, 0, 0, 0.06), 0 1px 2px -1px rgba(0, 0, 0, 0.04);
+  --shadow-sm:  0 1px 3px 0 rgba(0, 0, 0, 0.06), 0 1px 2px -1px rgba(0, 0, 0, 0.04);
+  --shadow:     0 4px 12px -2px rgba(0, 0, 0, 0.08), 0 2px 6px -2px rgba(0, 0, 0, 0.04);
+  --shadow-md:  0 4px 12px -2px rgba(0, 0, 0, 0.08), 0 2px 6px -2px rgba(0, 0, 0, 0.04);
+  --shadow-lg:  0 10px 30px -5px rgba(0, 0, 0, 0.12), 0 4px 10px -4px rgba(0, 0, 0, 0.06);
+  --shadow-xl:  0 20px 40px -8px rgba(0, 0, 0, 0.14), 0 8px 16px -6px rgba(0, 0, 0, 0.08);
+  --shadow-2xl: 0 24px 48px -12px rgba(0, 0, 0, 0.18);
+
+  /* Computed borders */
+  --primary-border: hsl(from hsl(var(--primary)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
+  --secondary-border: hsl(from hsl(var(--secondary)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
+  --muted-border: hsl(from hsl(var(--muted)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
+  --accent-border: hsl(from hsl(var(--accent)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
+  --destructive-border: hsl(from hsl(var(--destructive)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
+  --sidebar-primary-border: hsl(from hsl(var(--sidebar-primary)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
+  --sidebar-accent-border: hsl(from hsl(var(--sidebar-accent)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
+}
+
