@@ -50,6 +50,14 @@ test("booking dialog accepts typing in customer fields and nested search", {time
     })()`});
     await page("Page.navigate",{url:"http://localhost:80/bookings"});
     await until("Array.from(document.querySelectorAll('button')).some(b=>b.textContent.includes('New booking'))");
+    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='List').click()");
+    await until("document.querySelector('input[placeholder=\"Search bookings…\"]')");
+    await clickInput('input[placeholder="Search bookings…"]');
+    for (const key of "Booking search") {
+      await page("Input.dispatchKeyEvent", {type:"keyDown",key,text:key});
+      await page("Input.dispatchKeyEvent", {type:"keyUp",key});
+    }
+    assert.equal(await evaluate("document.querySelector('input[placeholder=\"Search bookings…\"]').value"), "Booking search");
     await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('New booking')).click()");
     await until("document.querySelector('[role=dialog]')");
     await evaluate("Array.from(document.querySelectorAll('[role=dialog] button')).find(b=>b.textContent.includes('Job Card')).click()");
@@ -81,5 +89,15 @@ test("booking dialog accepts typing in customer fields and nested search", {time
     await clickInput(nameSelector);
     await page("Input.insertText",{text:" continued"});
     assert.equal(await evaluate(`document.querySelector('${nameSelector}').value`), "Typing test continued");
+    await evaluate("Array.from(document.querySelectorAll('[role=dialog] button')).find(b=>b.textContent.trim()==='Close').click()");
+    await until("!document.querySelector('[role=dialog]')");
+    await new Promise(r=>setTimeout(r,300));
+    await clickInput('input[placeholder="Search bookings…"]');
+    await page("Input.dispatchKeyEvent", {type:"keyDown",key:"!",text:"!"});
+    await page("Input.dispatchKeyEvent", {type:"keyUp",key:"!"});
+    const resumedSearch = await evaluate("document.querySelector('input[placeholder=\"Search bookings…\"]').value");
+    assert.equal(resumedSearch.replace("!", ""), "Booking search");
+    assert.ok(resumedSearch.includes("!"));
+    assert.notEqual(await evaluate("document.body.style.pointerEvents"), "none");
   } finally { socket?.close(); browser.kill(); await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:200}); }
 });
