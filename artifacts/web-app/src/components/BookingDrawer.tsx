@@ -285,7 +285,7 @@ export default function BookingDrawer({ open, onClose, booking, defaultClientId 
                   <Wrench className="w-6 h-6 text-indigo-600" />
                 </div>
                 <div>
-                  <p className="text-sm font-semibold">Service Job</p>
+                  <p className="text-sm font-semibold">Job Card</p>
                   <p className="text-xs text-muted-foreground mt-0.5">Full service with quotation and inspection</p>
                 </div>
               </button>
@@ -300,7 +300,7 @@ export default function BookingDrawer({ open, onClose, booking, defaultClientId 
                   <Zap className="w-6 h-6 text-amber-600" />
                 </div>
                 <div>
-                  <p className="text-sm font-semibold">Quick Repair</p>
+                  <p className="text-sm font-semibold">Express</p>
                   <p className="text-xs text-muted-foreground mt-0.5">Fast repair — no quotation or inspection needed</p>
                 </div>
               </button>
@@ -319,7 +319,7 @@ export default function BookingDrawer({ open, onClose, booking, defaultClientId 
                   : "bg-indigo-50 text-indigo-700 border-indigo-200"
               )}>
                 {bookingType === "quick_repair" ? <Zap className="w-3 h-3" /> : <Wrench className="w-3 h-3" />}
-                {bookingType === "quick_repair" ? "Quick Repair" : "Service Job"}
+                {bookingType === "quick_repair" ? "Express" : "Job Card"}
               </span>
               <button
                 type="button"

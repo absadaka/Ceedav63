@@ -103,7 +103,7 @@ const SOLUTIONS: Solution[] = [
       "Quick check-in, tyre size lookup and one-tap invoicing — designed for the volume of a busy tyre bay.",
     bullets: [
       "Tyre size and DOT tracking per vehicle",
-      "Quick repair flow for puncture and rotation jobs",
+      "Express flow for puncture and rotation jobs",
       "Wheel alignment readings before / after",
       "Inventory tracking by brand, size and pattern",
     ],

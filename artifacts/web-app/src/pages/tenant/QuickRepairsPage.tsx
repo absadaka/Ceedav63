@@ -171,13 +171,13 @@ export default function QuickRepairsPage() {
     <div>
       <div className="-mx-6 -mt-6 px-6 pt-6 pb-4 bg-white space-y-5">
         <div className="flex items-center justify-between">
-          <h1 className="page-title">Quick Repair</h1>
+          <h1 className="page-title">Express</h1>
         </div>
 
         <div className="flex items-center gap-2">
           <div className="relative w-64">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
-            <Input placeholder="Search quick repairs…" value={q} onChange={e => setQ(e.target.value)} className="pl-9 h-8 text-sm" />
+            <Input placeholder="Search Express jobs…" value={q} onChange={e => setQ(e.target.value)} className="pl-9 h-8 text-sm" />
           </div>
           <div className="ml-auto flex items-center border border-border rounded-md overflow-hidden">
             {(["board", "list"] as const).map((v, i) => (
@@ -219,7 +219,7 @@ export default function QuickRepairsPage() {
           </SheetHeader>
           <div className="flex-1 overflow-y-auto px-4 py-4 space-y-2">
             {expandedLane && (filtered?.[expandedLane.key] ?? []).length === 0 && (
-              <p className="text-sm text-muted-foreground text-center py-12">No quick repairs in this status</p>
+              <p className="text-sm text-muted-foreground text-center py-12">No Express jobs in this status</p>
             )}
             {expandedLane && (filtered?.[expandedLane.key] ?? []).map(job => (
               <KanbanCard key={job.id} job={job} onClick={() => { setExpandedLane(null); navigate(`/quick-repairs/${job.id}`); }} />
@@ -259,8 +259,8 @@ export default function QuickRepairsPage() {
                       <td colSpan={6} className="px-4 py-20 text-center">
                         <div className="flex flex-col items-center gap-3">
                           <Zap className="w-10 h-10 text-muted-foreground/20" />
-                          <p className="text-[15px] font-medium text-muted-foreground">No quick repairs yet</p>
-                          <p className="text-sm text-muted-foreground/70">Create a booking with type "Quick Repair" to get started.</p>
+                          <p className="text-[15px] font-medium text-muted-foreground">No Express jobs yet</p>
+                          <p className="text-sm text-muted-foreground/70">Create a booking with type "Express" to get started.</p>
                         </div>
                       </td>
                     </tr>

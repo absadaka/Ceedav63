@@ -31,3 +31,4 @@
 - [Blog guidelines](blog-guidelines.md) — Ceeda branding, full article HTML, content components and search/AI discovery requirements; see admin publishing for live storage.
 - [Admin blog publishing](admin-blog-publishing.md) — database snapshots supersede build-time articles; publish from the console without redeploying.
 - [Booking check-in integrity](booking-checkin-integrity.md) — atomic job creation, safe mileage recovery and no age-based hiding of unfinished work.
+- [Workshop module names](product-names.md) — use Job Cards and Express in user-facing copy; keep internal types and routes stable.

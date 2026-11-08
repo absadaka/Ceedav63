@@ -141,7 +141,7 @@ router.post("/", async (req: AuthRequest, res) => {
     const message = error instanceof Error ? error.message : "";
     if (message === "JOB_NOT_FOUND") return res.status(404).json({ error: "Job not found" });
     if (message === "ALREADY_CHECKED_IN") return res.status(409).json({ error: "This job has already been checked in. Refresh to see its latest stage." });
-    if (message === "NOT_SERVICE_JOB") return res.status(400).json({ error: "This check-in form is for service jobs." });
+    if (message === "NOT_SERVICE_JOB") return res.status(400).json({ error: "This check-in form is for Job Cards." });
     if (error instanceof MileageError) return res.status(error.status).json({ error: error.message, code: error.code });
     req.log.error({ err: error }, "Could not save check-in");
     return res.status(503).json({ error: "Check-in could not be saved. Your job has not moved; please retry." });

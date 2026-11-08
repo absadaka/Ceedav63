@@ -871,7 +871,7 @@ router.post("/:id/status", async (req, res) => {
       const [signed] = await db.select({ note: jobNotesTable.note }).from(jobNotesTable).where(and(
         eq(jobNotesTable.job_id, existing.id), eq(jobNotesTable.tenant_id, tenant.id), eq(jobNotesTable.type, "check_in"))).limit(1);
       if (status !== "waiting" || !parseCheckIn(signed?.note)) {
-        return res.status(409).json({ error: "Complete the vehicle check-in form before moving this service job.", code: "check_in_required" });
+        return res.status(409).json({ error: "Complete the vehicle check-in form before moving this job card.", code: "check_in_required" });
       }
     }
 

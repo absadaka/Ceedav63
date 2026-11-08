@@ -5,7 +5,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { once } from "node:events";
 
 // Fictional responses in this browser only; no database writes or session bypass.
-test("service jobs renders board/list and distinguishes API failures from empty jobs", { timeout: 60_000 }, async () => {
+test("job cards renders board/list and distinguishes API failures from empty jobs", { timeout: 60_000 }, async () => {
   const profile = await mkdtemp("/tmp/ceeda-jobs-page-");
   const browser = spawn("/repl/tools/bin/chromium", ["--headless", "--no-sandbox", "--disable-dev-shm-usage", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   let socket;
@@ -86,11 +86,11 @@ test("service jobs renders board/list and distinguishes API failures from empty 
           await evaluate("[...document.querySelectorAll('button')].find(e=>e.textContent==='Board').click()");
           await until("document.body.innerText.includes('CHECKED-IN') && document.body.innerText.includes('JC-BROWSER-0001')");
         } else if (scenario === "empty") {
-          await until("document.body.innerText.includes('No service jobs')");
+          await until("document.body.innerText.includes('No job cards')");
         } else {
-          const text = scenario === "unauthorized" ? "Sign in to view service jobs" : "Service jobs couldn’t be loaded";
+          const text = scenario === "unauthorized" ? "Sign in to view job cards" : "Job cards couldn’t be loaded";
           await until(`document.body.innerText.includes(${JSON.stringify(text)})`);
-          assert.equal(await evaluate("document.body.innerText.includes('No service jobs')"), false);
+          assert.equal(await evaluate("document.body.innerText.includes('No job cards')"), false);
           if (scenario === "unauthorized") {
             assert.ok(await evaluate("!!document.querySelector('a[href=\"/demo-workshop/login\"]')"));
           } else if (scenario === "unavailable") {

@@ -53,7 +53,7 @@ const SECTIONS: DocSection[] = [
     ],
   },
   {
-    id: "service-jobs", title: "Service jobs", icon: Wrench,
+    id: "service-jobs", title: "Job Cards", icon: Wrench,
     subsections: [
       { id: "jobs-kanban",   title: "The kanban board" },
       { id: "jobs-tabs",     title: "Inside a job" },
@@ -61,7 +61,7 @@ const SECTIONS: DocSection[] = [
     ],
   },
   {
-    id: "quick-repair", title: "Quick repair", icon: Zap,
+    id: "quick-repair", title: "Express", icon: Zap,
     subsections: [
       { id: "qr-when",     title: "When to use it" },
       { id: "qr-workflow", title: "The express workflow" },
@@ -390,7 +390,7 @@ export default function DocsPage() {
                   </li>
                 </Steps>
                 <Note kind="success">
-                  You're done. From here, the booking flows naturally into a service job, an
+                  You're done. From here, the booking flows naturally into a job card, an
                   inspection, a quotation, and finally an invoice — without re-typing anything.
                 </Note>
               </Section>
@@ -423,10 +423,10 @@ export default function DocsPage() {
                 />
 
                 <SubHeading id="lifecycle" title="The job lifecycle" />
-                <p>A typical full-service job moves through these stages:</p>
+                <p>A typical job card moves through these stages:</p>
                 <ol className="ml-5 list-decimal space-y-2 text-sm text-foreground/80">
                   <li><strong>Booking</strong> — slot reserved on the calendar.</li>
-                  <li><strong>Check-in</strong> — vehicle arrives, advisor opens a service job.</li>
+                  <li><strong>Check-in</strong> — vehicle arrives, advisor opens a job card.</li>
                   <li><strong>Inspection</strong> — multi-point check, photos and notes captured.</li>
                   <li><strong>Quotation</strong> — built from inspection findings, sent to the customer.</li>
                   <li><strong>Approval</strong> — customer approves line items on their phone.</li>
@@ -462,7 +462,7 @@ export default function DocsPage() {
               </Section>
 
               {/* SERVICE JOBS */}
-              <Section id="service-jobs" title="Service jobs" eyebrow="Bay floor">
+              <Section id="service-jobs" title="Job Cards" eyebrow="Bay floor">
                 <SubHeading id="jobs-kanban" title="The kanban board" />
                 <p>
                   Jobs flow left-to-right across the kanban board:{" "}
@@ -472,7 +472,7 @@ export default function DocsPage() {
                 </p>
 
                 <SubHeading id="jobs-tabs" title="Inside a job" />
-                <p>A service job has tabs for everything related to it:</p>
+                <p>A job card has tabs for everything related to it:</p>
                 <Table
                   header={["Tab", "Purpose"]}
                   rows={[
@@ -498,24 +498,24 @@ export default function DocsPage() {
               </Section>
 
               {/* QUICK REPAIR */}
-              <Section id="quick-repair" title="Quick repair" eyebrow="Express lane">
+              <Section id="quick-repair" title="Express" eyebrow="Express lane">
                 <SubHeading id="qr-when" title="When to use it" />
                 <p>
-                  Use Quick Repair for small jobs that don't need a full inspection: oil changes,
+                  Use Express for small jobs that don't need a full inspection: oil changes,
                   tyre swaps, wiper-blade replacements, battery installs. It's the same workflow
                   but with the inspection step skipped.
                 </p>
 
                 <SubHeading id="qr-workflow" title="The express workflow" />
                 <Steps>
-                  <li>Open <Code>Quick repair → New</Code>.</li>
+                  <li>Open <Code>Express → New</Code>.</li>
                   <li>Pick the vehicle.</li>
                   <li>Add parts and labour from the service catalogue.</li>
                   <li>Send the quote to the customer's phone.</li>
                   <li>On approval, the invoice is generated automatically.</li>
                 </Steps>
                 <Note kind="info">
-                  Technicians on a Quick Repair only see the <strong>Quotation</strong> tab — they can update
+                  Technicians on an Express job only see the <strong>Quotation</strong> tab — they can update
                   parts and labour, but cannot edit prices.
                 </Note>
               </Section>
