@@ -8,3 +8,7 @@ Service jobs require a paid, synchronized latest linked invoice before delivery.
 **Why:** The user reported that clicking the Delivered tracker circle from Work Done closed a job with no invoice, made all stages green, and falsely displayed “Paid.” They explicitly required the same gate for tracker clicks and buttons.
 
 **How to apply:** Recheck current invoice state at delivery, preserve the invoice-sync warning when billing details changed, and reject blocked transitions without status/history writes. Never infer payment from a delivered or paid job status. Do not silently repair historical delivered jobs; investigation and correction are separate work.
+
+The user's request to merge the Delivered board column into Work Done is a display grouping change, not permission to rewind delivered jobs or remove the delivery stage.
+
+**Why:** They asked to remove the column and place its cards under Work Done; existing billing and closed-job safeguards must remain intact.
