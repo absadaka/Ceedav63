@@ -1,7 +1,8 @@
 ---
 import "../styles/blog.css";
-import Header from "../components/Header.astro";
-import Footer from "../components/Footer.astro";
+// Header/footer are NOT defined here: the server fills these markers with the shared
+// public chrome (publicChrome.ts -> src/layouts/public-chrome). See PUBLIC_PAGES.md.
+const CHROME = { head: "<!--public-chrome:head-->", header: "<!--public-chrome:header-->", footer: "<!--public-chrome:footer-->" };
 import { SITE } from "../lib/site";
 interface Props { title: string; description: string; path: string; image?: string; imageWidth?: number; imageHeight?: number; imageAlt?: string; type?: string; jsonld?: object[]; active?: string; noindex?: boolean; ogTitle?: string; ogDescription?: string; }
 const { title, description, path, image = "/images/blog/hello-world.webp", imageWidth, imageHeight, imageAlt = "The Ceeda Blog", type = "website", jsonld = [], active, noindex = false, ogTitle, ogDescription } = Astro.props;
@@ -33,16 +34,14 @@ const img = image.startsWith("http") ? image : SITE + image;
   <meta name="twitter:title" content={ogTitle ?? title} />
   <meta name="twitter:description" content={ogDescription ?? description} />
   <meta name="twitter:image" content={img} />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" />
+  <Fragment set:html={CHROME.head} />
   <slot name="head" />
   {jsonld.map((j) => <script type="application/ld+json" set:html={JSON.stringify(j)} />)}
 </head>
 <body id="top">
   <a class="skip" href="#main">Skip to content</a>
-  <Header active={active} />
+  <Fragment set:html={CHROME.header} />
   <main id="main"><slot /></main>
-  <Footer />
+  <Fragment set:html={CHROME.footer} />
 </body>
 </html>

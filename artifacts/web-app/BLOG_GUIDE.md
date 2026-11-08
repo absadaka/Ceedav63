@@ -1,3 +1,5 @@
+> Site header/footer on blog pages come from the shared public chrome. See PUBLIC_PAGES.md; do not add blog-specific chrome.
+
 # Admin publishing
 
 Structured editorial handoffs using **Admin form fields**, labelled fenced metadata,

@@ -1,0 +1,42 @@
+/*
+ * Styles for the shared public chrome when it is rendered outside the SPA (blog).
+ * Tailwind theme + utilities only, generated from the chrome sources alone.
+ * No preflight: global resets would leak into article content, so a minimal reset
+ * is scoped to [data-public-chrome] instead.
+ */
+@layer theme, base, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@import "../../styles/tokens.css";
+@import "../../styles/elevate.css";
+@source "./PublicChrome.tsx";
+@source "../../components/ui/button.tsx";
+
+@layer base {
+  [data-public-chrome] {
+    font-family: var(--app-font-sans);
+    font-size: 0.9286rem;
+    line-height: 1.55;
+    color: hsl(var(--foreground));
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-align: left;
+  }
+  [data-public-chrome] *, [data-public-chrome] *::before, [data-public-chrome] *::after {
+    box-sizing: border-box;
+    border: 0 solid hsl(var(--border));
+    margin: 0;
+    padding: 0;
+  }
+  [data-public-chrome] a { color: inherit; text-decoration: inherit; }
+  [data-public-chrome] button, [data-public-chrome] input {
+    font: inherit; color: inherit; background-color: transparent; border-radius: 0;
+  }
+  [data-public-chrome] button { cursor: pointer; }
+  [data-public-chrome] ul, [data-public-chrome] ol { list-style: none; }
+  [data-public-chrome] h1, [data-public-chrome] h2, [data-public-chrome] h3 {
+    font-size: inherit; font-weight: 600; letter-spacing: -0.025em;
+  }
+  [data-public-chrome] svg { display: block; vertical-align: middle; }
+  [data-public-chrome] input::placeholder { opacity: 1; }
+}

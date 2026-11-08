@@ -6,9 +6,10 @@
   "scripts": {
     "dev": "pnpm run blog:build:preview && tsx server.ts",
     "build": "vite build --config vite.config.ts && pnpm run blog:build",
-    "blog:build": "BLOG_INCLUDE_DRAFTS=0 astro build --config astro.config.mjs",
-    "blog:build:preview": "BLOG_INCLUDE_DRAFTS=1 astro build --config astro.config.mjs",
-    "test:blog": "tsx --test tests/blog-static.test.ts",
+    "chrome:build": "CHROME_SSR=1 vite build --config vite.chrome.config.ts && vite build --config vite.chrome.config.ts",
+    "blog:build": "pnpm run chrome:build && BLOG_INCLUDE_DRAFTS=0 astro build --config astro.config.mjs",
+    "blog:build:preview": "pnpm run chrome:build && BLOG_INCLUDE_DRAFTS=1 astro build --config astro.config.mjs",
+    "test:blog": "tsx --test tests/blog-static.test.ts tests/blog-runtime.test.ts tests/public-chrome.test.ts",
     "start": "NODE_ENV=production tsx server.ts",
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "typecheck": "tsc -p tsconfig.json --noEmit"

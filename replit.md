@@ -342,3 +342,11 @@ pnpm --filter @workspace/db run studio     # Open Drizzle Studio
 ## Package Manager
 
 pnpm
+
+## Public pages: shared header/footer
+
+All public pages (SPA marketing pages and the server-rendered blog) share one header/footer:
+`artifacts/web-app/src/layouts/public-chrome/PublicChrome.tsx`. SPA pages use `PublicLayout`;
+the blog gets the same components server-rendered via `publicChrome.ts` (built by
+`pnpm run chrome:build`). New public pages must use this shared chrome, never a copy.
+See `artifacts/web-app/PUBLIC_PAGES.md`.

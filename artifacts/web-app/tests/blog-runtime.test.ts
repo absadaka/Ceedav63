@@ -34,7 +34,7 @@ test("production blog index, article and feeds render the published catalog", as
     for (const route of ["/blog", "/blog/live-article", "/blog/category/operations", "/sitemap.xml", "/rss.xml", "/llms.txt"]) {
       let body = "";
       const res = { set: () => res, type: () => res, send: (value: string) => { body = value; }, status: () => res };
-      await serveRuntimeBlog({ path: route, headers: { host: "untrusted.example" } } as never, res as never, output);
+      await serveRuntimeBlog({ path: route, headers: { host: "untrusted.example" } } as never, res as never, output, path.resolve(path.dirname(new URL(import.meta.url).pathname), ".."));
       assert.match(body, /Live article|live-article/);
       if (route === "/blog/live-article") assert.match(body, /Full article text/);
     }
@@ -43,7 +43,7 @@ test("production blog index, article and feeds render the published catalog", as
     let status = 200;
     let body = "";
     const res = { status: (value: number) => { status = value; return res; }, set: () => res, type: () => res, send: (value: string) => { body = value; } };
-    await serveRuntimeBlog({ path: "/blog" } as never, res as never, output);
+    await serveRuntimeBlog({ path: "/blog" } as never, res as never, output, path.resolve(path.dirname(new URL(import.meta.url).pathname), ".."));
     assert.equal(status, 503);
     assert.match(body, /temporarily unavailable/);
     assert.doesNotMatch(body, /Live article/);

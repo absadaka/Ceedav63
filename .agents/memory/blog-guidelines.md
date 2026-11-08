@@ -8,7 +8,7 @@ Follow these guidelines whenever writing a new Ceeda article or blog post:
 - Add the blog to the existing website at `/blog`; use a separate blog app only if the project is empty.
 - Use Astro to generate pages whose full article text is present in HTML, not available only after client-side JavaScript runs.
 - Store each article as one Markdown file with its images.
-- Use brand colour `#161aff`, Inter, the `ceeda»` logo, a “Try Ceeda Now »” header button, and a blue call-to-action box at the end of every article.
+- Use brand colour `#161aff`, Inter and a blue call-to-action box at the end of every article. The user now requires the blog header, logo and footer to be exactly the same as the main website, superseding the original blog-specific header button.
 - Support Key Takeaways, a table of contents, tables, checklists, visible FAQs and related articles.
 - Generate page/article structured metadata automatically, plus a sitemap, RSS feed and `llms.txt` listing articles.
 - Configure `robots.txt` to explicitly allow AI search engines including ChatGPT, Claude, Perplexity, Google, Bing and Apple.
