@@ -299,7 +299,8 @@ function BlogEditor({ initial, onClose }: { initial: AdminBlogPost | null; onClo
     try {
       const r = await previewM.mutateAsync({ data: draft });
       setPreview({ html: r.html, for: draftKey }); setTab("preview");
-    } catch (e) { toast.error(`Preview failed: ${errMsg(e)}`); }
+      return true;
+    } catch (e) { toast.error(`Preview failed: ${errMsg(e)}`); return false; }
   }
 
   async function doPublish() {
@@ -317,6 +318,18 @@ function BlogEditor({ initial, onClose }: { initial: AdminBlogPost | null; onClo
       if (errStatus(e) === 409) setConflict(true);
       toast.error(`Publish failed: ${errMsg(e)}`);
     }
+  }
+
+  async function requestPublish() {
+    if (errors.length) {
+      toast.error("Finish these details before publishing", { description: errors.join(" · ") });
+      return;
+    }
+    if (!previewFresh) {
+      if (await onPreview()) toast.info("Review the article preview, then click Publish again.");
+      return;
+    }
+    setConfirm("publish");
   }
 
   async function doUnpublish() {
@@ -361,7 +374,11 @@ function BlogEditor({ initial, onClose }: { initial: AdminBlogPost | null; onClo
         setTagsText(merged.tags.join(", "));
         return merged;
       });
+      setTab("write"); setPreview(null);
       toast.success(`Imported ${f.name}. Review it, then save — nothing has been published.`);
+      if (!d.heroImage) toast.info("Upload a cover image before publishing.", {
+        description: "Photo-page links and image instructions in a document are not uploaded images.",
+      });
     } catch (e) { toast.error(`Import failed: ${errMsg(e)}`); }
   }
 
@@ -422,8 +439,8 @@ function BlogEditor({ initial, onClose }: { initial: AdminBlogPost | null; onClo
           <Button variant="outline" size="sm" onClick={onSave} disabled={busy || (!dirty && !!post) || conflict} data-testid="button-save">
             <Save className="w-3.5 h-3.5 mr-1.5" />{saveM.isPending || createM.isPending ? "Saving…" : "Save draft"}
           </Button>
-          <Button size="sm" onClick={() => setConfirm("publish")} data-testid="button-publish"
-            disabled={busy || conflict || errors.length > 0 || !previewFresh || (!!post?.published && !dirty && post.publishedRevision === post.revision)}
+          <Button size="sm" onClick={requestPublish} data-testid="button-publish"
+            disabled={busy || previewM.isPending || conflict || (!!post?.published && !dirty && post.publishedRevision === post.revision)}
             title={errors.length ? errors[0] : !previewFresh ? "Preview the current content first" : undefined}>
             <Globe className="w-3.5 h-3.5 mr-1.5" />{publishM.isPending ? "Publishing…" : "Publish"}
           </Button>
@@ -442,7 +459,11 @@ function BlogEditor({ initial, onClose }: { initial: AdminBlogPost | null; onClo
         <p className="text-xs text-muted-foreground flex items-center gap-1.5"><Info className="w-3.5 h-3.5" />Preview the current content to enable Publish.</p>
       )}
       {errors.length > 0 && (
-        <p className="text-xs text-muted-foreground flex items-center gap-1.5"><Info className="w-3.5 h-3.5" />To publish: {errors.join(" · ")}</p>
+        <div role="status" data-testid="publish-requirements" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          <p className="font-medium">Before you can publish</p>
+          <ul className="mt-1 list-disc pl-5">{errors.map(error => <li key={error}>{error}</li>)}</ul>
+          {!draft.heroImage.trim() && <Button size="sm" variant="outline" className="mt-2" onClick={() => heroRef.current?.click()}>Upload cover image</Button>}
+        </div>
       )}
 
       <div className="grid lg:grid-cols-[1fr_320px] gap-5">

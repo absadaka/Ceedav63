@@ -7,7 +7,7 @@ import { databaseConnectionConfig } from "../../../../../lib/db/src/connectionCo
 import { normalizeDraft,compile,importDocument } from "./content";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp,rm,writeFile } from "node:fs/promises";
+import { mkdtemp,rm,writeFile,readFile } from "node:fs/promises";
 import sharp from "sharp";
 import { objectStorageClient } from "../objectStorage";
 if(databaseConnectionConfig().environment!=="development")throw new Error("Development only");
@@ -71,11 +71,24 @@ try{
   await evaluate(`document.querySelector('[data-testid="button-new-post"]').click()`);
   await until(`document.querySelector('textarea')`);
   assert.ok(await evaluate(`document.body.innerText.includes('Publish')`));
-  const imported=`---\ntitle: Browser CMS test\nslug: ${slug}\ndescription: Browser publishing verification\nheroImage: /images/blog/hello-world.webp\nheroAlt: Example illustration\n---\n## Browser verification\n\nCreated through the admin editor.`;
+  const editorialFixture = process.env.BLOG_IMPORT_FIXTURE;
+  const imported=editorialFixture
+    ? (await readFile(editorialFixture,"utf8")).replace("winter-car-maintenance-checklist",slug)
+    : `---\ntitle: Browser CMS test\nslug: ${slug}\ndescription: Browser publishing verification\nheroImage: /images/blog/hello-world.webp\nheroAlt: Example illustration\n---\n## Browser verification\n\nCreated through the admin editor.`;
   await evaluate(`(()=>{const transfer=new DataTransfer();transfer.items.add(new File([${JSON.stringify(imported)}],"browser-post.md",{type:"text/markdown"}));const input=Array.from(document.querySelectorAll('input[type=file]')).find(i=>i.accept.includes('.md'));input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`);
   await until(`document.querySelector('textarea')?.value?.length > 0`);
+  if(editorialFixture){
+    await until(`document.querySelector('[data-testid="input-title"]').value === 'Winter Car Maintenance: 5 Checks Every Repair Shop Should Do'`);
+    await evaluate(`document.querySelector('[data-testid="button-publish"]').click()`);
+    await until(`document.body.innerText.includes('Finish these details before publishing')`);
+    assert.ok(await evaluate(`document.querySelector('[data-testid="publish-requirements"]').innerText.includes('Hero image is required')`));
+    await evaluate(`(()=>{const input=document.querySelector('[data-testid="input-hero-url"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'/images/blog/hello-world.webp');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    await until(`!document.querySelector('[data-testid="publish-requirements"]')`);
+  }
   await evaluate(`document.querySelector('[data-testid="button-preview"]').click()`);
-  await until(`document.querySelector('iframe')?.contentDocument?.body?.innerText.includes('Browser verification')`);
+  const expectedText=editorialFixture?"Battery: test it before the cold does":"Browser verification";
+  await until(`document.querySelector('iframe')?.contentDocument?.body?.innerText.includes(${JSON.stringify(expectedText)})`);
+  if(editorialFixture)assert.ok(await evaluate(`!document.querySelector('iframe').contentDocument.body.innerText.includes('Admin form fields')`));
   if(process.env.BLOG_EDITOR_SCREENSHOT==="1"){
     await page("Emulation.setDeviceMetricsOverride",{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
     await until(`document.querySelector('iframe')?.dataset.loaded === 'true'`);
@@ -89,7 +102,7 @@ try{
   await until(`fetch('/api/admin/blog',{credentials:'include'}).then(r=>r.json()).then(posts=>posts.some(p=>p.draft.slug===${JSON.stringify(slug)} && p.published))`);
   const browserPost=(await request("admin/blog")).data.find((p:any)=>p.draft.slug===slug);
   assert.ok(browserPost?.published);postId=browserPost.id;
-  assert.ok((await(await fetch(origin+"/blog/"+slug)).text()).includes("Created through the admin editor."));
+  assert.ok((await(await fetch(origin+"/blog/"+slug)).text()).includes(editorialFixture?expectedText:"Created through the admin editor."));
   console.log("PASS: authenticated admin UI, imports, safe HTML, draft isolation, publish, conflict, feeds, unpublish, delete");
 }finally{
   socket?.close();browser?.kill();

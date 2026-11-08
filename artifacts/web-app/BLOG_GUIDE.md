@@ -1,5 +1,11 @@
 # Admin publishing
 
+Structured editorial handoffs using **Admin form fields**, labelled fenced metadata,
+and a fenced **Content** section are also supported. Their title and article body
+are imported without the surrounding setup instructions; separately boxed FAQ
+questions/answers become reader-visible FAQs. Image instructions and photo-page
+links are not uploaded images: upload the actual cover image before publishing.
+
 Use **Platform Admin → Content → Blog** to create, import, preview, and publish articles.
 The database is now the source of truth for live posts. Saving a draft does not change
 its published snapshot. Publish/unpublish takes effect without rebuilding or republishing

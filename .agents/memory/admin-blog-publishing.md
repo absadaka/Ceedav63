@@ -5,6 +5,12 @@ description: User's console-publishing requirement, public rendering and import 
 
 The user wants to paste or import articles in Platform Admin, preview them, and publish without republishing Replit.
 
+Editorial handoff files contain internal labels and instructions, not just article prose. The user explicitly wants labels such as “Ceeda Blog” and “Article #” kept out of public titles, and technical publishing instructions kept out of the reader preview.
+
+**Why:** Treating an entire handoff document as Markdown exposed internal instructions instead of the actual article.
+
+**How to apply:** Prefer explicitly labelled article fields and content over a handoff's top-level heading. Keep real FAQs, but never turn image-upload instructions or photo-page links into uploaded assets. Show missing publishing requirements clearly rather than leaving Publish silently disabled.
+
 **Why:** Requiring a site deployment for every editorial change does not fit their workflow.
 
 **How to apply:** Treat database published snapshots as authoritative. Source Markdown files are historical seeds/templates, not a second live catalog. Keep saves separate from publishing, guard administration with the real admin cookie and platform_admin role, and preserve complete server-rendered HTML for ordinary visitors and crawlers. Astro remains responsible for the surrounding static shell and styles; the newer console requirement supersedes build-time-only article publishing.
