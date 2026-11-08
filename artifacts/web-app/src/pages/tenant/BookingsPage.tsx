@@ -231,71 +231,13 @@ export default function BookingsPage() {
 
   const handleCheckIn = useCallback(async (row: BookingRow) => {
     try {
-      const statusRes = await fetch(`${API}/api/bookings/${row.id}/status?tenant=${TENANT}`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "checked_in" }),
-      });
-      if (!statusRes.ok) {
-        const err = await statusRes.json().catch(() => ({ error: "Failed to update status" }));
-        throw new Error(err.error ?? "Failed to update status");
-      }
-
-      qc.invalidateQueries({ queryKey: ["bookings"] });
-      toast.success("Status updated to Checked In");
-
-      const rawType = row.booking_type;
-      const bookingType = rawType === "inspection" ? "quick_repair" : rawType;
-      if (bookingType === "quick_repair" || bookingType === "service_job") {
-        try {
-          const existingRes = await fetch(`${API}/api/jobs?tenant=${TENANT}&booking_id=${row.id}&limit=1`).then(r => r.json());
-          const existingJobs = existingRes?.data ?? [];
-          if (existingJobs.length > 0) {
-            toast.info("A job card already exists for this booking.");
-            return;
-          }
-
-          const jobBody: Record<string, string | null> = {
-            client_id: row.client_id || null,
-            vehicle_id: row.vehicle_id || null,
-            customer_concern: row.notes || null,
-            type: bookingType,
-            booking_id: row.id,
-            mileage_in: row.mileage_in || null,
-            scheduled_date: row.scheduled_at ? row.scheduled_at.slice(0, 10) : null,
-          };
-
-          const jobCreateRes = await fetch(`${API}/api/jobs?tenant=${TENANT}`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(jobBody),
-          });
-          if (!jobCreateRes.ok) throw new Error("Failed to create job card");
-          const jobRes = await jobCreateRes.json();
-
-          qc.invalidateQueries({ queryKey: ["jobs"] });
-          qc.invalidateQueries({ queryKey: ["jobs-kanban"] });
-          qc.invalidateQueries({ queryKey: ["quick-repairs-kanban"] });
-
-          const jobId = jobRes?.id ?? jobRes?.job?.id;
-          const jobRef = jobRes?.ref ?? jobRes?.job?.ref ?? "Job";
-          const linkPath = bookingType === "quick_repair" ? `/quick-repairs/${jobId}` : `/jobs/${jobId}`;
-
-          toast.success(
-            `${bookingType === "quick_repair" ? "Quick Repair" : "Service Job"} card ${jobRef} created`,
-            {
-              action: jobId ? {
-                label: "View",
-                onClick: () => navigate(linkPath),
-              } : undefined,
-            }
-          );
-        } catch {
-          toast.error("Failed to auto-create job card");
-        }
-      }
-    } catch (e: any) {
-      toast.error(e.message ?? "Failed to update status");
-    }
+      const { checkInBooking } = await import("@/lib/bookingCheckIn");
+      const result = await checkInBooking(`${API}/api/bookings/${row.id}/status?tenant=${TENANT}`);
+      for (const key of ["bookings", "jobs", "jobs-kanban", "quick-repairs-kanban", "dashboard"]) qc.invalidateQueries({ queryKey: [key] });
+      toast.success("Booking checked in — job is ready", { action: {
+        label: "View job", onClick: () => navigate(`${result.job.type === "quick_repair" ? "/quick-repairs" : "/jobs"}/${result.job.id}`),
+      } });
+    } catch (e: any) { toast.error(e.message); }
   }, [qc, navigate]);
 
   const handleSearch = useCallback((v: string) => setSearch(v), []);
@@ -595,9 +537,9 @@ export default function BookingsPage() {
                                   <CheckCircle2 className="w-3.5 h-3.5 mr-2 text-blue-600" />Confirm
                                 </DropdownMenuItem>
                               )}
-                              {row.status !== "checked_in" && (
+                              {["pending", "confirmed", "checked_in"].includes(row.status) && (
                                 <DropdownMenuItem onClick={() => handleCheckIn(row)}>
-                                  Check in
+                                  {row.status === "checked_in" ? "Open / recover job" : "Check in"}
                                 </DropdownMenuItem>
                               )}
                               <DropdownMenuSeparator />

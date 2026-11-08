@@ -30,3 +30,4 @@
 - [Job mileage policy](job-mileage-policy.md) — lower readings need explicit reasoned overrides; job writes never lower vehicle mileage; named old → new audit and immediate UI updates.
 - [Blog guidelines](blog-guidelines.md) — Ceeda branding, full article HTML, content components and search/AI discovery requirements; see admin publishing for live storage.
 - [Admin blog publishing](admin-blog-publishing.md) — database snapshots supersede build-time articles; publish from the console without redeploying.
+- [Booking check-in integrity](booking-checkin-integrity.md) — atomic job creation, safe mileage recovery and no age-based hiding of unfinished work.

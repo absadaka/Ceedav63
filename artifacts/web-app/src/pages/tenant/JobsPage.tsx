@@ -108,6 +108,7 @@ export default function JobsPage() {
   const [, navigate]    = useLocation();
   const [view, setView] = useState<"board" | "list">("board");
   const [q, setQ]       = useState("");
+  const [page, setPage] = useState(1);
   const [movingJob, setMovingJob]       = useState<KanbanJob | null>(null);
   const [expandedLane, setExpandedLane] = useState<typeof BOARD_LANES[number] | null>(null);
 
@@ -126,14 +127,15 @@ export default function JobsPage() {
   const { data: kanbanData, isLoading: kanbanLoading } = board;
 
   const list = useQuery<{ data: ListJob[]; total: number }>({
-    queryKey: ["jobs", tenant, q],
+    queryKey: ["jobs", tenant, q, page],
     queryFn: async ({ signal }) => {
-      const data = await requestJobList<{ data: ListJob[]; total: number }>(`${API}/api/jobs?tenant=${encodeURIComponent(tenant)}&type=service_job&q=${encodeURIComponent(q)}&limit=100`, signal);
+      const data = await requestJobList<{ data: ListJob[]; total: number }>(`${API}/api/jobs?tenant=${encodeURIComponent(tenant)}&type=service_job&q=${encodeURIComponent(q)}&limit=100&page=${page}`, signal);
       if (!data || !Array.isArray(data.data)) throw new Error("The service jobs response was incomplete. Please try again.");
       return data;
     },
     retry: retryJobList,
     enabled: view === "list",
+    refetchInterval: 30_000,
   });
   const { data: listData, isLoading: listLoading } = list;
   const activeQuery = view === "board" ? board : list;
@@ -162,7 +164,7 @@ export default function JobsPage() {
         <div className="flex items-center gap-2">
           <div className="relative w-64">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
-            <Input placeholder="Search service jobs…" value={q} onChange={e => setQ(e.target.value)} className="pl-9 h-8 text-sm" />
+            <Input placeholder="Search service jobs…" value={q} onChange={e => { setQ(e.target.value); setPage(1); }} className="pl-9 h-8 text-sm" />
           </div>
           <div className="ml-auto flex items-center border border-border rounded-md overflow-hidden">
             {(["board", "list"] as const).map((v, i) => (
@@ -179,6 +181,10 @@ export default function JobsPage() {
       </div>
 
       <div className="-mx-6 h-6 bg-gradient-to-b from-white to-[#f2f3ff]" />
+      <div className="mb-4 rounded-lg border p-3 text-sm">
+        The board shows up to 300 jobs, prioritizing unfinished work. Delivered jobs stay here for 14 days after their latest update.
+        <button className="ml-2 underline font-medium" onClick={() => { setQ(""); setPage(1); setView("list"); }}>View all job history, including cancelled jobs</button>
+      </div>
 
       <div className="-mx-6 -mb-6 px-6 pb-6 bg-[#f2f3ff] min-h-[60vh]">
 
@@ -291,7 +297,7 @@ export default function JobsPage() {
                         <div className="flex flex-col items-center gap-3">
                           <Wrench className="w-10 h-10 text-muted-foreground/20" />
                           <p className="text-[15px] font-medium text-muted-foreground">No service jobs yet</p>
-                          <p className="text-sm text-muted-foreground/70">Create a booking with type "Service Job" to get started.</p>
+                          <p className="text-sm text-muted-foreground/70">Create a Service Job booking, then check it in to create its job card.</p>
                         </div>
                       </td>
                     </tr>
@@ -328,6 +334,13 @@ export default function JobsPage() {
         </div>
       )}
 
+      {view === "list" && !!listData && (
+        <div className="flex items-center justify-between mt-4 text-sm">
+          <button disabled={page === 1 || listLoading} onClick={() => setPage(p => p - 1)}>Previous</button>
+          <span>Page {page} of {Math.max(1, Math.ceil(listData.total / 100))} · {listData.total} jobs</span>
+          <button disabled={page * 100 >= listData.total || listLoading} onClick={() => setPage(p => p + 1)}>Next</button>
+        </div>
+      )}
       {movingJob && (
         <StatusTransitionModal
           open={!!movingJob}
