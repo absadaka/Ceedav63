@@ -3,6 +3,7 @@ import sanitizeHtml from "sanitize-html";
 import matter from "gray-matter";
 import mammoth from "mammoth";
 import { z } from "zod";
+import { extractEditorialArticle } from "./editorialImport";
 
 export const categories = ["Garage Management", "Operations", "Customer Experience", "Finance & Invoicing", "Marketing & Growth", "Product Updates"] as const;
 export const escape = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
@@ -80,6 +81,8 @@ export async function importDocument(filename: string, buffer: Buffer) {
     if(!value || Array.isArray(value) || typeof value !== "object" || typeof (value.body ?? value.content) !== "string") throw new Error("JSON must contain an article object with title and body/content, not a ChatGPT conversation archive.");
     return normalizeDraft(value);
   }
+  const editorial = extractEditorialArticle(text);
+  if (editorial) return normalizeDraft(editorial);
   const parsed = matter(text, { engines: {
     javascript: () => { throw new Error("Executable frontmatter is not supported. Use YAML or JSON metadata."); },
   } });

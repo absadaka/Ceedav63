@@ -1,9 +1,26 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 import { importDocument,compile,normalizeDraft } from "./content";
 const require=createRequire(import.meta.url);
 const JSZip=createRequire(require.resolve("mammoth"))("jszip");
+test("editorial handoff imports only customer-facing winter article and FAQ", async () => {
+  const file = readFileSync(new URL("../../../../../attached_assets/02-winter-car-maintenance-checklist_1794107534864.md", import.meta.url));
+  for (const content of [file.toString(), file.toString().replace(/\n/g, "\r\n")]) {
+    const draft = await importDocument("winter.md", Buffer.from(content));
+    assert.equal(draft.title, "Winter Car Maintenance: 5 Checks Every Repair Shop Should Do");
+    assert.equal(draft.slug, "winter-car-maintenance-checklist");
+    assert.match(draft.description, /^A simple winter car maintenance checklist/);
+    assert.equal(draft.tags.length, 6);
+    assert.equal(draft.heroImage, "");
+    assert.match(draft.heroAlt, /^Red car/);
+    const article = compile(draft);
+    assert.equal(article.faq.length, 3);
+    assert.match(article.html, /Battery: test it before the cold does/);
+    assert.doesNotMatch(article.html, /Ceeda Blog — Article|Admin form fields|Copy each box|SEO \/ GEO|upload.*IMAGE 1|Pexels license|```markdown/);
+  }
+});
 test("Word export text imports without embedded images",async()=>{
   const zip=new JSZip();
   zip.file("[Content_Types].xml",`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`);
