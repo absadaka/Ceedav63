@@ -33,7 +33,8 @@ router.post("/website-visitors", (req, res, next) => {
     res.sendStatus(204);
     return;
   }
-  if (req.get("origin") !== productionOrigin()) {
+  // Preserve existing origin support while visitors move to the new public domain.
+  if (req.get("origin") !== "https://getceeda.com" && req.get("origin") !== productionOrigin()) {
     res.status(403).json({ error: "Production website origin required" });
     return;
   }

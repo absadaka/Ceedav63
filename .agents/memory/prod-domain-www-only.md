@@ -1,10 +1,10 @@
 ---
 name: Canonical production domain
-description: Keep www.ceeda.me canonical; alternate production hostnames can now serve the website too
+description: User now wants ceeda.me browser visits redirected to getceeda.com
 ---
 
-The rule: any absolute URL generated for production (email links, redirects, APP_URL) must use `https://www.ceeda.me`, never the bare `https://ceeda.me`.
+The user changed the preferred website domain to `https://getceeda.com` and requested that typing `ceeda.me` takes visitors there, preserving paths and query strings. Keep both old domains connected to serve redirects.
 
-**Why:** The deployment's verified primary URL is `https://www.ceeda.me`. Previously, bare-domain password-reset links failed to load. On 2026-10-04, fresh checks showed that the bare domain and the deployment's additional Replit hostname both served the website without redirecting to www; the old claim that the bare domain refuses connections is no longer current.
+**Why:** Explicit user request on 2026-11-08 supersedes the previous www.ceeda.me preference. Deployment metadata can still name www.ceeda.me as primary; that is not the user's preferred destination.
 
-**How to apply:** Get current deployment metadata and check each relevant hostname rather than assuming that served aliases redirect. Page reachability and API-origin acceptance are separate checks: a functioning alternate hostname does not establish that its browser events are accepted. Keep generated links canonical unless the user changes that decision. Outbound curl worked during the fresh checks; do not assume the earlier HTTP 000 limitation remains.
+**How to apply:** Use getceeda.com for website canonical URLs. Keep preview local. Do not blindly redirect API POSTs, webhooks or OAuth callbacks: these can have provider-registered URLs and host-bound state. Check integrations separately before changing those. Domain cookies/storage do not transfer, so visitors may need to sign in again. Confirm current connected domains with deployment metadata rather than assuming DNS or TLS works.

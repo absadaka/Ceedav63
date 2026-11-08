@@ -1,7 +1,7 @@
 - [Admin router guard pattern](admin-router-guard.md) — guard mounted at /api must skip non-/admin/ paths or it blocks all tenant routes
 - [Public auth page mode routing](auth-page-mode-routing.md) — /auth/:rest* catch-all renders AuthPage itself; "dead" auth links usually navigate to themselves, and there are two Forgot? links
 - [Fetch interceptor relative URLs](fetch-interceptor-relative-urls.md) — interceptor must accept url.startsWith("/") not just window.location.origin
-- [Canonical production domain](prod-domain-www-only.md) — keep generated links on www; served aliases do not necessarily pass API-origin checks
+- [Canonical production domain](prod-domain-www-only.md) — user wants ceeda.me redirected to getceeda.com; keep preview local and preserve integration callbacks.
 - [Admin cookie vs tenant token auth](admin-cookie-vs-tenant-token-auth.md) — admin console only trusts the HttpOnly admin_session cookie; new login methods must issue it server-side
 - [API auth cache](api-auth-cache.md) — DB is in eu-west-1 (~165ms/round-trip); tenant/session/user lookups go through 30s TTL caches; mutations must invalidate
 - [Shared database connection budget](shared-database-connections.md) — Supabase session slots are shared across processes; autoscale pool limits must account for preview and other clients
