@@ -109,7 +109,7 @@ export default function BookingsPage() {
   const qc = useQueryClient();
 
   const [viewMode,     setViewMode]     = useState<"list" | "calendar">("calendar");
-  const [calMode,      setCalMode]      = useState<"day" | "week" | "month">("day");
+  const [calMode,      setCalMode]      = useState<"day" | "week" | "month">("week");
   const [search,       setSearch]       = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [datePreset,   setDatePreset]   = useState("all");
