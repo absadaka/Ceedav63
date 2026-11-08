@@ -43,7 +43,7 @@ const features = [
     icon: ClipboardList,
     label: "Job Tracking",
     title: "Manage your job cards",
-    body: "Every service job flows through a visual pipeline — from check-in to estimation, work in progress and invoicing. Your team always knows what's next.",
+    body: "Every job card flows through a visual pipeline — from check-in to estimation, work in progress and invoicing. Your team always knows what's next.",
     bullets: ["Drag-and-drop Kanban workflow", "Priority and urgency flags", "Full job history with time tracking"],
     accent: "bg-emerald-50 text-emerald-600",
     screenshot: screenshotJobs,

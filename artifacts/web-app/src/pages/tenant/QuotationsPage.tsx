@@ -165,7 +165,7 @@ export default function QuotationsPage() {
                       <div className="flex flex-col items-center gap-3">
                         <FileText className="w-10 h-10 text-muted-foreground/20" />
                         <p className="text-[15px] font-medium text-muted-foreground">No quotations found</p>
-                        <p className="text-sm text-muted-foreground/70">Quotations are created from service job or quick repair flows.</p>
+                        <p className="text-sm text-muted-foreground/70">Quotations are created from Job Cards or Express flows.</p>
                       </div>
                     </td>
                   </tr>

@@ -785,7 +785,7 @@ interface JobDetailPageProps {
   backLabel?: string;
 }
 
-export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabel = "Service Jobs" }: JobDetailPageProps) {
+export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabel = "Job Cards" }: JobDetailPageProps) {
   const { id } = useParams<{ id: string }>();
   const [, navigate] = useLocation();
   const qc = useQueryClient();
@@ -1374,7 +1374,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
     return (
       <div role="alert" className="flex flex-col items-center justify-center py-24 gap-4 text-center">
         <AlertTriangle className="h-10 w-10 text-amber-600" />
-        <h1 className="text-lg font-semibold">Couldn’t load this {moduleType === "inspection" ? "inspection" : "service job"}</h1>
+        <h1 className="text-lg font-semibold">Couldn’t load this {moduleType === "inspection" ? "inspection" : "job card"}</h1>
         <p className="max-w-md text-sm text-muted-foreground">{loadError.message}</p>
         <div className="flex flex-wrap justify-center gap-3">
           <Button disabled={jobFetching} onClick={() => retryLoad()}>
@@ -1390,7 +1390,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
     return (
       <div className="flex flex-col items-center justify-center py-32 gap-4">
         <Wrench className="w-12 h-12 text-muted-foreground/20" />
-        <p className="text-muted-foreground">{moduleType === "inspection" ? "Inspection" : "Service Job"} not found</p>
+        <p className="text-muted-foreground">{moduleType === "inspection" ? "Inspection" : "Job Card"} not found</p>
         <Button variant="outline" size="sm" onClick={() => navigate(backPath)}>Back to {backLabel.toLowerCase()}</Button>
       </div>
     );
@@ -1635,7 +1635,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Reopen as comeback</DialogTitle>
-            <DialogDescription>Create a new service job for the same customer and vehicle. The original job stays Delivered. Its invoice, payment, signed check-in and approvals will not be copied or changed. The comeback starts with a fresh check-in.</DialogDescription>
+            <DialogDescription>Create a new job card for the same customer and vehicle. The original job stays Delivered. Its invoice, payment, signed check-in and approvals will not be copied or changed. The comeback starts with a fresh check-in.</DialogDescription>
           </DialogHeader>
           <Label htmlFor="comeback-reason">Reason for comeback *</Label>
           <Textarea id="comeback-reason" maxLength={2000} value={comebackReason} onChange={e => setComebackReason(e.target.value)} placeholder="Describe why the vehicle has returned…" />

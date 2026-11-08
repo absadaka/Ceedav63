@@ -10,10 +10,10 @@ export async function requestJobList<T>(url: string, signal?: AbortSignal): Prom
   if (!response.ok) {
     throw new JobListRequestError(
       response.status === 401
-        ? "Your session has expired or is not valid for this workshop. Sign in again to view service jobs."
+        ? "Your session has expired or is not valid for this workshop. Sign in again to view job cards."
         : response.status === 403
-          ? "Your account does not have permission to view service jobs for this workshop."
-          : "Service jobs could not be loaded. Please try again.",
+          ? "Your account does not have permission to view job cards for this workshop."
+          : "Job cards could not be loaded. Please try again.",
       response.status,
     );
   }

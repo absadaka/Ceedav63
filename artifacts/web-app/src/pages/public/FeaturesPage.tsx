@@ -34,7 +34,7 @@ const FEATURES: Feature[] = [
     bullets: [
       "Day, week and bay views with drag-to-reschedule",
       "Email confirmations and reminders, with WhatsApp available when your sender is configured and authorized",
-      "Convert a booking to a service job in one click",
+      "Convert a booking to a job card in one click",
       "Block off bays for breaks, training or downtime",
     ],
     icon: CalendarCheck,
@@ -42,7 +42,7 @@ const FEATURES: Feature[] = [
   },
   {
     slug: "service-jobs",
-    label: "Service Jobs",
+    label: "Job Cards",
     eyebrow: "Bay floor",
     title: "Every job, from check-in to delivery.",
     description:
@@ -58,9 +58,9 @@ const FEATURES: Feature[] = [
   },
   {
     slug: "quick-repair",
-    label: "Quick Repair",
+    label: "Express",
     eyebrow: "Express lane",
-    title: "Quick repairs without the paperwork.",
+    title: "Express repairs without the paperwork.",
     description:
       "For oil changes, tyre swaps and small jobs that don't need a full inspection. Add parts, share a quote by email or WhatsApp when your sender is configured and authorized, get it approved and invoice — all in under a minute.",
     bullets: [
@@ -83,7 +83,7 @@ const FEATURES: Feature[] = [
       "Drag-and-drop line items with VAT/tax handled automatically",
       "Customer-facing approval page with line-level accept/reject",
       "Versions and revisions — never lose what was sent",
-      "Convert an approved quote into a service job in one tap",
+      "Convert an approved quote into a job card in one tap",
     ],
     icon: FileText,
     visual: <QuotationsVisual />,
@@ -434,7 +434,7 @@ function ServiceJobsVisual() {
   ];
   return (
     <div>
-      <MockHeader title="Service Jobs · Kanban" badge="8 active" />
+      <MockHeader title="Job Cards · Kanban" badge="8 active" />
       <div className="p-4 grid grid-cols-2 gap-2.5">
         {cols.map((c) => (
           <div key={c.title} className="rounded-lg border border-border bg-muted/20 p-2.5">
@@ -462,7 +462,7 @@ function ServiceJobsVisual() {
 function QuickRepairVisual() {
   return (
     <div>
-      <MockHeader title="Quick Repair · #QR-208" badge="Approved" />
+      <MockHeader title="Express · #QR-208" badge="Approved" />
       <div className="p-4 space-y-3">
         <div className="flex items-center gap-3 rounded-lg border border-border bg-muted/20 p-3">
           <Car className="h-5 w-5 text-foreground/50" />

@@ -15,8 +15,8 @@ type SolutionItem = { label: string; href: string; icon: React.ElementType };
 // Each item deep-links to its section on the dedicated /features page.
 const featuresCol1: SolutionItem[] = [
   { label: "Bookings",      href: "/features#bookings",     icon: CalendarCheck },
-  { label: "Service Jobs",  href: "/features#service-jobs", icon: Wrench },
-  { label: "Quick Repair",  href: "/features#quick-repair", icon: Zap },
+  { label: "Job Cards",  href: "/features#service-jobs", icon: Wrench },
+  { label: "Express",  href: "/features#quick-repair", icon: Zap },
   { label: "Quotations",    href: "/features#quotations",   icon: FileText },
 ];
 

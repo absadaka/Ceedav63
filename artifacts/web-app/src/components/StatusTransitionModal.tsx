@@ -24,7 +24,7 @@ export const INSPECTION_STATUSES = [
   { key: "in_progress",         label: "Checked In",         color: "bg-orange-100 text-orange-800 border-orange-300" },
   { key: "completed",           label: "Completed",          color: "bg-green-100  text-green-800  border-green-300"  },
   { key: "delivered",           label: "Delivered",          color: "bg-teal-100   text-teal-800   border-teal-300"   },
-  { key: MOVE_TO_SERVICE_KEY,   label: "Move to Service Job", color: "bg-indigo-100 text-indigo-800 border-indigo-300" },
+  { key: MOVE_TO_SERVICE_KEY,   label: "Move to Job Card", color: "bg-indigo-100 text-indigo-800 border-indigo-300" },
 ] as const;
 
 export const JOB_STATUSES = [
@@ -111,7 +111,7 @@ export default function StatusTransitionModal({
       qc.invalidateQueries({ queryKey: ["job", jobId] });
 
       if (target === MOVE_TO_SERVICE_KEY) {
-        toast.success(`Service job ${(data as { job?: { ref?: string } }).job?.ref ?? ""} created`);
+        toast.success(`Job card ${(data as { job?: { ref?: string } }).job?.ref ?? ""} created`);
       } else {
         toast.success(`${jobRef} moved to ${findLabel(target)}`);
       }

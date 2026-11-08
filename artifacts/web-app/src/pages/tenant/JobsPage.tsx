@@ -117,7 +117,7 @@ export default function JobsPage() {
     queryFn: async ({ signal }) => {
       const data = await requestJobList<Record<string, KanbanJob[]>>(`${API}/api/jobs/kanban?tenant=${encodeURIComponent(tenant)}&type=service_job`, signal);
       if (!data || typeof data !== "object" || BOARD_LANES.some(lane => lane.statusKeys.some(key => !Array.isArray(data[key])))) {
-        throw new Error("The service jobs response was incomplete. Please try again.");
+        throw new Error("The job cards response was incomplete. Please try again.");
       }
       return data;
     },
@@ -130,7 +130,7 @@ export default function JobsPage() {
     queryKey: ["jobs", tenant, q, page],
     queryFn: async ({ signal }) => {
       const data = await requestJobList<{ data: ListJob[]; total: number }>(`${API}/api/jobs?tenant=${encodeURIComponent(tenant)}&type=service_job&q=${encodeURIComponent(q)}&limit=100&page=${page}`, signal);
-      if (!data || !Array.isArray(data.data)) throw new Error("The service jobs response was incomplete. Please try again.");
+      if (!data || !Array.isArray(data.data)) throw new Error("The job cards response was incomplete. Please try again.");
       return data;
     },
     retry: retryJobList,
@@ -158,13 +158,13 @@ export default function JobsPage() {
     <div>
       <div className="-mx-6 -mt-6 px-6 pt-6 pb-4 bg-white space-y-5">
         <div className="flex items-center justify-between">
-          <h1 className="page-title">Service Jobs</h1>
+          <h1 className="page-title">Job Cards</h1>
         </div>
 
         <div className="flex items-center gap-2">
           <div className="relative w-64">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
-            <Input placeholder="Search service jobs…" value={q} onChange={e => { setQ(e.target.value); setPage(1); }} className="pl-9 h-8 text-sm" />
+            <Input placeholder="Search job cards…" value={q} onChange={e => { setQ(e.target.value); setPage(1); }} className="pl-9 h-8 text-sm" />
           </div>
           <div className="ml-auto flex items-center border border-border rounded-md overflow-hidden">
             {(["board", "list"] as const).map((v, i) => (
@@ -190,7 +190,7 @@ export default function JobsPage() {
 
       {error && (
         <div role="alert" className="rounded-xl border border-amber-200 bg-white p-6">
-          <h2 className="font-semibold">{needsSignIn ? "Sign in to view service jobs" : "Service jobs couldn’t be loaded"}</h2>
+          <h2 className="font-semibold">{needsSignIn ? "Sign in to view job cards" : "Job cards couldn’t be loaded"}</h2>
           <p className="mt-2 text-sm text-muted-foreground">{error.message}</p>
           {needsSignIn ? <a className="mt-4 inline-flex rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground" href={`${API}/${encodeURIComponent(tenant)}/login`}>Sign in</a> : (
             <button type="button" disabled={activeQuery.isFetching} className="mt-4 rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground" onClick={() => activeQuery.refetch()}>{activeQuery.isFetching ? "Retrying…" : "Retry"}</button>
@@ -223,7 +223,7 @@ export default function JobsPage() {
                     jobs.length === 0 && "border border-dashed border-border flex items-center justify-center",
                   )}>
                     {jobs.length === 0
-                      ? <p className="text-xs text-muted-foreground/40 py-4">No service jobs</p>
+                      ? <p className="text-xs text-muted-foreground/40 py-4">No job cards</p>
                       : visible.map(job => <KanbanCard key={job.id} job={job} onClick={() => navigate(`/jobs/${job.id}`)} />)}
                   </div>
                   {extra > 0 && (
@@ -256,7 +256,7 @@ export default function JobsPage() {
           </SheetHeader>
           <div className="flex-1 overflow-y-auto px-4 py-4 space-y-2">
             {expandedLane && (boardData?.[expandedLane.key] ?? []).length === 0 && (
-              <p className="text-sm text-muted-foreground text-center py-12">No service jobs in this status</p>
+              <p className="text-sm text-muted-foreground text-center py-12">No job cards in this status</p>
             )}
             {expandedLane && (boardData?.[expandedLane.key] ?? []).map(job => (
               <KanbanCard key={job.id} job={job} onClick={() => { setExpandedLane(null); navigate(`/jobs/${job.id}`); }} />
@@ -296,8 +296,8 @@ export default function JobsPage() {
                       <td colSpan={6} className="px-4 py-20 text-center">
                         <div className="flex flex-col items-center gap-3">
                           <Wrench className="w-10 h-10 text-muted-foreground/20" />
-                          <p className="text-[15px] font-medium text-muted-foreground">No service jobs yet</p>
-                          <p className="text-sm text-muted-foreground/70">Create a Service Job booking, then check it in to create its job card.</p>
+                          <p className="text-[15px] font-medium text-muted-foreground">No job cards yet</p>
+                          <p className="text-sm text-muted-foreground/70">Create a Job Card booking, then check it in to create its job card.</p>
                         </div>
                       </td>
                     </tr>

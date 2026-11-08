@@ -437,7 +437,7 @@ export default function QuickRepairDetailPage() {
       if (!r.ok) throw new Error("Failed to delete");
     },
     onSuccess: () => {
-      toast.success("Quick repair deleted");
+      toast.success("Express job deleted");
       navigate("/quick-repairs");
     },
     onError: () => toast.error("Cannot delete this repair"),
@@ -523,7 +523,7 @@ export default function QuickRepairDetailPage() {
   if (!job) {
     return (
       <div className="text-center py-20">
-        <p className="text-muted-foreground">Quick repair not found.</p>
+        <p className="text-muted-foreground">Express job not found.</p>
         <Button variant="outline" className="mt-4" onClick={() => navigate("/quick-repairs")}>Back to list</Button>
       </div>
     );
@@ -577,7 +577,7 @@ export default function QuickRepairDetailPage() {
               </Button>
             )}
             {job.status === "new" && !isFinance && (
-              <Button variant="outline" size="sm" className="text-destructive" onClick={() => { if (confirm("Delete this quick repair?")) deleteMut.mutate(); }}>
+              <Button variant="outline" size="sm" className="text-destructive" onClick={() => { if (confirm("Delete this Express job?")) deleteMut.mutate(); }}>
                 <Trash2 className="w-3.5 h-3.5 mr-1" />Delete
               </Button>
             )}
@@ -599,7 +599,7 @@ export default function QuickRepairDetailPage() {
           <div className="flex items-center gap-2">
             <div className={cn("w-1 h-4 rounded-full", isFinal ? "bg-[#00d492]" : "bg-primary/60")} />
             <span className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-              Quick Repair Flow
+              Express Flow
             </span>
           </div>
         </div>
