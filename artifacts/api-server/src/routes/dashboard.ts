@@ -98,7 +98,7 @@ router.get("/dashboard", async (req, res) => {
         LEFT JOIN users    tech ON tech.id = j.technician_id
         LEFT JOIN users    adv  ON adv.id  = j.advisor_id
         WHERE j.tenant_id = ${tid}
-          AND j.status IN ('waiting','in_progress','waiting_parts','on_hold','qc')
+          AND j.status IN ('new','waiting','in_progress','waiting_parts','on_hold','qc','completed','invoiced','paid')
         ORDER BY
           CASE j.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,
           j.created_at DESC

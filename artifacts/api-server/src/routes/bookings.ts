@@ -10,6 +10,8 @@ import { sendEmail, bookingConfirmationEmailHtml } from "../services/email.js";
 import { sendWhatsApp, bookingConfirmationSmsBody, isEventEnabled } from "../services/sms.js";
 import { notifyCustomerEvent } from "../services/customerEmails.js";
 import { buildCustomerWhatsApp } from "../services/customerWhatsAppTemplates.js";
+import { checkInBooking } from "../lib/bookingCheckIn";
+import { MileageError } from "../lib/jobMileage";
 
 const router = Router();
 
@@ -359,6 +361,17 @@ router.post("/:id/status", async (req, res) => {
     if (!tenant) return res.status(404).json({ error: "Tenant not found" });
 
     const { status, cancellation_note, user_id } = req.body;
+    if (status === "checked_in") {
+      const actor = (req as any).user;
+      if (!actor) return res.status(401).json({ error: "Sign in required." });
+      try {
+        return res.json(await checkInBooking(tenant.id, String(req.params.id), actor, req.body));
+      } catch (error) {
+        if (error instanceof MileageError) return res.status(error.status).json({ error: error.message, code: error.code,
+          expected_vehicle_mileage: (error as any).expected_vehicle_mileage, expected_mileage_in: (error as any).expected_mileage_in });
+        throw error;
+      }
+    }
     if (!status || !VALID_STATUSES.includes(status)) {
       return res.status(400).json({ error: "Invalid status", valid: VALID_STATUSES });
     }

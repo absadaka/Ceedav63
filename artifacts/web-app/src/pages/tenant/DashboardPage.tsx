@@ -90,6 +90,8 @@ const JOB_STATUS: Record<string, { label: string; cls: string; dot: string }> = 
   in_progress:   { label: "Work Started",       cls: "bg-amber-50 text-amber-700",          dot: "bg-amber-500" },
   waiting_parts: { label: "Waiting for Parts",  cls: "bg-purple-50 text-purple-700",        dot: "bg-purple-500" },
   completed:     { label: "Work Done",          cls: "bg-emerald-50 text-emerald-700",      dot: "bg-emerald-500" },
+  invoiced:      { label: "Invoiced",          cls: "bg-blue-50 text-blue-700",          dot: "bg-blue-500" },
+  paid:          { label: "Paid · awaiting delivery", cls: "bg-emerald-50 text-emerald-700", dot: "bg-emerald-500" },
   delivered:     { label: "Delivered",          cls: "bg-teal-50 text-teal-700",            dot: "bg-teal-500" },
 };
 

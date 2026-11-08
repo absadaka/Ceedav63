@@ -159,11 +159,11 @@ router.get("/", async (req, res) => {
 ─────────────────────────────────────────────────────────────────────────── */
 
 /* Kanban safety caps:
-   - Terminal lanes (completed / invoiced / paid / delivered) only show the last 14 days.
+   - Delivered jobs only show the last 14 days since their latest update.
      They accumulate forever; the kanban board only needs recent history.
    - Hard cap of 300 rows total across all lanes as a backstop.
    - Response includes meta.capped=true if the cap was hit so the UI can warn users. */
-const KANBAN_TERMINAL_STATUSES = ["completed", "invoiced", "paid", "delivered"] as const;
+const KANBAN_TERMINAL_STATUSES = ["delivered"] as const;
 const KANBAN_TERMINAL_DAYS = 14;
 const KANBAN_ROW_LIMIT = 300;
 
@@ -210,7 +210,7 @@ router.get("/kanban", async (req, res) => {
         // Active lanes: always included regardless of age.
         or(
           not(inArray(jobsTable.status, [...KANBAN_TERMINAL_STATUSES])),
-          gte(jobsTable.created_at, terminalCutoff),
+          gte(jobsTable.updated_at, terminalCutoff),
         )!,
         ...(typeFilter
           ? typeFilter === "service_job"
@@ -218,7 +218,7 @@ router.get("/kanban", async (req, res) => {
             : [eq(jobsTable.type, typeFilter)]
           : []),
       ))
-      .orderBy(jobsTable.seq)
+      .orderBy(sql`case when ${jobsTable.status} in ('delivered','cancelled') then 1 else 0 end`, desc(jobsTable.updated_at))
       .limit(KANBAN_ROW_LIMIT);
 
     const lanes: Record<string, typeof jobs> = {

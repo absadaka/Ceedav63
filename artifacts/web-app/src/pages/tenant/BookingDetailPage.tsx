@@ -28,7 +28,7 @@ const API     = import.meta.env.BASE_URL.replace(/\/$/, "");
 const STATUS_META: Record<string, { label: string; color: string; next: string[] }> = {
   pending:    { label: "Pending",     color: "bg-yellow-100 text-yellow-800 border-yellow-200",  next: ["confirmed", "checked_in"] },
   confirmed:  { label: "Confirmed",   color: "bg-blue-100 text-blue-800 border-blue-200",        next: ["checked_in", "pending"] },
-  checked_in: { label: "Checked In",  color: "bg-indigo-100 text-indigo-800 border-indigo-200",  next: ["completed", "no_show"] },
+  checked_in: { label: "Checked In",  color: "bg-indigo-100 text-indigo-800 border-indigo-200",  next: ["checked_in", "completed", "no_show"] },
   completed:  { label: "Completed",   color: "bg-green-100 text-green-800 border-green-200",     next: [] },
   cancelled:  { label: "Cancelled",   color: "bg-gray-100 text-gray-600 border-gray-300",        next: [] },
   no_show:    { label: "No Show",     color: "bg-red-100 text-red-700 border-red-200",            next: [] },
@@ -74,6 +74,10 @@ export default function BookingDetailPage() {
 
   const transition = useMutation({
     mutationFn: async ({ status, cancellation_note }: { status: string; cancellation_note?: string }) => {
+      if (status === "checked_in") {
+        const { checkInBooking } = await import("@/lib/bookingCheckIn");
+        return { status, result: await checkInBooking(`${API}/api/bookings/${id}/status?tenant=${TENANT}`) };
+      }
       const res = await fetch(`${API}/api/bookings/${id}/status?tenant=${TENANT}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -85,51 +89,16 @@ export default function BookingDetailPage() {
       }
       return { status, result: await res.json() };
     },
-    onSuccess: async ({ status }) => {
+    onSuccess: async ({ status, result }) => {
       qc.invalidateQueries({ queryKey: ["booking", id] });
       qc.invalidateQueries({ queryKey: ["bookings"] });
       toast.success(status === "cancelled" ? "Booking cancelled" : "Status updated");
-
-      if (status === "checked_in" && bk) {
-        const rawType = bk.booking_type;
-        const bookingType = rawType === "inspection" ? "quick_repair" : rawType;
-        if (bookingType === "quick_repair" || bookingType === "service_job") {
-          try {
-            const existingRes = await fetch(`${API}/api/jobs?tenant=${TENANT}&booking_id=${id}&limit=1`).then(r => r.json());
-            if ((existingRes?.data ?? []).length > 0) {
-              toast.info("A job card already exists for this booking.");
-              return;
-            }
-            const jobBody: Record<string, string | null> = {
-              client_id: bk.client_id || null,
-              vehicle_id: bk.vehicle_id || null,
-              customer_concern: bk.notes || null,
-              type: bookingType,
-              booking_id: id,
-              mileage_in: bk.mileage_in || null,
-              scheduled_date: bk.scheduled_at ? bk.scheduled_at.slice(0, 10) : null,
-            };
-            const jobCreateRes = await fetch(`${API}/api/jobs?tenant=${TENANT}`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(jobBody),
-            });
-            if (!jobCreateRes.ok) throw new Error("Failed to create job card");
-            const jobRes = await jobCreateRes.json();
-            qc.invalidateQueries({ queryKey: ["jobs"] });
-            qc.invalidateQueries({ queryKey: ["jobs-kanban"] });
-            qc.invalidateQueries({ queryKey: ["quick-repairs-kanban"] });
-            const jobId = jobRes?.id ?? jobRes?.job?.id;
-            const jobRef = jobRes?.ref ?? jobRes?.job?.ref ?? "Job";
-            const linkPath = bookingType === "quick_repair" ? `/quick-repairs/${jobId}` : `/jobs/${jobId}`;
-            toast.success(`${bookingType === "quick_repair" ? "Quick Repair" : "Service Job"} card ${jobRef} created`, {
-              action: jobId ? { label: "View", onClick: () => navigate(linkPath) } : undefined,
-            });
-          } catch {
-            toast.error("Failed to auto-create job card");
-          }
-        }
+      for (const key of ["jobs", "jobs-kanban", "quick-repairs-kanban", "dashboard"]) qc.invalidateQueries({ queryKey: [key] });
+      if (status === "checked_in" && result.job) {
+        toast.success(`Job ${result.job.ref} is ready`, { action: { label: "View job", onClick: () => navigate(`${result.job.type === "quick_repair" ? "/quick-repairs" : "/jobs"}/${result.job.id}`) } });
+        return;
       }
+
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -199,7 +168,7 @@ export default function BookingDetailPage() {
               <DropdownMenuContent align="end" className="text-sm w-44">
                 {nextSteps.map(s => (
                   <DropdownMenuItem key={s} onClick={() => transition.mutate({ status: s })}>
-                    {STATUS_META[s]?.label ?? s}
+                    {s === "checked_in" && bk.status === "checked_in" ? "Open / recover job" : STATUS_META[s]?.label ?? s}
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>
