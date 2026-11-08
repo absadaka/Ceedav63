@@ -1,47 +1,47 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://www.ceeda.me/</loc>
+    <loc>https://getceeda.com/</loc>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://www.ceeda.me/pricing</loc>
+    <loc>https://getceeda.com/pricing</loc>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://www.ceeda.me/demo</loc>
+    <loc>https://getceeda.com/demo</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://www.ceeda.me/features</loc>
+    <loc>https://getceeda.com/features</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://www.ceeda.me/solutions</loc>
+    <loc>https://getceeda.com/solutions</loc>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://www.ceeda.me/about</loc>
+    <loc>https://getceeda.com/about</loc>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://www.ceeda.me/docs</loc>
+    <loc>https://getceeda.com/docs</loc>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://www.ceeda.me/legal</loc>
+    <loc>https://getceeda.com/legal</loc>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
   </url>
   <url>
-    <loc>https://www.ceeda.me/register</loc>
+    <loc>https://getceeda.com/register</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
