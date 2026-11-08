@@ -70,7 +70,7 @@ test("job cards renders board/list and distinguishes API failures from empty job
               else if (scenario === 'unavailable' && !window.__jobsFixtureRecovered) { status = 503; body = { error: 'Temporarily unavailable' }; }
               else if (scenario === 'malformed') body = { unexpected: true };
               else if (url.pathname.endsWith('/kanban')) {
-                body = Object.fromEntries(['new','waiting','on_hold','qc','in_progress','waiting_parts','completed','invoiced','paid','delivered'].map(k => [k, k === 'waiting' && scenario !== 'empty' ? [job] : []]));
+                body = Object.fromEntries(['new','waiting','on_hold','qc','in_progress','waiting_parts','completed','invoiced','paid','delivered'].map(k => [k, scenario === 'empty' ? [] : k === 'waiting' ? [job] : ['completed','delivered'].includes(k) ? [{...job,id:'fictional-'+k,ref:'JC-'+k,status:k}] : []]));
               } else body = { data: scenario === 'empty' ? [] : [job], total: scenario === 'empty' ? 0 : 1 };
               return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
             }
@@ -81,6 +81,9 @@ test("job cards renders board/list and distinguishes API failures from empty job
         await page("Page.navigate", { url: "http://localhost:80/jobs" });
         if (scenario === "populated") {
           await until("document.body.innerText.includes('JC-BROWSER-0001')");
+          assert.equal(await evaluate("document.querySelectorAll('[data-board-lane]').length"), 4);
+          assert.equal(await evaluate("!!document.querySelector('[data-board-lane=\"delivered\"]')"), false);
+          assert.ok(await evaluate("document.querySelector('[data-board-lane=\"completed\"]').innerText.includes('JC-completed') && document.querySelector('[data-board-lane=\"completed\"]').innerText.includes('JC-delivered')"));
           await evaluate("[...document.querySelectorAll('button')].find(e=>e.textContent==='List').click()");
           await until("!!document.querySelector('tbody') && document.querySelector('tbody').innerText.includes('JC-BROWSER-0001')");
           await evaluate("[...document.querySelectorAll('button')].find(e=>e.textContent==='Board').click()");

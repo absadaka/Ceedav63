@@ -22,8 +22,7 @@ const BOARD_LANES = [
   { key: "new",        label: "New",        statusKeys: ["new"],                                               color: "bg-slate-100  text-slate-700  border-slate-300"  },
   { key: "waiting",    label: "Checked-in", statusKeys: ["waiting"],                                           color: "bg-yellow-100 text-yellow-800 border-yellow-300" },
   { key: "on_hold",    label: "Inspection",  statusKeys: ["on_hold", "qc", "in_progress", "waiting_parts"],    color: "bg-indigo-100 text-indigo-800 border-indigo-300" },
-  { key: "completed",  label: "Work Done",   statusKeys: ["completed", "invoiced", "paid"],                    color: "bg-green-100  text-green-800  border-green-300"  },
-  { key: "delivered",  label: "Delivered",   statusKeys: ["delivered"],                                         color: "bg-teal-100   text-teal-800   border-teal-300"   },
+  { key: "completed",  label: "Work Done",   statusKeys: ["completed", "invoiced", "paid", "delivered"],       color: "bg-green-100  text-green-800  border-green-300"  },
 ] as const;
 
 function KanbanSkeleton() {
@@ -205,7 +204,7 @@ export default function JobsPage() {
               const visible = jobs.slice(0, 5);
               const extra   = jobs.length - visible.length;
               return (
-                <div key={lane.key} className="min-w-[260px] flex-1">
+                <div key={lane.key} data-board-lane={lane.key} className="min-w-[260px] flex-1">
                   <div className="flex items-center justify-between mb-3">
                     <button
                       onClick={() => setExpandedLane(lane)}
