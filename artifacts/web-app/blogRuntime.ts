@@ -3,6 +3,11 @@ import path from "node:path";
 import type { Request, Response } from "express";
 
 const SITE="https://getceeda.com";
+// The workspace's port-80 router is not available inside deployed services.
+// Production uses our verified canonical origin, never a request Host header.
+export function blogCatalogUrl(deployed = process.env.REPLIT_DEPLOYMENT === "1") {
+  return `${deployed ? SITE : "http://127.0.0.1:80"}/api/public/blog`;
+}
 const escape=(v:unknown)=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));
 const json=(v:unknown)=>JSON.stringify(v).replace(/</g,"\\u003c");
 type Post={title:string;slug:string;description:string;category:string;author:string;pubDate:string;updatedDate:string;heroImage:string;heroAlt:string;ogTitle:string;ogDescription:string;html:string;body:string;readingTime:number;faq:{question:string;answer:string}[]};
@@ -16,7 +21,7 @@ function card(p:Post){return `<article class="card"><a class="card-link" href="/
 export async function serveRuntimeBlog(req:Request,res:Response,output:string) {
   let posts:Post[];
   try{
-    const response=await fetch("http://127.0.0.1:80/api/public/blog",{signal:AbortSignal.timeout(12_000)});
+    const response=await fetch(blogCatalogUrl(),{signal:AbortSignal.timeout(12_000)});
     if(!response.ok)throw new Error(`Blog catalog returned ${response.status}`);
     posts=await response.json() as Post[];
     if(!Array.isArray(posts))throw new Error("Invalid blog catalog");

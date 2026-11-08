@@ -17,6 +17,12 @@ Editorial handoff files contain internal labels and instructions, not just artic
 
 Use the existing API process for public catalog reads rather than opening another database pool in the website process. Do not add process-local published-content caches without cross-instance invalidation.
 
+The workspace loopback router at port 80 is not a production service address. Server-rendered blog catalog requests must use the trusted canonical public origin in deployments, while preview stays on its own router.
+
+**Why:** Production returned 503 for the blog while the public catalog API returned 200; runtime logs confirmed transport failures from the renderer's workspace-only address.
+
+**How to apply:** Verify production-mode catalog routing separately from preview. Never derive the server-side destination from request Host headers or silently fall back to preview data.
+
 **Why:** Supabase connections are shared and constrained, and a publish or unpublish must be immediately visible across autoscale instances.
 
 **How to apply:** Fail explicitly when the catalog is unavailable; never fall back to stale static articles, which could resurrect unpublished content. Bootstrap only the additive blog tables and the initial article once, tracked independently of posts, so deleting an article remains durable across restarts.
