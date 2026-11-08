@@ -14,3 +14,9 @@ Responsive CDP verification must wait for the dialog's horizontal and vertical b
 **Why:** After a viewport change, a dialog can already fit vertically while its horizontal layout is still from the previous viewport. A wheel event at those stale coordinates can miss the dialog and falsely suggest that scrolling is broken.
 
 **How to apply:** Wait for all four dialog edges to fit the new viewport, then obtain fresh hit coordinates and dispatch real wheel input. Check signature visibility at its own scroll position: unequal desktop columns do not necessarily place the signature at the absolute bottom of the shared scroller. For typing tests, wait for dropdown dismissal/focus restoration before scrolling and clicking the next input. Select controls by their actual label, not the first combobox, and return booleans rather than DOM nodes from CDP wait expressions. A stale/off-screen click or serialization failure is a test failure, not proof of an app focus bug.
+
+When typing into app fields instead enters Replit chat, check Preview's visual-editing/element-selection mode before changing application focus code.
+
+**Why:** The user confirmed this behavior affected both ordinary fields and pop-ups while standalone browser tests accepted input. Replit's Visual Editor documentation confirms selecting elements returns focus to chat.
+
+**How to apply:** Explain how to leave the Edit/select tool or open Preview in a new tab. A standalone browser cannot reproduce the parent editor's interception; do not treat passing standalone tests as evidence that the user's report is false.
