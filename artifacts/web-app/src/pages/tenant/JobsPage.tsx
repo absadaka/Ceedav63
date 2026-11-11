@@ -180,10 +180,6 @@ export default function JobsPage() {
       </div>
 
       <div className="-mx-6 h-6 bg-gradient-to-b from-white to-[#f2f3ff]" />
-      <div className="mb-4 rounded-lg border p-3 text-sm">
-        The board shows up to 300 jobs, prioritizing unfinished work. Delivered jobs stay here for 14 days after their latest update.
-        <button className="ml-2 underline font-medium" onClick={() => { setQ(""); setPage(1); setView("list"); }}>View all job history, including cancelled jobs</button>
-      </div>
 
       <div className="-mx-6 -mb-6 px-6 pb-6 bg-[#f2f3ff] min-h-[60vh]">
 
