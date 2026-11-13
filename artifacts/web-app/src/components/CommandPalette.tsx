@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
+import { getSession } from "@/hooks/useAuth";
 import {
   LayoutDashboard, Users, CalendarCheck, FileText,
   Wrench, Receipt, UsersRound, Building2, Shield, ClipboardCheck,
@@ -45,7 +46,7 @@ interface CommandPaletteProps {
 export default function CommandPalette({ open, onOpenChange, tenantSlug }: CommandPaletteProps) {
   const [, navigate] = useLocation();
   const prefix = tenantSlug ? `/${tenantSlug}` : "";
-  const entries = buildEntries(prefix);
+  const entries = buildEntries(prefix).filter(entry => getSession()?.role !== "technician" || ["Bookings","Job Cards","Security"].includes(entry.label));
 
   const groups = Array.from(new Set(entries.map((e) => e.group)));
 

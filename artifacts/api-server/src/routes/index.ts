@@ -14,8 +14,15 @@ import authRouter        from "./auth";
 import storageRouter     from "./storage";
 import supportRouter     from "./support";
 import billingRouter     from "./billing";
+import technicianRouter from "./technician.js";
 
 const router: IRouter = Router();
+router.use((req: any, res, next) => {
+  if (req.user?.role !== "technician") { next(); return; }
+  // Auth and personal account routes keep their own per-user session guards.
+  if (["/auth/me", "/auth/logout"].includes(req.path) || req.path.startsWith("/account/")) { next(); return; }
+  technicianRouter(req, res, next);
+});
 
 /**
  * Finance (cashier) role is view-only for operational workflow areas:

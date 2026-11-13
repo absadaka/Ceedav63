@@ -361,6 +361,12 @@ export interface HealthStatus {
   status: string;
 }
 
+export type GetRestrictedJobDetailsParams = {
+tenant: string;
+};
+
+export type GetRestrictedJobDetails200 = { [key: string]: unknown };
+
 export type UpdateJobDetailsParams = {
 tenant: string;
 };

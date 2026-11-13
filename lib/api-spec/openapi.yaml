@@ -193,6 +193,25 @@ paths:
             application/json:
               schema: { type: array, items: { $ref: "#/components/schemas/DocumentMessageLog" } }
   /jobs/{id}:
+    get:
+      operationId: getRestrictedJobDetails
+      description: |
+        Technicians receive only Inspection/Work Started job details, unpriced
+        parts and technician notes. No customer contact, quotation or invoice
+        fields are included. Other roles retain the existing full job response.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: tenant, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Role-specific job details
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "403": { description: Action unavailable to this role }
+        "404": { description: Job outside the permitted stages or tenant }
     put:
       operationId: updateJobDetails
       parameters:
@@ -212,6 +231,10 @@ paths:
   /jobs/{id}/status:
     post:
       operationId: updateJobStage
+      description: |
+        Technicians may only start approved work from Inspection, or return
+        Work Started to Inspection with confirmation, a reason and a named audit.
+        Approved inspection edits are restricted to an Admin or Owner.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: tenant, in: query, required: true, schema: { type: string } }

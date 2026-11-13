@@ -32,3 +32,4 @@
 - [Admin blog publishing](admin-blog-publishing.md) — database snapshots supersede build-time articles; publish from the console without redeploying.
 - [Booking check-in integrity](booking-checkin-integrity.md) — atomic job creation, safe mileage recovery and no age-based hiding of unfinished work.
 - [Workshop module names](product-names.md) — use Job Cards and Express in user-facing copy; keep internal types and routes stable.
+- [Technician role scope](technician-role-policy.md) — two stages, unpriced inspection, private contacts, read-only bookings; approved edits are Admin/Owner-only.

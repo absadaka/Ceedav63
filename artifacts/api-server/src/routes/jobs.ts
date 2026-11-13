@@ -513,17 +513,20 @@ router.post("/:id/notes", async (req, res) => {
       return res.status(400).json({ error: "Add a note or at least one attachment" });
     }
 
-    const [inserted] = await db.insert(jobNotesTable).values({
+    const inserted = await withJobQuoteRevision(String(req.params.id), tenant.id, (req as AuthRequest).user?.id, async tx => {
+    const [row] = await tx.insert(jobNotesTable).values({
       job_id:     req.params.id,
       tenant_id:  tenant.id,
       note:       trimmedNote || (cleanMedia.length === 1 ? `(${cleanMedia[0].kind})` : `(${cleanMedia.length} attachments)`),
       type:       type === "report" ? "report" : "technician",
       media:      cleanMedia,
-      created_by: created_by || null,
+      created_by: (req as AuthRequest).user?.id || null,
     }).returning();
+    return row;
+    });
 
-    const author = created_by
-      ? await db.select({ name: usersTable.name }).from(usersTable).where(eq(usersTable.id, created_by)).limit(1)
+    const author = inserted.created_by
+      ? await db.select({ name: usersTable.name }).from(usersTable).where(eq(usersTable.id, inserted.created_by)).limit(1)
       : [];
 
     const tenantId = (req as AuthRequest).user?.tenantId;
@@ -543,6 +546,7 @@ router.post("/:id/notes", async (req, res) => {
       created_by_name: author[0]?.name ?? null,
     });
   } catch (err) {
+    if (err instanceof QuotationRevisionError) return res.status(err.status).json({ error: err.message });
     console.error("POST /jobs/:id/notes", err);
     return res.status(500).json({ error: "Internal server error" });
   }
@@ -555,7 +559,8 @@ router.delete("/:id/notes/:noteId", async (req, res) => {
     const tenant = await resolveTenant(slug);
     if (!tenant) return res.status(404).json({ error: "Tenant not found" });
 
-    const [deleted] = await db.delete(jobNotesTable)
+    const deleted = await withJobQuoteRevision(String(req.params.id), tenant.id, (req as AuthRequest).user?.id, async tx => {
+    const [row] = await tx.delete(jobNotesTable)
       .where(and(
         eq(jobNotesTable.id, req.params.noteId),
         eq(jobNotesTable.job_id, req.params.id),
@@ -563,10 +568,13 @@ router.delete("/:id/notes/:noteId", async (req, res) => {
         not(inArray(jobNotesTable.type, ["check_in", "quotation_revision", "comeback_link"])),
       ))
       .returning();
+    return row;
+    });
 
     if (!deleted) return res.status(404).json({ error: "Note not found" });
     return res.json({ ok: true });
   } catch (err) {
+    if (err instanceof QuotationRevisionError) return res.status(err.status).json({ error: err.message });
     console.error("DELETE /jobs/:id/notes/:noteId", err);
     return res.status(500).json({ error: "Internal server error" });
   }
@@ -712,6 +720,13 @@ router.put("/:id", async (req, res) => {
       const [existing] = await tx.select().from(jobsTable)
         .where(and(eq(jobsTable.id, String(req.params.id)), eq(jobsTable.tenant_id, tenant.id))).for("update");
       if (!existing) throw new MileageError("Job not found.", "job_not_found", 404);
+      if (existing.quotation_id && !["owner","admin"].includes(actor.role) &&
+        ((technician_note !== undefined && technician_note !== existing.technician_note) ||
+         (qc_note !== undefined && qc_note !== existing.qc_note))) {
+        const [approved] = await tx.select({status:quotationsTable.status,approved_at:quotationsTable.approved_at})
+          .from(quotationsTable).where(and(eq(quotationsTable.id,existing.quotation_id),eq(quotationsTable.tenant_id,tenant.id))).for("update");
+        if (approved?.status === "approved" || approved?.approved_at) throw new QuotationRevisionError("Inspection is approved. Only an Admin or Owner can change it.",403);
+      }
       const mileage = await applyJobMileage(tx, existing, tenant.id, actor, parsed.data);
       const [job] = await tx
       .update(jobsTable)
@@ -734,6 +749,7 @@ router.put("/:id", async (req, res) => {
     });
     return res.json(result);
   } catch (err) {
+    if (err instanceof QuotationRevisionError) return res.status(err.status).json({ error: err.message });
     if (err instanceof MileageError) return res.status(err.status).json({ error: err.message, code: err.code });
     console.error("PUT /jobs/:id", err);
     return res.status(500).json({ error: "Internal server error" });

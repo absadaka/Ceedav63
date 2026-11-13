@@ -358,6 +358,22 @@ export const GetQuotationSentHistoryResponseItem = zod.object({
 export const GetQuotationSentHistoryResponse = zod.array(GetQuotationSentHistoryResponseItem)
 
 
+/**
+ * Technicians receive only Inspection/Work Started job details, unpriced
+ * parts and technician notes. No customer contact, quotation or invoice
+ * fields are included. Other roles retain the existing full job response.
+ */
+export const GetRestrictedJobDetailsParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const GetRestrictedJobDetailsQueryParams = zod.object({
+  "tenant": zod.coerce.string()
+})
+
+export const GetRestrictedJobDetailsResponse = zod.record(zod.string(), zod.unknown())
+
+
 export const UpdateJobDetailsParams = zod.object({
   "id": zod.uuid()
 })
@@ -398,6 +414,11 @@ export const UpdateJobDetailsBody = zod.object({
 export const UpdateJobDetailsResponse = zod.unknown()
 
 
+/**
+ * Technicians may only start approved work from Inspection, or return
+ * Work Started to Inspection with confirmation, a reason and a named audit.
+ * Approved inspection edits are restricted to an Admin or Owner.
+ */
 export const UpdateJobStageParams = zod.object({
   "id": zod.uuid()
 })

@@ -142,10 +142,10 @@ function Sidebar({
   onThemeToggle: () => void;
 }) {
   const [location] = useLocation();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const rawNav = buildNav(tenantSlug);
   const filterByRole = (items: RestrictedNavItem[]) =>
-    items.filter((item) => !item.module || can(item.module));
+    items.filter((item) => (!item.module || can(item.module)) && !(user?.role === "technician" && item.label === "Express"));
   const nav = {
     main: filterByRole(rawNav.main),
     workspace: filterByRole(rawNav.workspace),

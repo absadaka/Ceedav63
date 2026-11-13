@@ -39,6 +39,8 @@ import type {
   DocumentSendResult,
   GetCheckInMediaParams,
   GetJobCheckInParams,
+  GetRestrictedJobDetails200,
+  GetRestrictedJobDetailsParams,
   HealthStatus,
   JobCheckInInput,
   JobComebackInput,
@@ -1173,6 +1175,94 @@ export function useGetQuotationSentHistory<TData = Awaited<ReturnType<typeof get
 
 
 
+export const getGetRestrictedJobDetailsUrl = (id: string,
+    params: GetRestrictedJobDetailsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/jobs/${id}?${stringifiedParams}` : `/api/jobs/${id}`
+}
+
+/**
+ * Technicians receive only Inspection/Work Started job details, unpriced
+ * parts and technician notes. No customer contact, quotation or invoice
+ * fields are included. Other roles retain the existing full job response.
+ */
+export const getRestrictedJobDetails = async (id: string,
+    params: GetRestrictedJobDetailsParams, options?: Parameters<typeof customFetch>[1]): Promise<GetRestrictedJobDetails200> => {
+
+  return customFetch<GetRestrictedJobDetails200>(getGetRestrictedJobDetailsUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetRestrictedJobDetailsQueryKey = (id: string,
+    params?: GetRestrictedJobDetailsParams,) => {
+    return [
+    `/api/jobs/${id}`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetRestrictedJobDetailsQueryOptions = <TData = Awaited<ReturnType<typeof getRestrictedJobDetails>>, TError = ErrorType<void>>(id: string,
+    params: GetRestrictedJobDetailsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getRestrictedJobDetails>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetRestrictedJobDetailsQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getRestrictedJobDetails>>> = ({ signal }) => getRestrictedJobDetails(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getRestrictedJobDetails>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetRestrictedJobDetailsQueryResult = NonNullable<Awaited<ReturnType<typeof getRestrictedJobDetails>>>
+export type GetRestrictedJobDetailsQueryError = ErrorType<void>
+
+
+
+export function useGetRestrictedJobDetails<TData = Awaited<ReturnType<typeof getRestrictedJobDetails>>, TError = ErrorType<void>>(
+ id: string,
+    params: GetRestrictedJobDetailsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getRestrictedJobDetails>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetRestrictedJobDetailsQueryOptions(id,params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getUpdateJobDetailsUrl = (id: string,
     params: UpdateJobDetailsParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -1281,6 +1371,11 @@ export const getUpdateJobStageUrl = (id: string,
   return stringifiedParams.length > 0 ? `/api/jobs/${id}/status?${stringifiedParams}` : `/api/jobs/${id}/status`
 }
 
+/**
+ * Technicians may only start approved work from Inspection, or return
+ * Work Started to Inspection with confirmation, a reason and a named audit.
+ * Approved inspection edits are restricted to an Admin or Owner.
+ */
 export const updateJobStage = async (id: string,
     jobStageInput: JobStageInput,
     params: UpdateJobStageParams, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
