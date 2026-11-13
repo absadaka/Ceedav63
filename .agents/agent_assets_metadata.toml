@@ -56,3 +56,17 @@ mtime_ms = 1792315382677
 storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:e0b9571e-a75a-4104-92f5-081307545847/f52ab4d0-0e9d-4058-9f21-1529e9f5ebed/1bee11f8-3f8e-4b75-8735-744577492736"
 storage_version_token = "1792315488790436"
 content_type = "text/html"
+
+[[outputs]]
+id = "KoJkolzjvSkRQRuJwJmmy"
+uri = "file://.local/outputs/ceeda-traffic-pages.chart.html"
+type = "text"
+title = "Most tracked public-page views were on the home page"
+description = "Live-domain PostHog page views for the seven days ending 13 November 2026 at approximately 07:59 Dubai time. Pricing tracking has a documented gap."
+logical_id = "bd26314b-6a80-411f-b08d-73f07171c570"
+content_hash = "sha256:b9944aa185ff8f6280b998dff745c8c3cdc10272eff2c4f0eb3a96b449c0adf9"
+size = 2911
+mtime_ms = 1794542410052
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:e0b9571e-a75a-4104-92f5-081307545847/bd26314b-6a80-411f-b08d-73f07171c570/4451e513-1e0e-48f0-88d3-70eae7327305"
+storage_version_token = "1794542412177446"
+content_type = "text/html;profile=replit-chart"
