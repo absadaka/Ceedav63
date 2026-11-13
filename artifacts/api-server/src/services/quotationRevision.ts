@@ -1,5 +1,5 @@
 import { and, asc, eq } from "drizzle-orm";
-import { db, jobsTable, jobPartsTable, jobNotesTable, quotationsTable, quoteLineItemsTable } from "@workspace/db";
+import { db, jobsTable, jobPartsTable, jobNotesTable, quotationsTable, quoteLineItemsTable, usersTable } from "@workspace/db";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Item = { id: string; description: string; qty: string; unit_price: string; part_number?: string | null; discount?: string | null; type?: string };
@@ -8,6 +8,14 @@ export class QuotationRevisionError extends Error {
   constructor(message: string, public status = 409) { super(message); }
 }
 const number = (value: unknown) => Number(value ?? 0).toFixed(2);
+async function requireApprovedInspectionEditor(tx: Tx, quote: Quote, tenantId: string, actor?: string) {
+  if (quote.status !== "approved" && !quote.approved_at) return;
+  const [user] = actor ? await tx.select({role:usersTable.role}).from(usersTable)
+    .where(and(eq(usersTable.id,actor),eq(usersTable.tenant_id,tenantId))) : [];
+  if (!user || !["owner","admin"].includes(user.role)) {
+    throw new QuotationRevisionError("Inspection is approved. Only an Admin or Owner can change it.",403);
+  }
+}
 const itemKey = (item: Item) => JSON.stringify([item.description, item.part_number ?? "", number(item.qty), number(item.unit_price), number(item.discount), item.type ?? ""]);
 export function itemChanges(before: Item[], after: Item[]): string[] {
   const unmatched = [...before];
@@ -91,6 +99,7 @@ export async function withJobQuoteRevision<T>(jobId: string, tenantId: string, a
     if (!job.quotation_id) return mutate(tx);
     const [quote] = await tx.select().from(quotationsTable).where(and(eq(quotationsTable.id, job.quotation_id), eq(quotationsTable.tenant_id, tenantId))).for("update");
     if (!quote) throw new QuotationRevisionError("Linked quotation not found", 404);
+    await requireApprovedInspectionEditor(tx, quote, tenantId, actor);
     const before = await snapshot(tx, quote);
     const partsBefore = await tx.select().from(jobPartsTable).where(and(eq(jobPartsTable.job_id, jobId), eq(jobPartsTable.tenant_id, tenantId))).orderBy(asc(jobPartsTable.sort_order), asc(jobPartsTable.id));
     // Existing item/total synchronization may now update the revised draft.
@@ -132,6 +141,7 @@ export async function withQuoteRevision<T>(quotationId: string, tenantId: string
     const jobs = await tx.select().from(jobsTable).where(and(eq(jobsTable.quotation_id, quotationId), eq(jobsTable.tenant_id, tenantId))).orderBy(asc(jobsTable.id)).for("update");
     const [quote] = await tx.select().from(quotationsTable).where(and(eq(quotationsTable.id, quotationId), eq(quotationsTable.tenant_id, tenantId))).for("update");
     if (!quote) throw new QuotationRevisionError("Quotation not found", 404);
+    await requireApprovedInspectionEditor(tx, quote, tenantId, actor);
     const before = await snapshot(tx, quote);
     const result = await mutate(tx);
     const after = await snapshot(tx, quote);

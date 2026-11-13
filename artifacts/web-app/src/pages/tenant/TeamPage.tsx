@@ -121,7 +121,7 @@ function InviteDialog({ open, onClose }: { open: boolean; onClose: () => void })
             <p className="text-xs text-muted-foreground">
               {role === "admin" && "Full access to all modules except platform admin."}
               {role === "service_advisor" && "Manages bookings, quotations, and job cards."}
-              {role === "technician" && "View and update assigned job cards."}
+              {role === "technician" && "Inspection and Work Started only. Read-only bookings; no customer contacts or pricing. Approved inspections are locked."}
               {role === "cashier" && "Handles invoices and payment collection."}
             </p>
           </div>

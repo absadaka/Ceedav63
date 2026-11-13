@@ -186,6 +186,7 @@ export type JobNote = {
 };
 
 export type JobDetail = {
+  inspection_locked?: boolean;
   job: JobDetailJob;
   parts: JobPart[];
   timeLogs: JobTimeLog[];
@@ -245,11 +246,12 @@ export async function addJobNote(
   created_by: string | null,
   media: NoteMedia[] = [],
 ): Promise<unknown> {
+  if (media.length) throw new Error("Restricted technician notes currently support text only. Your note and attachments have not been saved.");
   return apiFetch(
     `/jobs/${id}/notes?tenant=${encodeURIComponent(tenantSlug)}`,
     {
       method: "POST",
-      body: JSON.stringify({ note, type, created_by, media }),
+      body: JSON.stringify({ note }),
     },
   );
 }
@@ -263,16 +265,20 @@ export async function addJobPart(
     unit_price: number;
     part_number?: string;
     added_by?: string | null;
+    catalog_item_id?: string;
   },
 ): Promise<unknown> {
+  const matches = body.catalog_item_id ? [] : (await getCatalog(tenantSlug)).filter(item => item.name === body.description && (!body.part_number || item.sku === body.part_number));
+  const catalogId = body.catalog_item_id ?? (matches.length === 1 ? matches[0].id : undefined);
   return apiFetch(
     `/jobs/${id}/parts?tenant=${encodeURIComponent(tenantSlug)}`,
     {
       method: "POST",
       body: JSON.stringify({
-        ...body,
+        description: body.description,
+        part_number: body.part_number,
+        catalog_item_id: catalogId,
         qty: String(body.qty),
-        unit_price: String(body.unit_price),
       }),
     },
   );

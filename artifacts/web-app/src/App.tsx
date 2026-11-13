@@ -8,6 +8,7 @@ import { Loader2 } from "lucide-react";
 import PublicLayout from "@/layouts/PublicLayout";
 import TenantLayout from "@/layouts/TenantLayout";
 import { getSession } from "@/hooks/useAuth";
+import TechnicianWorkspace from "@/components/TechnicianWorkspace";
 import { canAccess, type ModuleKey } from "@/lib/permissions";
 import { recordPublicWebsiteVisit } from "@/lib/websiteVisitor";
 
@@ -240,6 +241,11 @@ function AppRouter() {
     const needed = PATH_TO_MODULE[first];
     if (needed && session && !canAccess(session.role, needed)) {
       return <RoleRedirect tenantSlug={tenantSlug} role={session.role} />;
+    }
+    if (session?.role === "technician" && (needed === "jobs" || needed === "bookings")) {
+      return <TenantLayout tenantSlug={tenantSlug} tenantName={session.tenantName} tenantLogoUrl={session.tenantLogoUrl}>
+        <TechnicianWorkspace />
+      </TenantLayout>;
     }
 
     return (

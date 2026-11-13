@@ -35,6 +35,8 @@ export * from './documentSendInputChannelsItem';
 export * from './documentSendResult';
 export * from './getCheckInMediaParams';
 export * from './getJobCheckInParams';
+export * from './getRestrictedJobDetails200';
+export * from './getRestrictedJobDetailsParams';
 export * from './healthStatus';
 export * from './jobCheckInInput';
 export * from './jobCheckInInputSignature';
