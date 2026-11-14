@@ -45,6 +45,9 @@ API_URL = "https://www.ceeda.me"
 SLACK_NOTIFICATIONS_ENABLED = "true"
 SLACK_PRODUCTION_URL = "https://www.ceeda.me"
 
+[userenv.development]
+DEVELOPMENT_OUTBOUND_MESSAGING = "1"
+
 [[ports]]
 localPort = 8080
 externalPort = 8080

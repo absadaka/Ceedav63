@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { outboundMessagingEnabled } from "./outboundMessagingPolicy.js";
 import { db, tenantSettingsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import crypto from "crypto";
@@ -132,7 +133,7 @@ interface SendEmailParams {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function sendEmail({ to, subject, html, tenantId, shopName, idempotencyKey, attachments }: SendEmailParams) {
-  if (process.env.REPLIT_DEPLOYMENT !== "1") {
+  if (!outboundMessagingEnabled()) {
     return { success: false, reason: "outgoing_email_disabled_in_testing" };
   }
   const resend = getResend();
@@ -176,7 +177,7 @@ export async function sendEmail({ to, subject, html, tenantId, shopName, idempot
 }
 
 export async function sendPlatformEmail({ to, subject, html }: { to: string; subject: string; html: string }) {
-  if (process.env.REPLIT_DEPLOYMENT !== "1") {
+  if (!outboundMessagingEnabled()) {
     return { success: false, reason: "outgoing_email_disabled_in_testing" };
   }
   const resend = getResend();

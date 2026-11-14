@@ -23,9 +23,15 @@ Vehicle collection emails belong when the work is done, not when an invoice is c
 
 Automated customer-email queues must not be populated or drained by development/preview activity.
 
-**Why:** This project uses an external Supabase database shared with production; a preview-created pending message could otherwise be delivered to a real customer by a later production worker.
+**Why:** Testing contains copied real customer details; automatic messages could reach customers unintentionally.
 
 **How to apply:** Keep production gating at both enqueue and delivery boundaries. Timed reminders also need an always-on worker or a separate scheduled runner: Autoscale traffic-driven wakeups do not guarantee a reminder deadline. Do not replace the live web app with a non-HTTP scheduled deployment.
+
+Manual email and WhatsApp sending in testing is allowed through an explicit development-only opt-in; background notifications remain production-only.
+
+**Why:** The user requested enabling email and WhatsApp in testing, after the risk of contacting actual recipients was explained.
+
+**How to apply:** Preserve the opt-in separately from automation and payment safety. Automated test fixtures must never send to real providers, even when the running preview permits manual sends.
 
 Document sharing must send only the explicitly selected Email and/or WhatsApp channels, never implicitly default to both. Each selected channel gets its own outcome and persistent attempt history, including missing recipients and provider failures.
 

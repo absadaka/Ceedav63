@@ -1,3 +1,4 @@
+import { automatedMessagingEnabled } from "./outboundMessagingPolicy.js";
 import { createHash } from "node:crypto";
 import { pool } from "@workspace/db";
 import { sendEmail } from "./email.js";
@@ -68,7 +69,7 @@ export async function queueCustomerEmail(input: {
   event: CustomerEmailEvent; kind: "booking" | "job"; id: string; tenantId: string;
   version: string; previousScheduledAt?: string;
 }): Promise<boolean> {
-  if (process.env.NODE_ENV !== "production") return false;
+  if (!automatedMessagingEnabled()) return false;
   const context = await getCustomerEmailContext(input.kind, input.id, input.tenantId);
   if (!context?.email || !customerEmailEnabled(context.notifications, input.event)) return false;
   const scheduledAt = context.scheduled_at?.toISOString();
@@ -116,7 +117,7 @@ interface QueuedEmail {
 let draining: Promise<void> | undefined;
 export function drainCustomerEmails(): Promise<void> {
   // The shared external database must never cause preview workers to email real customers.
-  if (process.env.NODE_ENV !== "production") return Promise.resolve();
+  if (!automatedMessagingEnabled()) return Promise.resolve();
   // Keep messages queued, without exhausting retries, while the sender is unconfigured.
   if (!process.env.RESEND_API_KEY) return Promise.resolve();
   if (draining) return draining;
@@ -201,7 +202,7 @@ export async function queueAppointmentReminders(now = new Date()): Promise<void>
 
 let ticking = false;
 export async function runCustomerEmailTick(options: { throwOnError?: boolean } = {}): Promise<void> {
-  if (process.env.NODE_ENV !== "production" || ticking) return;
+  if (!automatedMessagingEnabled() || ticking) return;
   ticking = true;
   try {
     await queueAppointmentReminders();
@@ -215,7 +216,7 @@ export async function runCustomerEmailTick(options: { throwOnError?: boolean } =
 }
 
 export function startCustomerEmailWorker(): void {
-  if (process.env.NODE_ENV !== "production") return;
+  if (!automatedMessagingEnabled()) return;
   void runCustomerEmailTick();
   setInterval(() => { void runCustomerEmailTick(); }, 60_000).unref();
 }
