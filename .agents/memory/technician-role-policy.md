@@ -16,3 +16,9 @@ Once an inspection is approved, only an Admin or Owner may change it from their 
 **Why:** The user explicitly requested this scope and confirmed “Admin and Owner only” when asked who may edit after approval.
 
 **How to apply:** Enforce assignment, privacy and permitted actions in server responses and mutations as well as the UI. Existing paid-invoice delivery and fresh-approval work-start gates still apply. Express retains its existing no-quotation workflow where no quotation is linked.
+
+Assigned, checked-in Job Cards must appear in the technician's Inspection view even while the manager workflow still calls their stage “waiting”.
+
+**Why:** Assignment can be saved after check-in before the manager advances the stage; hiding that stage made valid assignments look missing.
+
+**How to apply:** Keep assigned checked-in work visible and inspection-editable, without bypassing approval to start work or exposing unassigned jobs.
