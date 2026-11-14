@@ -195,6 +195,8 @@ export interface JobStageInput {
   status: JobStageInputStatus;
   /** @maxLength 2000 */
   note?: string;
+  /** @maxLength 1000 */
+  reason?: string;
   confirmed?: boolean;
   expected_status?: string;
   /** @maxLength 2000 */
@@ -360,6 +362,43 @@ export interface JobCheckInInput {
 export interface HealthStatus {
   status: string;
 }
+
+export type ListWorkspaceJobsParams = {
+tenant?: string;
+view?: ListWorkspaceJobsView;
+type?: ListWorkspaceJobsType;
+/**
+ * @minimum 1
+ */
+page?: number;
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @maxLength 200
+ */
+search?: string;
+};
+
+export type ListWorkspaceJobsView = typeof ListWorkspaceJobsView[keyof typeof ListWorkspaceJobsView];
+
+
+export const ListWorkspaceJobsView = {
+  active: 'active',
+  history: 'history',
+} as const;
+
+export type ListWorkspaceJobsType = typeof ListWorkspaceJobsType[keyof typeof ListWorkspaceJobsType];
+
+
+export const ListWorkspaceJobsType = {
+  service_job: 'service_job',
+  quick_repair: 'quick_repair',
+} as const;
+
+export type ListWorkspaceJobs200 = { [key: string]: unknown };
 
 export type GetRestrictedJobDetailsParams = {
 tenant: string;

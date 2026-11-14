@@ -242,7 +242,7 @@ function AppRouter() {
     if (needed && session && !canAccess(session.role, needed)) {
       return <RoleRedirect tenantSlug={tenantSlug} role={session.role} />;
     }
-    if (session?.role === "technician" && (needed === "jobs" || needed === "bookings")) {
+    if (session?.role === "technician" && needed === "jobs") {
       return <TenantLayout tenantSlug={tenantSlug} tenantName={session.tenantName} tenantLogoUrl={session.tenantLogoUrl}>
         <TechnicianWorkspace />
       </TenantLayout>;

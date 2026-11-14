@@ -8,6 +8,34 @@
 import * as zod from 'zod';
 
 
+/**
+ * Technicians receive assigned active Job Cards and Express jobs, or their
+ * own completed-job history. History has no age cutoff and is paginated.
+ * All technician responses exclude contact details and financial fields.
+ * Other roles retain their existing job-list behavior.
+ */
+export const listWorkspaceJobsQueryViewDefault = `active`;
+export const listWorkspaceJobsQueryPageDefault = 1;
+
+export const listWorkspaceJobsQueryLimitDefault = 50;
+export const listWorkspaceJobsQueryLimitMax = 100;
+
+export const listWorkspaceJobsQuerySearchMax = 200;
+
+
+
+export const ListWorkspaceJobsQueryParams = zod.object({
+  "tenant": zod.coerce.string().optional(),
+  "view": zod.enum(['active', 'history']).default(listWorkspaceJobsQueryViewDefault),
+  "type": zod.enum(['service_job', 'quick_repair']).optional(),
+  "page": zod.coerce.number().int().min(1).default(listWorkspaceJobsQueryPageDefault),
+  "limit": zod.coerce.number().int().min(1).max(listWorkspaceJobsQueryLimitMax).default(listWorkspaceJobsQueryLimitDefault),
+  "search": zod.coerce.string().max(listWorkspaceJobsQuerySearchMax).optional()
+})
+
+export const ListWorkspaceJobsResponse = zod.record(zod.string(), zod.unknown())
+
+
 export const ListAdminBlogPostsResponseItem = zod.object({
   "id": zod.string(),
   "draft": zod.object({
@@ -359,8 +387,9 @@ export const GetQuotationSentHistoryResponse = zod.array(GetQuotationSentHistory
 
 
 /**
- * Technicians receive only Inspection/Work Started job details, unpriced
- * parts and technician notes. No customer contact, quotation or invoice
+ * Technicians receive assigned active jobs or their own completed history,
+ * unpriced parts, technician notes and customer-facing work reports.
+ * Completed historical jobs are read-only. No customer contact, quotation or invoice
  * fields are included. Other roles retain the existing full job response.
  */
 export const GetRestrictedJobDetailsParams = zod.object({
@@ -415,8 +444,12 @@ export const UpdateJobDetailsResponse = zod.unknown()
 
 
 /**
- * Technicians may only start approved work from Inspection, or return
- * Work Started to Inspection with confirmation, a reason and a named audit.
+ * Technicians may change only currently assigned jobs. They may start approved
+ * work, complete Work Started with a required customer-facing work report in
+ * note, or return Work Started to Inspection with confirmation and a reason.
+ * Express jobs without a quotation may start without a quotation approval.
+ * Completion atomically saves the report, completion time and named audit;
+ * it does not deliver the job or mark an invoice paid.
  * Approved inspection edits are restricted to an Admin or Owner.
  */
 export const UpdateJobStageParams = zod.object({
@@ -429,6 +462,8 @@ export const UpdateJobStageQueryParams = zod.object({
 
 export const updateJobStageBodyNoteMax = 2000;
 
+export const updateJobStageBodyReasonMax = 1000;
+
 export const updateJobStageBodyCancellationNoteMax = 2000;
 
 
@@ -436,6 +471,7 @@ export const updateJobStageBodyCancellationNoteMax = 2000;
 export const UpdateJobStageBody = zod.object({
   "status": zod.enum(['new', 'waiting', 'on_hold', 'qc', 'in_progress', 'waiting_parts', 'completed', 'invoiced', 'paid', 'delivered', 'cancelled']),
   "note": zod.string().max(updateJobStageBodyNoteMax).optional(),
+  "reason": zod.string().max(updateJobStageBodyReasonMax).optional(),
   "confirmed": zod.boolean().optional(),
   "expected_status": zod.string().optional(),
   "cancellation_note": zod.string().max(updateJobStageBodyCancellationNoteMax).optional()

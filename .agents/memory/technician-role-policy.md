@@ -3,9 +3,11 @@ name: Technician role scope
 description: User-confirmed technician visibility, privacy and approved-inspection rules
 ---
 
-Technicians should see only Inspection and Work Started stages. In Inspection they can add notes, services and parts, without seeing prices. They must not see customer email addresses or phone numbers, quotations or invoices.
+Technicians work with assigned Job Cards and Express jobs only. In Inspection they can add notes, services and parts, without seeing prices. They must not see customer email addresses or phone numbers, quotations or invoices.
 
-Bookings remain accessible read-only with customer name, car details, issue/customer request and appointment date/time; no customer contacts.
+Technicians have no access to Bookings. They can start work and mark work completed with a required report of what was done. Reports belong on the customer invoice and in the Admin/Owner workflow. Completion is Work Done, not paid or delivered.
+
+Technicians can see all history of jobs they personally completed, including after delivery or reassignment. Historical access is read-only unless the job is currently assigned to them in an actionable stage; do not expose other technicians' history.
 
 Technicians cannot move backward except Work Started → Inspection. Preserve named, reasoned confirmation for that exception.
 
@@ -13,4 +15,4 @@ Once an inspection is approved, only an Admin or Owner may change it from their 
 
 **Why:** The user explicitly requested this scope and confirmed “Admin and Owner only” when asked who may edit after approval.
 
-**How to apply:** Enforce privacy and permitted actions in server responses and mutations as well as the UI. Existing paid-invoice delivery and fresh-approval work-start gates still apply. This request did not add an assigned-jobs-only rule.
+**How to apply:** Enforce assignment, privacy and permitted actions in server responses and mutations as well as the UI. Existing paid-invoice delivery and fresh-approval work-start gates still apply. Express retains its existing no-quotation workflow where no quotation is linked.

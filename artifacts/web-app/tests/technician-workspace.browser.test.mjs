@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
-test("technician screens show two stages, unpriced editing, approval locks and read-only bookings", {timeout:60000},async()=>{
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+test("technician assigned jobs, Express, reports and personal completion history", {timeout:90000},async()=>{
   const profile=await mkdtemp("/tmp/tech-ui-");
   const browser=spawn("/repl/tools/bin/chromium",["--headless","--no-sandbox","--disable-dev-shm-usage","--remote-debugging-port=0",`--user-data-dir=${profile}`,"about:blank"]);
   let socket;
@@ -21,14 +21,16 @@ test("technician screens show two stages, unpriced editing, approval locks and r
     await page("Emulation.setDeviceMetricsOverride",{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     await page("Page.addScriptToEvaluateOnNewDocument",{source:`(()=>{
       localStorage.setItem('ceeda_session',JSON.stringify({sessionToken:'fictional-browser-test',tenantId:'fictional-tenant',tenantSlug:'demo-workshop',name:'Test Technician',role:'technician',email:'test@example.invalid'}));
-      const job={id:'11111111-1111-4111-8111-111111111111',ref:'JC-TEST',status:'on_hold',technician_stage:'on_hold',client_name:'Customer Name',make:'Toyota',model:'Camry',plate_number:'TEST',customer_concern:'Brake noise'};
+      const job={id:'11111111-1111-4111-8111-111111111111',ref:'JC-TEST',type:'service_job',status:'on_hold',technician_stage:'on_hold',client_name:'Customer Name',make:'Toyota',model:'Camry',plate_number:'TEST',customer_concern:'Brake noise',reports:[]};
+      const expressJob={...job,id:'33333333-3333-4333-8333-333333333333',ref:'EX-TEST',type:'quick_repair',status:'new',reports:[]};
       window.__locked=false;window.__writes=[];
       window.fetch=async(input,options)=>{
         const url=new URL(typeof input==='string'?input:input.url,location.origin);
         const json=body=>Promise.resolve(new Response(JSON.stringify(body),{headers:{'Content-Type':'application/json'}}));
-        if(options?.method==='POST'){const body=JSON.parse(options.body);window.__writes.push({path:url.pathname,body});if(url.pathname.endsWith('/status')){job.status=body.status;job.technician_stage=body.status;}return json({job});}
-        if(url.pathname==='/api/jobs')return json({data:[job],total:1});
-        if(url.pathname.startsWith('/api/jobs/'))return json({job,inspection_locked:window.__locked,parts:[{id:'part1',description:'Brake pads',qty:'2'}],techNotes:[]});
+        const target=url.pathname.includes(expressJob.id)?expressJob:job;
+        if(options?.method==='POST'){const body=JSON.parse(options.body);window.__writes.push({path:url.pathname,body});if(url.pathname.endsWith('/status')){target.status=body.status;target.technician_stage=body.status;if(body.status==='completed'){target.completed_at=new Date().toISOString();target.reports.push({id:'report',note:body.note,created_at:new Date().toISOString(),created_by_name:'Test Technician'});}}return json({job:target});}
+        if(url.pathname==='/api/jobs'){const history=url.searchParams.get('view')==='history';const data=[job,expressJob].filter(j=>history?j.status==='completed':j.status!=='completed'&&j.type===url.searchParams.get('type'));return json({data,total:data.length});}
+        if(url.pathname.startsWith('/api/jobs/'))return json({job:target,inspection_locked:target.type==='service_job'&&window.__locked,can_start:target.type==='quick_repair'||window.__locked,read_only:target.status==='completed',parts:[{id:'part1',description:'Brake pads',qty:'2'}],techNotes:[],reportNotes:target.reports});
         if(url.pathname==='/api/settings/catalog')return json({items:[{id:'22222222-2222-4222-8222-222222222222',name:'Oil change',type:'labour'}]});
         if(url.pathname==='/api/bookings')return json({rows:[{id:'booking',client_name:'Customer Name',vehicle_make:'Toyota',vehicle_model:'Camry',vehicle_plate:'TEST',notes:'Brake noise',scheduled_at:'2026-11-13T09:00:00Z',duration_minutes:60}]});
         return json({data:[],rows:[],user:{role:'technician'},unread:0});
@@ -37,7 +39,8 @@ test("technician screens show two stages, unpriced editing, approval locks and r
     await page("Page.navigate",{url:"http://localhost:80/jobs"});
     await until("document.body.innerText.includes('JC-TEST')");
     assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('main h2, section h2')).map(n=>n.textContent).filter(t=>['Inspection','Work Started'].includes(t))"),["Inspection","Work Started"]);
-    assert.equal(await evaluate("Array.from(document.querySelectorAll('aside a')).some(a=>/Invoices|Quotations|Customers|Express/.test(a.textContent))"),false);
+    assert.equal(await evaluate("Array.from(document.querySelectorAll('aside a')).some(a=>/Invoices|Quotations|Customers|Bookings/.test(a.textContent))"),false);
+    assert.equal(await evaluate("Array.from(document.querySelectorAll('aside a')).some(a=>a.textContent==='Express')"),true);
     await evaluate("Array.from(document.querySelectorAll('a')).find(a=>a.textContent.includes('JC-TEST')).click()");
     await until("document.querySelector('textarea[aria-label=\"Inspection note\"]')");
     assert.equal(await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Start the Work').disabled"),true);
@@ -58,10 +61,41 @@ test("technician screens show two stages, unpriced editing, approval locks and r
     assert.equal(await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Confirm return to Inspection').disabled"),true);
     await page("Input.dispatchKeyEvent",{type:"keyDown",key:"Escape"});
     await page("Input.dispatchKeyEvent",{type:"keyUp",key:"Escape"});
-    await evaluate("Array.from(document.querySelectorAll('a')).find(a=>a.textContent==='Bookings').click()");
-    await until("document.body.innerText.includes('Read-only appointments')");
-    assert.equal(await evaluate("document.querySelectorAll('button').length>0 && Array.from(document.querySelectorAll('button')).some(b=>/New booking|Check.in|Edit booking/.test(b.textContent))"),false);
-    assert.ok(await evaluate("document.body.innerText.includes('Customer Name') && document.body.innerText.includes('Brake noise')"));
+    await until("!document.querySelector('[role=dialog]')");
+    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Job completed').click()");
+    await until("document.querySelector('textarea[aria-label=\"Work completed report\"]')");
+    assert.equal(await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Save report and complete work').disabled"),true);
+    await evaluate(`(()=>{const el=document.querySelector('textarea[aria-label="Work completed report"]');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'Replaced brake pads and tested braking.');el.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    await until("!Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Save report and complete work').disabled");
+    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Save report and complete work').click()");
+    await until("document.body.innerText.includes('Read-only job history')");
+    assert.ok(await evaluate("document.body.innerText.includes('Replaced brake pads and tested braking.')"));
+    assert.equal(await evaluate("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Job completed')"),false);
+    await writeFile("/tmp/technician-completion-desktop.png",Buffer.from((await page("Page.captureScreenshot",{format:"png"})).data,"base64"));
+    await evaluate("Array.from(document.querySelectorAll('a')).find(a=>a.textContent==='Back to Job Cards').click()");
+    await until("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Completed history')");
+    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Completed history').click()");
+    await until("document.body.innerText.includes('JC-TEST')");
+    assert.ok(await evaluate("document.body.innerText.includes('including older and delivered jobs')"));
+    await evaluate("Array.from(document.querySelectorAll('aside a')).find(a=>a.textContent==='Express').click()");
+    await until("document.body.innerText.includes('EX-TEST')");
+    await evaluate("Array.from(document.querySelectorAll('a')).find(a=>a.textContent.includes('EX-TEST')).click()");
+    await until("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Start the Work')");
+    assert.equal(await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Start the Work').disabled"),false);
+    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Start the Work').click()");
+    await until("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Job completed')");
+    await page("Emulation.setDeviceMetricsOverride",{width:402,height:874,deviceScaleFactor:1,mobile:true});
+    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Job completed').click()");
+    await until("document.querySelector('[role=dialog]')");
+    assert.ok(await evaluate("document.documentElement.scrollWidth<=window.innerWidth"));
+    await evaluate("Promise.all(document.getAnimations().map(a=>a.finished.catch(()=>{})))");
+    assert.ok(await evaluate("(()=>{const r=document.querySelector('[role=dialog]').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;})()"));
+    await writeFile("/tmp/technician-completion-mobile.png",Buffer.from((await page("Page.captureScreenshot",{format:"png"})).data,"base64"));
+    await evaluate(`(()=>{const el=document.querySelector('textarea[aria-label="Work completed report"]');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'Changed oil and checked for leaks.');el.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    await until("!Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Save report and complete work').disabled");
+    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Save report and complete work').click()");
+    await until("document.body.innerText.includes('Read-only job history')");
+    assert.ok(await evaluate("document.body.innerText.includes('Changed oil and checked for leaks.')"));
     assert.equal(await evaluate("document.body.innerText.includes('This page couldn’t be loaded')"),false);
   }finally{socket?.close();const stopped=once(browser,"exit");browser.kill();await stopped;await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
 });
