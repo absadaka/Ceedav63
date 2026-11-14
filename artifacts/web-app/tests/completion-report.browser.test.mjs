@@ -48,6 +48,8 @@ try {
   await page("Page.addScriptToEvaluateOnNewDocument",{source:`localStorage.setItem('ceeda_session',${JSON.stringify(JSON.stringify(fixture.admin))});`});
   await page("Emulation.setDeviceMetricsOverride",{width:1280,height:1000,deviceScaleFactor:1,mobile:false});
   await page("Page.navigate",{url});
+  await until(`Array.from(document.querySelectorAll('[role="tab"]')).some(b=>b.textContent==='Job Report')`);
+  await evaluate(`Array.from(document.querySelectorAll('[role="tab"]')).find(b=>b.textContent==='Job Report').dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0}))`);
   await until(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent.includes('Job Completion Report'))`);
   await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Job Completion Report')).click()`);
   await click("button-approve");

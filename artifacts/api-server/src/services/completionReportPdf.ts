@@ -3,10 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ReportBody } from "../lib/completionReportSchema";
+import { reportCarLogo } from "./reportCarLogo";
 
 export interface CompletionReportPdfContext {
   job_id?: string; job_ref: string; job_type?: string; job_status?: string;
-  vehicle: string; vin: string; plate: string; customer_name: string; technician_name: string; workshop_name: string;
+  vehicle: string; vehicle_make?: string; vin: string; plate: string; customer_name: string; technician_name: string; workshop_name: string;
 }
 export interface CompletionReportPdfInput {
   report: { id?: string; status: "draft" | "submitted" | "approved" | "rejected"; version: number; submitted_at?: string | Date | null; approved_at?: string | Date | null };
@@ -52,6 +53,8 @@ const fix = (t: string) => AR.test(t) ? t.replace(AR_RUN, run => run.split(/ +/)
 const num = (n: number) => Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
 
 export async function renderCompletionReportPdf({ report, context, body, images }: CompletionReportPdfInput): Promise<Buffer> {
+  const make = context.vehicle_make || context.vehicle?.match(/^(?:Land Rover|Range Rover|Alfa Romeo|Aston Martin|Rolls Royce|Mercedes Benz|General Motors)/i)?.[0] || context.vehicle?.split(" ")[0] || "";
+  const carLogo = await reportCarLogo(make);
   const fonts = loadFonts(); // throws explicitly if fonts are not deployed
   const doc = new PDFDocument({ size: "A4", margins: { top: M, bottom: A4.h - BOTTOM, left: M, right: M }, bufferPages: true, info: { Title: `Job Completion Report ${context.job_ref}`, Author: context.workshop_name || "CEEDA" } });
   doc.registerFont("Body", fonts.regular); doc.registerFont("Body-Bold", fonts.bold); F_REG = "Body"; F_BOLD = "Body-Bold";
@@ -106,10 +109,14 @@ export async function renderCompletionReportPdf({ report, context, body, images 
   // ── Vehicle card ──
   const colW = [CW * 0.46, CW * 0.24, CW * 0.30];
   const vLines = [`VIN: ${context.vin || "—"}`, context.plate ? `Plate: ${context.plate}` : "", context.customer_name ? `Customer: ${context.customer_name}` : ""].filter(Boolean);
-  const cardH = Math.max(58, 22 + h(context.vehicle || "Vehicle", colW[0] - 24, 14, true) + vLines.length * 12);
+  const logoSpace = carLogo ? 48 : 0;
+  const vehicleWidth = colW[0] - 24 - logoSpace;
+  const vehicleHeadingHeight = Math.max(carLogo ? 46 : 0, h(context.vehicle || "Vehicle", vehicleWidth, 14, true));
+  const cardH = Math.max(70, 22 + vehicleHeadingHeight + vLines.length * 12);
   doc.roundedRect(M, y, CW, cardH, 8).fillAndStroke(C.page, C.line);
-  txt(context.vehicle || "Vehicle", M + 14, y + 12, colW[0] - 24, 14, C.ink, true);
-  let vy = y + 14 + h(context.vehicle || "Vehicle", colW[0] - 24, 14, true);
+  if (carLogo) doc.image(carLogo, M + 10, y + 14, { fit: [40,40], align: "center", valign: "center" });
+  txt(context.vehicle || "Vehicle", M + 14 + logoSpace, y + 12, vehicleWidth, 14, C.ink, true);
+  let vy = y + 14 + vehicleHeadingHeight;
   for (const l of vLines) { txt(l, M + 14, vy, colW[0] - 24, 8.5, C.mute); vy += 12; }
   let cx = M + colW[0];
   for (const [k, v, w] of [["Job #", context.job_ref, colW[1]], ["Technician", context.technician_name || "—", colW[2]]] as [string, string, number][]) {

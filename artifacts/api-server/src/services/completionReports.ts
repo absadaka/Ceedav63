@@ -50,7 +50,7 @@ export async function contextAndDefaults(tx:any,actor:Actor,job:any) {
     LEFT JOIN users u ON u.id=$4 AND u.tenant_id=t.id WHERE t.id=$1`,
     [actor.tenantId,job.client_id,job.vehicle_id,actor.role==="technician"?actor.id:job.technician_id]);
   const context={job_id:job.id,job_ref:job.ref,job_type:job.type,job_status:job.status,client_id:detail.client_id,
-    vehicle_id:detail.vehicle_id,vehicle:[detail.make,detail.model,detail.year].filter(Boolean).join(" "),
+    vehicle_id:detail.vehicle_id,vehicle_make:detail.make??"",vehicle:[detail.make,detail.model,detail.year].filter(Boolean).join(" "),
     vin:detail.vin??"",plate:detail.plate??"",customer_name:detail.customer_name??"",
     workshop_name:detail.workshop_name,technician_name:detail.technician_name??actor.name};
   const {rows:lines}=await tx.query(`SELECT l.id,l.description,l.type,l.qty,l.catalog_item_id FROM quote_line_items l

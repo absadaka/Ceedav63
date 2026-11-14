@@ -21,7 +21,7 @@ export interface ReportBody {
 }
 export interface ReportContext {
   job_id: string; job_ref: string; job_type: string; job_status: string; vehicle_id: string | null; client_id: string | null;
-  vehicle: string; vin: string; plate: string; customer_name: string; technician_name: string; workshop_name: string;
+  vehicle: string; vehicle_make?: string; vin: string; plate: string; customer_name: string; technician_name: string; workshop_name: string;
 }
 export type ReportStatus = "draft" | "submitted" | "approved" | "rejected";
 export interface Report {

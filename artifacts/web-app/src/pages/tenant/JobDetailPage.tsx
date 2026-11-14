@@ -1488,7 +1488,6 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                 <span className="text-xs font-mono text-muted-foreground">VIN:</span>
                 <span className="text-xs font-mono text-muted-foreground">{job.vin ?? "—"}</span>
               </div>
-              {moduleType !== "inspection" && <ReportEntry jobId={job.id} tenant={TENANT} className="mt-2" />}
             </div>
           </div>
 
@@ -2475,6 +2474,13 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
 
             {/* ── Job Report tab ──────────────────────────────────────── */}
             <TabsContent value="report" className="mt-0 space-y-4">
+              {moduleType !== "inspection" && !isFinance && (
+                <div className="rounded-lg border border-border bg-background p-4 space-y-2">
+                  <h3 className="font-semibold">Job Completion Report</h3>
+                  <p className="text-sm text-muted-foreground">Record work performed, parts, inspection results and photos. Preview the report and review its approval history.</p>
+                  <ReportEntry jobId={job.id} tenant={TENANT} />
+                </div>
+              )}
               <div className="border border-border rounded-lg bg-background overflow-hidden">
                 <div className="px-4 py-3 border-b border-border bg-muted/30">
                   <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide flex items-center gap-1.5">

@@ -569,7 +569,6 @@ export default function QuickRepairDetailPage() {
             </div>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
-            <ReportEntry jobId={job.id} tenant={TENANT} />
             {isAdmin && !isFinance && job.status === "paid" && currentStep > 0 && (
               <Button
                 variant="outline"
@@ -810,11 +809,19 @@ export default function QuickRepairDetailPage() {
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList>
           <TabsTrigger value="parts" className="gap-1.5"><Package className="w-3.5 h-3.5" />Quotation</TabsTrigger>
+          {!isFinance && <TabsTrigger value="report">Job Report</TabsTrigger>}
           {!isTechnician && ["completed", "invoiced", "paid"].includes(job.status) && (
             <TabsTrigger value="invoices" className="gap-1.5"><Receipt className="w-3.5 h-3.5" />Invoices</TabsTrigger>
           )}
         </TabsList>
 
+        <TabsContent value="report" className="mt-4">
+          <div className="rounded-lg border border-border bg-background p-4 space-y-2">
+            <h3 className="font-semibold">Job Completion Report</h3>
+            <p className="text-sm text-muted-foreground">Record completed work and review the report, photos and approval history.</p>
+            <ReportEntry jobId={job.id} tenant={TENANT} />
+          </div>
+        </TabsContent>
         <TabsContent value="parts" className="mt-4 space-y-5">
           {!isFinance && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
