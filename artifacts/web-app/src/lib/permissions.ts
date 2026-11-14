@@ -22,7 +22,7 @@ export const MODULE_ROLES: Record<ModuleKey, UserRole[]> = {
   dashboard:       NON_TECHNICIAN,
   customers:       NON_TECHNICIAN,
   // Finance (cashier) has no scheduling access
-  bookings:        ["owner", "admin", "service_advisor", "technician", "parts_manager", "receptionist"],
+  bookings:        ["owner", "admin", "service_advisor", "parts_manager", "receptionist"],
   quotations:      NON_TECHNICIAN,
   jobs:            ALL_TENANT_ROLES,
   invoices:        ["owner", "admin", "cashier", "service_advisor", "parts_manager"],

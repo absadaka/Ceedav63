@@ -30,6 +30,8 @@ const API     = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 const QR_FLOW = [
   { key: "new",       label: "New" },
+  { key: "on_hold",   label: "Inspection" },
+  { key: "in_progress", label: "Work Started" },
   { key: "completed", label: "Work Done" },
   { key: "invoiced",  label: "Invoiced" },
   { key: "paid",      label: "Paid" },
@@ -319,17 +321,19 @@ export default function QuickRepairDetailPage() {
   const distanceUnit = useDistanceUnit();
 
   const { data, isLoading } = useQuery<{
-    job: JobDetail; parts: Part[]; history: HistoryEntry[]; techNotes: TechNote[]; invoices: any[];
+    job: JobDetail; parts: Part[]; history: HistoryEntry[]; statusHistory?: HistoryEntry[]; techNotes: TechNote[]; reportNotes?: TechNote[]; invoices: any[];
     quotation?: { id: string; ref: string; status: string } | null;
   }>({
     queryKey: ["quick-repair", id],
+    refetchInterval: 15_000,
     queryFn: () => fetch(`${API}/api/jobs/${id}?tenant=${TENANT}`).then(r => r.json()),
   });
 
   const job       = data?.job;
   const parts     = data?.parts ?? [];
-  const history   = data?.history ?? [];
+  const history   = data?.statusHistory ?? data?.history ?? [];
   const techNotes = data?.techNotes ?? [];
+  const reportNotes = data?.reportNotes ?? [];
   const invoices  = data?.invoices ?? [];
   const quotation = data?.quotation ?? null;
 
@@ -740,6 +744,14 @@ export default function QuickRepairDetailPage() {
         )}
       </div>
 
+      {reportNotes.length>0&&<section className="rounded-lg border border-border bg-background p-5 space-y-3">
+        <h2 className="font-semibold">Work Report</h2>
+        <p className="text-sm text-muted-foreground">Included on the customer invoice.</p>
+        {reportNotes.map(report=><div key={report.id} className="border-t pt-3">
+          <p className="whitespace-pre-wrap">{report.note}</p>
+          <p className="mt-2 text-xs text-muted-foreground">{report.created_by_name} · {fmtDate(report.created_at)}</p>
+        </div>)}
+      </section>}
       {/* Info cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Customer */}

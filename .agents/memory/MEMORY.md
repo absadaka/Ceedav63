@@ -32,5 +32,5 @@
 - [Admin blog publishing](admin-blog-publishing.md) — database snapshots supersede build-time articles; publish from the console without redeploying.
 - [Booking check-in integrity](booking-checkin-integrity.md) — atomic job creation, safe mileage recovery and no age-based hiding of unfinished work.
 - [Workshop module names](product-names.md) — use Job Cards and Express in user-facing copy; keep internal types and routes stable.
-- [Technician role scope](technician-role-policy.md) — two stages, unpriced inspection, private contacts, read-only bookings; approved edits are Admin/Owner-only.
+- [Technician role scope](technician-role-policy.md) — assigned Job Cards/Express, work reports and own completion history; no bookings/prices/contacts; approved edits Admin/Owner-only.
 - [Testing account passwords](testing-account-passwords.md) — use the user's shared testing password from Secrets for testing Replit accounts only.

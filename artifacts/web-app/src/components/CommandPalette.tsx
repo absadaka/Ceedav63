@@ -30,6 +30,7 @@ function buildEntries(prefix = ""): NavEntry[] {
     { label: "Inspections",  href: `${prefix}/inspections`,  icon: ClipboardCheck,  group: "Navigate" },
     { label: "Quotations",   href: `${prefix}/quotations`,   icon: FileText,        group: "Navigate" },
     { label: "Job Cards", href: `${prefix}/jobs`,         icon: Wrench,          group: "Navigate" },
+    { label: "Express", href: `${prefix}/quick-repairs`, icon: Wrench, group: "Navigate" },
     { label: "Invoices",     href: `${prefix}/invoices`,     icon: Receipt,         group: "Navigate" },
     { label: "Team",         href: `${prefix}/team`,        icon: UsersRound,      group: "Workspace" },
     { label: "Shop settings",href: `${prefix}/settings`,    icon: Building2,       group: "Workspace" },
@@ -46,7 +47,7 @@ interface CommandPaletteProps {
 export default function CommandPalette({ open, onOpenChange, tenantSlug }: CommandPaletteProps) {
   const [, navigate] = useLocation();
   const prefix = tenantSlug ? `/${tenantSlug}` : "";
-  const entries = buildEntries(prefix).filter(entry => getSession()?.role !== "technician" || ["Bookings","Job Cards","Security"].includes(entry.label));
+  const entries = buildEntries(prefix).filter(entry => getSession()?.role !== "technician" || ["Job Cards","Express","Security"].includes(entry.label));
 
   const groups = Array.from(new Set(entries.map((e) => e.group)));
 

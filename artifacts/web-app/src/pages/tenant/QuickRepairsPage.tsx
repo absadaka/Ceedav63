@@ -20,6 +20,8 @@ const API     = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 const QR_STATUSES = [
   { key: "new",       label: "New",       color: "bg-slate-100  text-slate-700  border-slate-300"  },
+  { key: "on_hold",   label: "Inspection", color: "bg-amber-50 text-amber-800 border-amber-300" },
+  { key: "in_progress", label: "Work Started", color: "bg-blue-50 text-blue-800 border-blue-300" },
   { key: "completed", label: "Work Done", color: "bg-green-100  text-green-800  border-green-300"  },
   { key: "invoiced",  label: "Invoiced",  color: "bg-emerald-100 text-emerald-800 border-emerald-300" },
   { key: "paid",      label: "Paid",      color: "bg-cyan-100   text-cyan-800   border-cyan-300"   },
@@ -119,6 +121,7 @@ export default function QuickRepairsPage() {
     queryKey: ["quick-repairs", q],
     queryFn:  () => fetch(`${API}/api/jobs?tenant=${TENANT}&type=quick_repair&q=${encodeURIComponent(q)}&limit=100`).then(r => r.json()),
     enabled: view === "list",
+    refetchInterval: 15_000,
   });
 
   const filtered = useMemo<Record<string, KanbanJob[]> | undefined>(() => {

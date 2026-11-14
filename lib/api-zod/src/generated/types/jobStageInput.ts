@@ -11,6 +11,8 @@ export interface JobStageInput {
   status: JobStageInputStatus;
   /** @maxLength 2000 */
   note?: string;
+  /** @maxLength 1000 */
+  reason?: string;
   confirmed?: boolean;
   expected_status?: string;
   /** @maxLength 2000 */

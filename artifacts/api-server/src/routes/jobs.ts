@@ -1070,17 +1070,17 @@ router.post("/:id/assign", async (req, res) => {
     const tenant = await resolveTenant(slug);
     if (!tenant) return res.status(404).json({ error: "Tenant not found" });
 
-    const [existing] = await db
-      .select({ id: jobsTable.id })
-      .from(jobsTable)
-      .where(and(eq(jobsTable.id, req.params.id), eq(jobsTable.tenant_id, tenant.id)))
-      .limit(1);
-    if (!existing) return res.status(404).json({ error: "Job not found" });
-
     const { technician_id, is_lead, notes, assigned_by } = req.body as Record<string, string>;
     if (!technician_id) return res.status(400).json({ error: "technician_id is required" });
 
-    const [assignment] = await db
+    const assignment = await db.transaction(async tx => {
+    const [existing] = await tx.select({id:jobsTable.id}).from(jobsTable)
+      .where(and(eq(jobsTable.id,String(req.params.id)),eq(jobsTable.tenant_id,tenant.id))).for("update");
+    if(!existing) throw new JobTransitionBlocked("Job not found.","job_not_found",404);
+    const [technician] = await tx.select({id:usersTable.id}).from(usersTable).where(and(
+      eq(usersTable.id,technician_id),eq(usersTable.tenant_id,tenant.id),eq(usersTable.is_active,true),isNull(usersTable.deleted_at)));
+    if(!technician) throw new JobTransitionBlocked("Team member not found.","technician_not_found",404);
+    const [assignment] = await tx
       .insert(jobAssignmentsTable)
       .values({
         job_id:       req.params.id,
@@ -1094,14 +1094,16 @@ router.post("/:id/assign", async (req, res) => {
       .returning();
 
     if (is_lead === "true") {
-      await db
+      await tx
         .update(jobsTable)
         .set({ technician_id, updated_at: new Date() })
         .where(and(eq(jobsTable.id, req.params.id), eq(jobsTable.tenant_id, tenant.id)));
     }
-
+    return assignment;
+    });
     return res.status(201).json({ assignment });
   } catch (err) {
+    if(err instanceof JobTransitionBlocked) return res.status(err.status).json({error:err.message});
     console.error("POST /jobs/:id/assign", err);
     return res.status(500).json({ error: "Internal server error" });
   }
@@ -1115,17 +1117,29 @@ router.delete("/:id/assign/:assignmentId", async (req, res) => {
     const tenant = await resolveTenant(slug);
     if (!tenant) return res.status(404).json({ error: "Tenant not found" });
 
-    await db
+    await db.transaction(async tx => {
+    const [job] = await tx.select({technician_id:jobsTable.technician_id}).from(jobsTable)
+      .where(and(eq(jobsTable.id,String(req.params.id)),eq(jobsTable.tenant_id,tenant.id))).for("update");
+    if(!job) throw new JobTransitionBlocked("Job not found.","job_not_found",404);
+    const [released] = await tx
       .update(jobAssignmentsTable)
       .set({ released_at: new Date() })
       .where(and(
         eq(jobAssignmentsTable.id, req.params.assignmentId),
         eq(jobAssignmentsTable.job_id, req.params.id),
         eq(jobAssignmentsTable.tenant_id, tenant.id),
-      ));
-
+      )).returning({technician_id:jobAssignmentsTable.technician_id});
+    if(released && job.technician_id===released.technician_id) {
+      const active=await tx.select({technician_id:jobAssignmentsTable.technician_id,is_lead:jobAssignmentsTable.is_lead})
+        .from(jobAssignmentsTable).where(and(eq(jobAssignmentsTable.job_id,String(req.params.id)),eq(jobAssignmentsTable.tenant_id,tenant.id),isNull(jobAssignmentsTable.released_at))).for("update");
+      if(!active.some(a=>a.technician_id===released.technician_id)) await tx.update(jobsTable)
+        .set({technician_id:active.find(a=>a.is_lead==="true")?.technician_id??null,updated_at:new Date()})
+        .where(and(eq(jobsTable.id,String(req.params.id)),eq(jobsTable.tenant_id,tenant.id)));
+    }
+    });
     return res.json({ ok: true });
   } catch (err) {
+    if(err instanceof JobTransitionBlocked) return res.status(err.status).json({error:err.message});
     console.error("DELETE /jobs/:id/assign/:assignmentId", err);
     return res.status(500).json({ error: "Internal server error" });
   }

@@ -145,7 +145,7 @@ function Sidebar({
   const { can, user } = useAuth();
   const rawNav = buildNav(tenantSlug);
   const filterByRole = (items: RestrictedNavItem[]) =>
-    items.filter((item) => (!item.module || can(item.module)) && !(user?.role === "technician" && item.label === "Express"));
+    items.filter((item) => !item.module || can(item.module));
   const nav = {
     main: filterByRole(rawNav.main),
     workspace: filterByRole(rawNav.workspace),

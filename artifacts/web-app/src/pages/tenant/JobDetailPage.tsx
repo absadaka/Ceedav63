@@ -1170,6 +1170,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
     retry: retryJobDetail,
     retryDelay: attempt => Math.min(750 * 2 ** attempt, 3_000),
     staleTime: 10_000,
+    refetchInterval: 15_000,
   });
 
   const jobStatus = (data as any)?.job?.status;

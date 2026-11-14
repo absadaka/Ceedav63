@@ -46,6 +46,8 @@ import type {
   JobComebackInput,
   JobDetailsUpdate,
   JobStageInput,
+  ListWorkspaceJobs200,
+  ListWorkspaceJobsParams,
   PrepareCheckInUpload200,
   PrepareCheckInUploadParams,
   UpdateJobDetailsParams,
@@ -79,6 +81,90 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getListWorkspaceJobsUrl = (params?: ListWorkspaceJobsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/jobs?${stringifiedParams}` : `/api/jobs`
+}
+
+/**
+ * Technicians receive assigned active Job Cards and Express jobs, or their
+ * own completed-job history. History has no age cutoff and is paginated.
+ * All technician responses exclude contact details and financial fields.
+ * Other roles retain their existing job-list behavior.
+ */
+export const listWorkspaceJobs = async (params?: ListWorkspaceJobsParams, options?: Parameters<typeof customFetch>[1]): Promise<ListWorkspaceJobs200> => {
+
+  return customFetch<ListWorkspaceJobs200>(getListWorkspaceJobsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListWorkspaceJobsQueryKey = (params?: ListWorkspaceJobsParams,) => {
+    return [
+    `/api/jobs`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListWorkspaceJobsQueryOptions = <TData = Awaited<ReturnType<typeof listWorkspaceJobs>>, TError = ErrorType<void>>(params?: ListWorkspaceJobsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listWorkspaceJobs>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListWorkspaceJobsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listWorkspaceJobs>>> = ({ signal }) => listWorkspaceJobs(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listWorkspaceJobs>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListWorkspaceJobsQueryResult = NonNullable<Awaited<ReturnType<typeof listWorkspaceJobs>>>
+export type ListWorkspaceJobsQueryError = ErrorType<void>
+
+
+
+export function useListWorkspaceJobs<TData = Awaited<ReturnType<typeof listWorkspaceJobs>>, TError = ErrorType<void>>(
+ params?: ListWorkspaceJobsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listWorkspaceJobs>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListWorkspaceJobsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getListAdminBlogPostsUrl = () => {
 
@@ -1192,8 +1278,9 @@ export const getGetRestrictedJobDetailsUrl = (id: string,
 }
 
 /**
- * Technicians receive only Inspection/Work Started job details, unpriced
- * parts and technician notes. No customer contact, quotation or invoice
+ * Technicians receive assigned active jobs or their own completed history,
+ * unpriced parts, technician notes and customer-facing work reports.
+ * Completed historical jobs are read-only. No customer contact, quotation or invoice
  * fields are included. Other roles retain the existing full job response.
  */
 export const getRestrictedJobDetails = async (id: string,
@@ -1372,8 +1459,12 @@ export const getUpdateJobStageUrl = (id: string,
 }
 
 /**
- * Technicians may only start approved work from Inspection, or return
- * Work Started to Inspection with confirmation, a reason and a named audit.
+ * Technicians may change only currently assigned jobs. They may start approved
+ * work, complete Work Started with a required customer-facing work report in
+ * note, or return Work Started to Inspection with confirmation and a reason.
+ * Express jobs without a quotation may start without a quotation approval.
+ * Completion atomically saves the report, completion time and named audit;
+ * it does not deliver the job or mark an invoice paid.
  * Approved inspection edits are restricted to an Admin or Owner.
  */
 export const updateJobStage = async (id: string,

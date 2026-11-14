@@ -291,6 +291,7 @@ export default function InvoiceDetailPage() {
 
   const { data, isLoading } = useQuery<InvoiceData>({
     queryKey: ["invoice", id],
+    refetchInterval: 15_000,
     queryFn:  () => fetch(`${API}/api/invoices/${id}?tenant=${TENANT}`).then(r => r.json()),
     staleTime: 10_000,
   });
