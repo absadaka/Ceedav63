@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { updateWorkTimer } from "../lib/workTimer.js";
 import { sql, eq, and, or, not, asc, desc, ilike, isNull, inArray, gte } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
@@ -982,6 +983,7 @@ router.post("/:id/status", async (req, res) => {
           .orderBy(desc(invoicesTable.created_at), desc(invoicesTable.id)).limit(1).for("update");
         requirePaidDeliveryInvoice(invoice, invoice ? await checkInvoiceNeedsSync(invoice, tenant.id, tx) : false);
       }
+      await updateWorkTimer(tx,current,status,current.technician_id??null,now);
       const [updated] = await tx.update(jobsTable).set(updates as any)
         .where(and(eq(jobsTable.id, req.params.id), eq(jobsTable.tenant_id, tenant.id))).returning();
       await tx.insert(jobStatusHistoryTable).values({

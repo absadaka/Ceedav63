@@ -79,9 +79,16 @@ try {
   // Express can start without a quotation; the report is mandatory and completion is not payment.
   await request(app).post(`/jobs/${expressJob.id}/status`).send({status:"completed",note:"Skipped work"}).expect(403);
   await request(app).post(`/jobs/${expressJob.id}/status`).send({status:"in_progress",expected_status:"new"}).expect(200);
+  const timedStart=await request(app).get(`/jobs/${expressJob.id}`).expect(200);
+  assert.equal(timedStart.body.timeLogs.length,1);
+  assert.equal(timedStart.body.timeLogs[0].ended_at,null);
   await request(app).post(`/jobs/${expressJob.id}/status`).send({status:"completed",note:"   "}).expect(400);
   const expressReport="Changed oil and filter. Checked for leaks.";
   await request(app).post(`/jobs/${expressJob.id}/status`).send({status:"completed",note:expressReport,expected_status:"in_progress"}).expect(200);
+  const timedEnd=await request(app).get(`/jobs/${expressJob.id}`).expect(200);
+  assert.equal(timedEnd.body.timeLogs.length,1);
+  assert.ok(timedEnd.body.timeLogs[0].ended_at);
+  assert.ok(timedEnd.body.totalMinutes>=0);
   const expressManager=await request(app).get(`/jobs/${expressJob.id}?tenant=tech-test-${tenantId}`).set("x-fixture-role","admin").expect(200);
   assert.equal(expressManager.body.job.status,"completed");
   assert.ok(expressManager.body.reportNotes.some((n:any)=>n.note===expressReport && n.created_by===tech.id));

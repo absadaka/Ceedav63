@@ -1,3 +1,4 @@
+import { JobWorkTimer } from "@/components/JobWorkTimer";
 import {
   ArrowLeft, Wrench, User, Car as CarIcon, Clock, AlertTriangle, Plus,
   ChevronRight, Timer, Package, Camera, History, CheckCircle2,
@@ -1448,6 +1449,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
         </div>
       )}
 
+      <JobWorkTimer logs={timeLogs}/>
       {/* Header Card */}
       <div className="rounded-2xl border border-border bg-gradient-to-br from-background to-muted/20 shadow-sm overflow-hidden">
         <div className="px-6 py-5 flex flex-col lg:flex-row lg:items-center gap-5">
