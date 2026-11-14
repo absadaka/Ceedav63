@@ -6,6 +6,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 describe("development copies cannot contact live recipients or payment services", () => {
   it("blocks tenant and platform email before using a configured provider", async () => {
     vi.stubEnv("REPLIT_DEPLOYMENT", "");
+    vi.stubEnv("DEVELOPMENT_OUTBOUND_MESSAGING", "");
     vi.stubEnv("RESEND_API_KEY", "fictional-key");
     const request = vi.fn(); vi.stubGlobal("fetch", request);
     await expect(sendEmail({ to: "customer@preview.invalid", subject: "Test", html: "<p>Test</p>", tenantId: "test", shopName: "Test" }))

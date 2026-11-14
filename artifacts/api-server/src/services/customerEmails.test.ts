@@ -12,7 +12,7 @@ const context = {
   email: "test@example.invalid", shop_name: "Test Workshop", ref: "BK-001",
   scheduled_at: new Date("2099-10-06T06:00:00.000Z"), status: "confirmed", vehicle_info: "Demo Car", notifications: {},
 };
-beforeEach(() => { vi.stubEnv("NODE_ENV", "production"); vi.stubEnv("RESEND_API_KEY", "test-only"); vi.clearAllMocks(); mocks.query.mockReset(); mocks.send.mockReset(); });
+beforeEach(() => { vi.stubEnv("REPLIT_DEPLOYMENT", "1"); vi.stubEnv("NODE_ENV", "production"); vi.stubEnv("RESEND_API_KEY", "test-only"); vi.clearAllMocks(); mocks.query.mockReset(); mocks.send.mockReset(); });
 afterEach(() => vi.unstubAllEnvs());
 describe("customer email events", () => {
   it("uses stable UUIDs for retries, but new identities for new appointments", () => {

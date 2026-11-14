@@ -13,6 +13,8 @@ import router from "../routes/index.js";
 import { ObjectStorageService } from "./objectStorage.js";
 
 assert.equal(databaseConnectionConfig().environment,"development");
+// Real-provider sends are opt-in for interactive preview use, never for fixtures.
+process.env.DEVELOPMENT_OUTBOUND_MESSAGING = "";
 const tenantId=randomUUID(),foreignId=randomUUID(),slug=`report-test-${tenantId}`;
 const storage=new ObjectStorageService();
 try {

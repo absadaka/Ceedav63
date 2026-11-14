@@ -54,9 +54,9 @@ try {
   await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Job Completion Report')).click()`);
   await click("button-approve");
   await until(`document.querySelector('[data-testid="status-report"]')?.textContent==='Approved'`);
-  await click("button-share-email");
-  await until(`document.body.innerText.includes('outgoing_email_disabled_in_testing')`);
-  console.log("PASS real-session browser: technician draft edit/save, desktop/mobile, PDF preview, submit, Admin approval, safe testing email result; no voice or AI UI.");
+  // Preview may be explicitly enabled for real sends. Never click Send for fixture recipients.
+  await until(`document.querySelector('[data-testid="button-share-email"]')&&!document.querySelector('[data-testid="button-share-email"]').disabled`);
+  console.log("PASS real-session browser: technician draft edit/save, desktop/mobile, PDF preview, submit, Admin approval and sharing availability; no provider send, voice or AI UI.");
 } finally {
   if(socket)socket.close();browser.kill("SIGTERM");
   await new Promise(r=>setTimeout(r,300));await rm(profile,{recursive:true,force:true,maxRetries:3});

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { outboundMessagingEnabled } from "./outboundMessagingPolicy.js";
 import type { WhatsAppTemplate } from "./customerWhatsAppTemplates.js";
 
 type BirdMessageResponse = {
@@ -24,7 +25,7 @@ async function sendBirdMessage(
   payload: Record<string, unknown>,
   idempotencyKey: string = randomUUID(),
 ): Promise<{ id: string }> {
-  if (process.env.REPLIT_DEPLOYMENT !== "1") {
+  if (!outboundMessagingEnabled()) {
     throw new Error("outgoing_messaging_disabled_in_testing");
   }
   const accessKey = requireConfig("BIRD_ACCESS_KEY");

@@ -1,4 +1,5 @@
 import { pool } from "@workspace/db";
+import { automatedMessagingEnabled } from "./outboundMessagingPolicy.js";
 import { getCustomerEmailContext, isCurrentCustomerEmail, customerEmailId, type queueCustomerEmail } from "./customerEmails.js";
 import { sendBirdWhatsApp } from "./birdClient.js";
 import { buildCustomerWhatsApp, type WhatsAppTemplate } from "./customerWhatsAppTemplates.js";
@@ -22,7 +23,7 @@ interface Metadata {
   template: WhatsAppTemplate; failure?: string;
 }
 export async function queueCustomerWhatsApp(input: Parameters<typeof queueCustomerEmail>[0]): Promise<boolean> {
-  if (process.env.NODE_ENV !== "production") return false;
+  if (!automatedMessagingEnabled()) return false;
   const context = await getCustomerEmailContext(input.kind, input.id, input.tenantId);
   if (!context || !whatsAppEnabled(context, input.event)) return false;
   const to = whatsAppRecipient(context), scheduledAt = context.scheduled_at?.toISOString();
@@ -44,7 +45,7 @@ export async function queueCustomerWhatsApp(input: Parameters<typeof queueCustom
 }
 let draining: Promise<void> | undefined;
 export function drainCustomerWhatsApp(): Promise<void> {
-  if (process.env.NODE_ENV !== "production" || !process.env.BIRD_ACCESS_KEY || !process.env.BIRD_WHATSAPP_SENDER) return Promise.resolve();
+  if (!automatedMessagingEnabled() || !process.env.BIRD_ACCESS_KEY || !process.env.BIRD_WHATSAPP_SENDER) return Promise.resolve();
   return draining ??= deliver().finally(() => { draining = undefined; });
 }
 async function deliver(): Promise<void> {
@@ -83,7 +84,7 @@ async function deliver(): Promise<void> {
   }));
 }
 export async function queueWhatsAppReminders(now = new Date()): Promise<void> {
-  if (process.env.NODE_ENV !== "production") return;
+  if (!automatedMessagingEnabled()) return;
   const { rows } = await pool.query<{id:string;tenant_id:string;scheduled_at:Date}>(`
     SELECT b.id,b.tenant_id,b.scheduled_at FROM bookings b
     JOIN clients c ON c.id=b.client_id AND c.tenant_id=b.tenant_id AND c.deleted_at IS NULL

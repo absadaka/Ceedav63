@@ -4,6 +4,7 @@ import { sendBirdWhatsApp } from "./birdClient";
 describe("Bird messaging client", () => {
   beforeEach(() => {
     vi.stubEnv("REPLIT_DEPLOYMENT", "1");
+    vi.stubEnv("DEVELOPMENT_OUTBOUND_MESSAGING", "");
     process.env.BIRD_ACCESS_KEY = "bk_eu1_test-key";
     process.env.BIRD_WHATSAPP_SENDER = "+971500000000";
   });

@@ -13,6 +13,7 @@ const context={id:"b",tenant_id:"t",client_id:"c",client_name:"Demo",email:null,
   scheduled_at:new Date("2099-10-06T06:00:00Z"),vehicle_info:"Demo Car",notifications:{}};
 const input={event:"booking_received" as const,kind:"booking" as const,id:"b",tenantId:"t",version:"created"};
 beforeEach(()=>{
+  vi.stubEnv("REPLIT_DEPLOYMENT","1");
   vi.clearAllMocks();mock.query.mockReset();mock.send.mockReset();
   vi.stubEnv("NODE_ENV","production");vi.stubEnv("BIRD_ACCESS_KEY","bk_eu1_test");vi.stubEnv("BIRD_WHATSAPP_SENDER","+971500000000");
   mock.context.mockResolvedValue(context);mock.current.mockReturnValue(true);
