@@ -3,6 +3,12 @@ name: Completion report policy
 description: Structured report lifecycle, sharing, typed input and billing boundaries
 ---
 
+Invoice emails must include the approved completion report in the email body, not as a PDF attachment.
+
+**Why:** The user explicitly requested the report as part of the invoice email.
+
+**How to apply:** Include customer-facing report sections and inline evidence images; never expose draft reports or internal review notes.
+
 Technician report submission moves an in-progress job to Work Done and stops work timing. Service Advisor, Admin or Owner approval gates customer sharing, not physical work completion. Corrections and amendments must preserve previous submitted and approved versions.
 
 **Why:** The user selected “On submission” when asked when the job should move to Work Done.

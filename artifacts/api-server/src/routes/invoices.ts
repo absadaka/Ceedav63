@@ -12,6 +12,7 @@ import {
 import { getCachedTenantBySlug } from "../lib/authCache.js";
 import { retryOnSeqConflict, withTenantSeqLock, type SeqTx } from "../lib/seqInsert.js";
 import { sendEmail, invoiceEmailHtml, absoluteAssetUrl } from "../services/email.js";
+import { approvedInvoiceReport } from "../services/completionReportEmail.js";
 import { sendWhatsApp, invoiceSmsBody } from "../services/sms.js";
 import { buildCustomerWhatsApp } from "../services/customerWhatsAppTemplates.js";
 import { getUncachableStripeClient } from "../services/stripeClient.js";
@@ -1018,12 +1019,14 @@ router.post("/:id/send", async (req, res) => {
       const rNotes = await db
         .select({ note: jobNotesTable.note })
         .from(jobNotesTable)
-        .where(and(eq(jobNotesTable.job_id, inv.job_id), eq(jobNotesTable.tenant_id, tenant.id), eq(jobNotesTable.type, "report")))
+        .where(and(eq(jobNotesTable.job_id, inv.job_id), eq(jobNotesTable.tenant_id, tenant.id), eq(jobNotesTable.type, "report"),
+          sql`NOT EXISTS (SELECT 1 FROM job_reports r WHERE r.tenant_id=${tenant.id} AND r.report_note_id=${jobNotesTable.id})`))
         .orderBy(asc(jobNotesTable.created_at));
       jobReportNotes = rNotes.map(n => n.note);
     }
 
     if (channels.email && client?.email) {
+      const completionReport = inv.job_id ? await approvedInvoiceReport(tenant.id, inv.job_id) : undefined;
       const html = invoiceEmailHtml({
         shopName: tenant.name,
         logoUrl: absoluteAssetUrl(tenant.logo_url),
@@ -1041,11 +1044,13 @@ router.post("/:id/send", async (req, res) => {
         notes: inv.notes,
         paymentUrl: inv.stripe_payment_url ?? null,
         jobReport: jobReportNotes.length > 0 ? jobReportNotes : undefined,
+        completionReportHtml: completionReport?.html,
         advanceFromQuotation: inv.advance_from_quotation ?? undefined,
       });
       emailResult = await sendDocumentChannel(context, "email", client.email, () => sendEmail({
         to: client.email!,
         subject: `Invoice ${inv.ref} from ${tenant.name}`,
+        attachments: completionReport?.attachments,
         html,
         tenantId: tenant.id,
         shopName: tenant.name,
