@@ -36,7 +36,8 @@ router.post("/job/:jobId",async(req:AuthRequest,res)=>{
       return envelope(tx,user,job,existing);
     }
     if(user.role==="technician"&&!job.assigned) deny("Only an assigned technician can create a report.");
-    const technicianId=user.role==="technician"?user.id:job.technician_id;
+    const technicianId=user.role==="technician"?user.id:
+      (job.technician_id || (["admin","owner"].includes(user.role) ? user.id : null));
     if(!technicianId) deny("Assign a technician before creating the report.",409);
     const {rows:[tech]}=await tx.query("SELECT id FROM users WHERE tenant_id=$1 AND id=$2",[user.tenantId,technicianId]);
     if(!tech) deny("The assigned technician does not belong to this workshop.",409);

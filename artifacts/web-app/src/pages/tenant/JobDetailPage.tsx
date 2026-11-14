@@ -45,7 +45,7 @@ import { useDistanceUnit } from "@/hooks/useSettings";
 import CarBrandLogo from "@/components/CarBrandLogo";
 
 import { getTenantSlug } from "@/lib/tenant";
-import { ReportEntry } from "@/components/completion-report/CompletionReportDialog";
+import { ReportEntry, CompletionReportPanel } from "@/components/completion-report/CompletionReportDialog";
 const TENANT = getTenantSlug();
 const API     = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -846,6 +846,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   };
   const isTechnician = getSession()?.role === "technician";
   const isFinance = getSession()?.role === "cashier";
+  const useStructuredReport = ["admin", "owner"].includes(getSession()?.role ?? "") && moduleType !== "inspection";
   const [activeTab, setActiveTab] = useState(isTechnician ? "parts" : "work");
   const tabsRef = useRef<HTMLDivElement>(null);
 
@@ -2473,7 +2474,8 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
 
 
             {/* ── Job Report tab ──────────────────────────────────────── */}
-            <TabsContent value="report" className="mt-0 space-y-4">
+            <TabsContent value="report" forceMount={useStructuredReport ? true : undefined} className="mt-0 space-y-4 data-[state=inactive]:hidden">
+              {useStructuredReport ? <CompletionReportPanel jobId={job.id} tenant={TENANT} /> : <>
               {moduleType !== "inspection" && !isFinance && (
                 <div className="rounded-lg border border-border bg-background p-4 space-y-2">
                   <h3 className="font-semibold">Job Completion Report</h3>
@@ -2595,6 +2597,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   </div>
                 </div>
               )}
+              </>}
             </TabsContent>
 
             {/* ── Invoices tab ────────────────────────────────────────── */}

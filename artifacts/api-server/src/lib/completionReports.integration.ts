@@ -95,9 +95,17 @@ try {
   const {rows:[approvedEvent]}=await pool.query("SELECT id FROM job_report_history WHERE report_id=$1 AND action='approve'",[report.id]);
   await call("post",`${rootReport}/preview`).send({revision:report.revision,history_id:approvedEvent.id}).expect(200).expect("Content-Type",/application\/pdf/);
   if(process.env.RUN_REPORT_BROWSER==="1"){
+    const [reviewJob,emptyJob]=await db.insert(jobsTable).values([3,4].map(seq=>({
+      tenant_id:tenantId,seq,ref:`JC-REPORT-${seq}`,type:"service_job" as const,status:"completed" as const,
+      technician_id:seq===3?tech.id:null,client_id:customer.id,vehicle_id:vehicle.id,
+    }))).returning();
+    let review=(await call("post",`/job-reports/job/${reviewJob.id}`).send({}).expect(201)).body.report;
+    const reviewBody={...review.body,tasks:[{id:randomUUID(),description:"Final checks completed",status:"completed",reason:""}],comments:"Vehicle checked and work completed."};
+    review=(await call("put",`/job-reports/${review.id}`).send({revision:review.revision,body:reviewBody}).expect(200)).body.report;
+    await call("post",`/job-reports/${review.id}/action`).send({revision:review.revision,action:"submit"}).expect(200);
     const session=(person:any)=>({sessionToken:tokens.get(person.id),tenantId,tenantSlug:slug,name:person.name,email:person.email,role:person.role});
     const output=execFileSync(process.execPath,["../web-app/tests/completion-report.browser.test.mjs"],{
-      cwd:process.cwd(),env:{...process.env,REPORT_BROWSER_FIXTURE:JSON.stringify({tech:session(tech),admin:session(admin),jobId:job.id})},
+      cwd:process.cwd(),env:{...process.env,REPORT_BROWSER_FIXTURE:JSON.stringify({tech:session(tech),admin:session(admin),jobId:job.id,reviewJobId:reviewJob.id,emptyJobId:emptyJob.id})},
       timeout:120000,encoding:"utf8",
     });console.log(output.trim());
   }
