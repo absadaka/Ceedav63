@@ -59,6 +59,21 @@ try {
   await request(app).delete(`/jobs/${coAssigned.id}/assign/${lead.body.assignment.id}?tenant=tech-test-${tenantId}`).set("x-fixture-role","admin").expect(200);
   await request(app).get(`/jobs/${coAssigned.id}`).expect(404);
   assert.equal((await db.select({technician_id:jobsTable.technician_id}).from(jobsTable).where(eq(jobsTable.id,coAssigned.id)))[0].technician_id,null);
+  // Reassigning a checked-in Job Card must make it visible before an admin
+  // advances it to on_hold; it remains approval-gated and assignment-scoped.
+  await db.update(jobsTable).set({status:"waiting",technician_id:tech.id}).where(eq(jobsTable.id,coAssigned.id));
+  const waitingList=await request(app).get("/jobs?type=service_job").expect(200);
+  assert.ok(waitingList.body.data.some((j:any)=>j.id===coAssigned.id && j.technician_stage==="on_hold"));
+  const waitingDetail=await request(app).get(`/jobs/${coAssigned.id}`).expect(200);
+  assert.equal(waitingDetail.body.read_only,false);
+  assert.equal(waitingDetail.body.can_start,false);
+  await request(app).post(`/jobs/${coAssigned.id}/notes`).send({note:"Checked-in inspection note"}).expect(201);
+  await request(app).post(`/jobs/${coAssigned.id}/parts`).send({description:"Inspection service",qty:1}).expect(201);
+  const blockedStart=await request(app).post(`/jobs/${coAssigned.id}/status`).send({status:"in_progress"}).expect(409);
+  assert.match(JSON.stringify(blockedStart.body),/Customer approval is required/);
+  await db.update(jobsTable).set({technician_id:otherTech.id}).where(eq(jobsTable.id,coAssigned.id));
+  await request(app).get(`/jobs/${coAssigned.id}`).expect(404);
+  assert.ok(!(await request(app).get("/jobs").expect(200)).body.data.some((j:any)=>j.id===coAssigned.id));
   const expressList=await request(app).get("/jobs?type=quick_repair").expect(200);
   assert.deepEqual(expressList.body.data.map((j:any)=>j.id),[expressJob.id]);
   // Express can start without a quotation; the report is mandatory and completion is not payment.

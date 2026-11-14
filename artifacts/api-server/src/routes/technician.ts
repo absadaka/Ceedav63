@@ -31,7 +31,7 @@ async function lockedJob(tx: any, tenantId: string, id: string, userId: string) 
 }
 function editable(job: any, quote: any) {
   if (quote?.status === "approved" || quote?.approved_at) fail("Inspection is approved. Only an Admin or Owner can change it.");
-  if (!["on_hold","qc"].includes(job.status) && !(job.type==="quick_repair" && ["new","waiting"].includes(job.status))) fail("Return to Inspection before changing inspection details.");
+  if (!["waiting","on_hold","qc"].includes(job.status) && !(job.type==="quick_repair" && job.status==="new")) fail("Return to Inspection before changing inspection details.");
 }
 const jobsSelect = {
   id:jobsTable.id,ref:jobsTable.ref,type:jobsTable.type,status:jobsTable.status,priority:jobsTable.priority,bay:jobsTable.bay,
