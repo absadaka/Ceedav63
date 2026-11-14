@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { JobWorkTimer } from "./JobWorkTimer";
+import { CompletionReportDialog } from "./completion-report/CompletionReportDialog";
 import { Link, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -54,11 +55,11 @@ function JobView({tenant,id}:{tenant:string;id:string}) {
   const qc=useQueryClient();
   const [note,setNote]=useState(""),[description,setDescription]=useState(""),[qty,setQty]=useState("1"),[selected,setSelected]=useState("");
   const [returnOpen,setReturnOpen]=useState(false),[reason,setReason]=useState("");
-  const [completeOpen,setCompleteOpen]=useState(false),[report,setReport]=useState("");
+  const [completeOpen,setCompleteOpen]=useState(false);
   const result=useQuery({queryKey:["technician-job",getSession()?.email,getSession()?.tenantId,tenant,id],queryFn:()=>request(`jobs/${id}`,tenant),refetchInterval:15000});
   const catalog=useQuery({queryKey:["technician-catalog",tenant],queryFn:()=>request("settings/catalog",tenant)});
   const mutation=useMutation({mutationFn:({action,body}:{action:string;body:unknown})=>request(`jobs/${id}/${action}`,tenant,body),
-    onSuccess:(_data,variables)=>{qc.invalidateQueries({queryKey:["technician-job"]});qc.invalidateQueries({queryKey:["technician-jobs"]});setNote("");setDescription("");setSelected("");setQty("1");setReturnOpen(false);setReason("");setCompleteOpen(false);setReport("");toast.success((variables.body as any)?.status==="completed"?"Work completed. Report saved for the invoice.":"Saved");},
+    onSuccess:(_data,variables)=>{qc.invalidateQueries({queryKey:["technician-job"]});qc.invalidateQueries({queryKey:["technician-jobs"]});setNote("");setDescription("");setSelected("");setQty("1");setReturnOpen(false);setReason("");setCompleteOpen(false);toast.success((variables.body as any)?.status==="completed"?"Work completed. Report saved for the invoice.":"Saved");},
     onError:(error:Error)=>{toast.error(error.message);qc.invalidateQueries({queryKey:["technician-job"]});}});
   const data=result.data,job=data?.job;
   if(result.error||!job)return <><Link href={`/jobs?tenant=${encodeURIComponent(tenant)}`}>Back to Job Cards</Link><LoadState query={result}/></>;
@@ -77,6 +78,7 @@ function JobView({tenant,id}:{tenant:string;id:string}) {
         <Button disabled={mutation.isPending||job.status!=="in_progress"} onClick={()=>setCompleteOpen(true)}>Job completed</Button>
         <Button variant="outline" disabled={mutation.isPending} onClick={()=>setReturnOpen(true)}>Return to Inspection</Button>
       </>}
+      {(finished||readOnly)&&<Button variant="outline" onClick={()=>setCompleteOpen(true)}>Job Completion Report</Button>}
     </div>
     {inspection&&!data.can_start&&!readOnly&&<p className="text-sm text-muted-foreground">Customer approval is required before work can start.</p>}
     <JobWorkTimer logs={data.timeLogs}/>
@@ -109,14 +111,7 @@ function JobView({tenant,id}:{tenant:string;id:string}) {
       <Textarea aria-label="Reason for returning to Inspection" placeholder="Reason for returning…" value={reason} onChange={e=>setReason(e.target.value)}/>
       <Button disabled={!reason.trim()||mutation.isPending} onClick={()=>mutation.mutate({action:"status",body:{status:"on_hold",reason,confirmed:true,expected_status:job.status}})}>Confirm return to Inspection</Button>
     </DialogContent></Dialog>
-    <Dialog open={completeOpen} onOpenChange={open=>{if(!mutation.isPending)setCompleteOpen(open);}}><DialogContent className="w-[calc(100%-2rem)] max-h-[90dvh] overflow-y-auto rounded-lg"><DialogHeader>
-      <DialogTitle>Complete work and add report</DialogTitle>
-      <DialogDescription>Describe the repairs, parts replaced and final checks. This report is visible to Admin and Owner and included on the customer invoice. Completing work does not mark an invoice paid or release the vehicle.</DialogDescription>
-    </DialogHeader><form className="space-y-4" onSubmit={e=>{e.preventDefault();mutation.mutate({action:"status",body:{status:"completed",note:report,expected_status:job.status}});}}>
-      <Textarea aria-label="Work completed report" placeholder="What was done? Include repairs and checks performed…" required maxLength={2000} rows={7} value={report} onChange={e=>setReport(e.target.value)}/>
-      <p className="text-xs text-muted-foreground">{report.length}/2000 characters</p>
-      <Button type="submit" disabled={!report.trim()||mutation.isPending}>{mutation.isPending?"Saving report…":"Save report and complete work"}</Button>
-    </form></DialogContent></Dialog>
+    <CompletionReportDialog jobId={id} tenant={tenant} open={completeOpen} onOpenChange={setCompleteOpen} onSubmitted={()=>{qc.invalidateQueries({queryKey:["technician-job"]});qc.invalidateQueries({queryKey:["technician-jobs"]});setCompleteOpen(false);}}/>
   </section>;
 }
 export default function TechnicianWorkspace() {

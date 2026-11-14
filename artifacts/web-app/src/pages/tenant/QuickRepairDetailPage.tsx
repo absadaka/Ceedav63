@@ -26,6 +26,7 @@ import { toast }    from "sonner";
 import { channelArray, showSendResult } from "@/components/DocumentMessaging";
 import { getSession } from "@/hooks/useAuth";
 import { getTenantSlug } from "@/lib/tenant";
+import { ReportEntry } from "@/components/completion-report/CompletionReportDialog";
 const TENANT = getTenantSlug();
 const API     = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -567,7 +568,8 @@ export default function QuickRepairDetailPage() {
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <ReportEntry jobId={job.id} tenant={TENANT} />
             {isAdmin && !isFinance && job.status === "paid" && currentStep > 0 && (
               <Button
                 variant="outline"

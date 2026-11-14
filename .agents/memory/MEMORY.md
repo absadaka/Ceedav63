@@ -34,3 +34,4 @@
 - [Workshop module names](product-names.md) — use Job Cards and Express in user-facing copy; keep internal types and routes stable.
 - [Technician role scope](technician-role-policy.md) — assigned Job Cards/Express, work reports and own completion history; no bookings/prices/contacts; approved edits Admin/Owner-only.
 - [Testing account passwords](testing-account-passwords.md) — use the user's shared testing password from Secrets for testing Replit accounts only.
+- [Completion reports](completion-report-policy.md) — submission completes work; manager approval gates sharing; typed comments only, no voice/AI; preserve auditable versions.

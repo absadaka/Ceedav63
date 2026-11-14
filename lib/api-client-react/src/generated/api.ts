@@ -20,6 +20,9 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  ActOnCompletionReport200,
+  ActOnCompletionReportBody,
+  ActOnCompletionReportParams,
   AdminBlogPost,
   BlogDraft,
   BlogFile,
@@ -30,15 +33,23 @@ import type {
   BlogRevision,
   BlogSave,
   CheckInJobParams,
+  ConfirmReportEvidence200,
+  ConfirmReportEvidenceParams,
   CreateJobComeback201,
   CreateJobComebackParams,
+  CreateJobCompletionReport201,
+  CreateJobCompletionReportParams,
   DemoRequestInput,
   DemoRequestReceipt,
   DocumentMessageLog,
   DocumentSendInput,
   DocumentSendResult,
   GetCheckInMediaParams,
+  GetCompletionReport200,
+  GetCompletionReportParams,
   GetJobCheckInParams,
+  GetJobCompletionReport200,
+  GetJobCompletionReportParams,
   GetRestrictedJobDetails200,
   GetRestrictedJobDetailsParams,
   HealthStatus,
@@ -50,6 +61,18 @@ import type {
   ListWorkspaceJobsParams,
   PrepareCheckInUpload200,
   PrepareCheckInUploadParams,
+  PreviewCompletionReportBody,
+  PreviewCompletionReportParams,
+  ReadReportEvidenceParams,
+  ReserveReportEvidence200,
+  ReserveReportEvidenceBody,
+  ReserveReportEvidenceParams,
+  SaveCompletionReport200,
+  SaveCompletionReportBody,
+  SaveCompletionReportParams,
+  ShareCompletionReport200,
+  ShareCompletionReportBody,
+  ShareCompletionReportParams,
   UpdateJobDetailsParams,
   UpdateJobStageParams,
   WebsiteVisitorInput
@@ -81,6 +104,891 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getGetJobCompletionReportUrl = (jobId: string,
+    params: GetJobCompletionReportParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/job-reports/job/${jobId}?${stringifiedParams}` : `/api/job-reports/job/${jobId}`
+}
+
+/**
+ * Assigned technicians and workshop reviewers only. Returns unpriced job context, defaults, catalog and existing structured report.
+ */
+export const getJobCompletionReport = async (jobId: string,
+    params: GetJobCompletionReportParams, options?: Parameters<typeof customFetch>[1]): Promise<GetJobCompletionReport200> => {
+
+  return customFetch<GetJobCompletionReport200>(getGetJobCompletionReportUrl(jobId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetJobCompletionReportQueryKey = (jobId: string,
+    params?: GetJobCompletionReportParams,) => {
+    return [
+    `/api/job-reports/job/${jobId}`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetJobCompletionReportQueryOptions = <TData = Awaited<ReturnType<typeof getJobCompletionReport>>, TError = ErrorType<unknown>>(jobId: string,
+    params: GetJobCompletionReportParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getJobCompletionReport>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetJobCompletionReportQueryKey(jobId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getJobCompletionReport>>> = ({ signal }) => getJobCompletionReport(jobId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: jobId !== null && jobId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getJobCompletionReport>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetJobCompletionReportQueryResult = NonNullable<Awaited<ReturnType<typeof getJobCompletionReport>>>
+export type GetJobCompletionReportQueryError = ErrorType<unknown>
+
+
+
+export function useGetJobCompletionReport<TData = Awaited<ReturnType<typeof getJobCompletionReport>>, TError = ErrorType<unknown>>(
+ jobId: string,
+    params: GetJobCompletionReportParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getJobCompletionReport>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetJobCompletionReportQueryOptions(jobId,params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateJobCompletionReportUrl = (jobId: string,
+    params: CreateJobCompletionReportParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/job-reports/job/${jobId}?${stringifiedParams}` : `/api/job-reports/job/${jobId}`
+}
+
+/**
+ * Creates one draft per job idempotently. Existing reports are preserved.
+ */
+export const createJobCompletionReport = async (jobId: string,
+    params: CreateJobCompletionReportParams, options?: Parameters<typeof customFetch>[1]): Promise<CreateJobCompletionReport201> => {
+
+  return customFetch<CreateJobCompletionReport201>(getCreateJobCompletionReportUrl(jobId,params),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCreateJobCompletionReportMutationKey = () => ['createJobCompletionReport'] as const;
+
+export const getCreateJobCompletionReportMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createJobCompletionReport>>, TError,CreateJobCompletionReportMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createJobCompletionReport>>, TError,CreateJobCompletionReportMutationVariables, TContext> => {
+
+const mutationKey = getCreateJobCompletionReportMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createJobCompletionReport>>, CreateJobCompletionReportMutationVariables> = (props) => {
+          const {jobId,params} = props ?? {};
+
+          return  createJobCompletionReport(jobId,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateJobCompletionReportMutationResult = NonNullable<Awaited<ReturnType<typeof createJobCompletionReport>>>
+
+    export type CreateJobCompletionReportMutationError = ErrorType<unknown>
+    export type CreateJobCompletionReportMutationVariables = {jobId: string;params: CreateJobCompletionReportParams}
+
+    export const useCreateJobCompletionReport = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createJobCompletionReport>>, TError,CreateJobCompletionReportMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createJobCompletionReport>>,
+        TError,
+        CreateJobCompletionReportMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateJobCompletionReportMutationOptions(options));
+    }
+
+export const getGetCompletionReportUrl = (id: string,
+    params: GetCompletionReportParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/job-reports/${id}?${stringifiedParams}` : `/api/job-reports/${id}`
+}
+
+export const getCompletionReport = async (id: string,
+    params: GetCompletionReportParams, options?: Parameters<typeof customFetch>[1]): Promise<GetCompletionReport200> => {
+
+  return customFetch<GetCompletionReport200>(getGetCompletionReportUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCompletionReportQueryKey = (id: string,
+    params?: GetCompletionReportParams,) => {
+    return [
+    `/api/job-reports/${id}`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetCompletionReportQueryOptions = <TData = Awaited<ReturnType<typeof getCompletionReport>>, TError = ErrorType<unknown>>(id: string,
+    params: GetCompletionReportParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCompletionReport>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCompletionReportQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCompletionReport>>> = ({ signal }) => getCompletionReport(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCompletionReport>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetCompletionReportQueryResult = NonNullable<Awaited<ReturnType<typeof getCompletionReport>>>
+export type GetCompletionReportQueryError = ErrorType<unknown>
+
+
+
+export function useGetCompletionReport<TData = Awaited<ReturnType<typeof getCompletionReport>>, TError = ErrorType<unknown>>(
+ id: string,
+    params: GetCompletionReportParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCompletionReport>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetCompletionReportQueryOptions(id,params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSaveCompletionReportUrl = (id: string,
+    params: SaveCompletionReportParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/job-reports/${id}?${stringifiedParams}` : `/api/job-reports/${id}`
+}
+
+/**
+ * Only draft or rejected reports. Version conflicts return 409. Body is strictly validated server-side; evidence must belong to this report.
+ */
+export const saveCompletionReport = async (id: string,
+    saveCompletionReportBody: SaveCompletionReportBody,
+    params: SaveCompletionReportParams, options?: Parameters<typeof customFetch>[1]): Promise<SaveCompletionReport200> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SaveCompletionReport200>(getSaveCompletionReportUrl(id,params),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(saveCompletionReportBody)
+  }
+);}
+
+
+
+
+
+export const getSaveCompletionReportMutationKey = () => ['saveCompletionReport'] as const;
+
+export const getSaveCompletionReportMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveCompletionReport>>, TError,SaveCompletionReportMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveCompletionReport>>, TError,SaveCompletionReportMutationVariables, TContext> => {
+
+const mutationKey = getSaveCompletionReportMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveCompletionReport>>, SaveCompletionReportMutationVariables> = (props) => {
+          const {id,data,params} = props ?? {};
+
+          return  saveCompletionReport(id,data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveCompletionReportMutationResult = NonNullable<Awaited<ReturnType<typeof saveCompletionReport>>>
+    export type SaveCompletionReportMutationBody = BodyType<SaveCompletionReportBody>
+    export type SaveCompletionReportMutationError = ErrorType<void>
+    export type SaveCompletionReportMutationVariables = {id: string;data: BodyType<SaveCompletionReportBody>;params: SaveCompletionReportParams}
+
+    export const useSaveCompletionReport = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveCompletionReport>>, TError,SaveCompletionReportMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof saveCompletionReport>>,
+        TError,
+        SaveCompletionReportMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveCompletionReportMutationOptions(options));
+    }
+
+export const getActOnCompletionReportUrl = (id: string,
+    params: ActOnCompletionReportParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/job-reports/${id}/action?${stringifiedParams}` : `/api/job-reports/${id}/action`
+}
+
+/**
+ * Submission completes the job and stops timing atomically. Manager approval is required to share. Corrections/amendments require reasons.
+ */
+export const actOnCompletionReport = async (id: string,
+    actOnCompletionReportBody: ActOnCompletionReportBody,
+    params: ActOnCompletionReportParams, options?: Parameters<typeof customFetch>[1]): Promise<ActOnCompletionReport200> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ActOnCompletionReport200>(getActOnCompletionReportUrl(id,params),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(actOnCompletionReportBody)
+  }
+);}
+
+
+
+
+
+export const getActOnCompletionReportMutationKey = () => ['actOnCompletionReport'] as const;
+
+export const getActOnCompletionReportMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof actOnCompletionReport>>, TError,ActOnCompletionReportMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof actOnCompletionReport>>, TError,ActOnCompletionReportMutationVariables, TContext> => {
+
+const mutationKey = getActOnCompletionReportMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof actOnCompletionReport>>, ActOnCompletionReportMutationVariables> = (props) => {
+          const {id,data,params} = props ?? {};
+
+          return  actOnCompletionReport(id,data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ActOnCompletionReportMutationResult = NonNullable<Awaited<ReturnType<typeof actOnCompletionReport>>>
+    export type ActOnCompletionReportMutationBody = BodyType<ActOnCompletionReportBody>
+    export type ActOnCompletionReportMutationError = ErrorType<unknown>
+    export type ActOnCompletionReportMutationVariables = {id: string;data: BodyType<ActOnCompletionReportBody>;params: ActOnCompletionReportParams}
+
+    export const useActOnCompletionReport = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof actOnCompletionReport>>, TError,ActOnCompletionReportMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof actOnCompletionReport>>,
+        TError,
+        ActOnCompletionReportMutationVariables,
+        TContext
+      > => {
+      return useMutation(getActOnCompletionReportMutationOptions(options));
+    }
+
+export const getPreviewCompletionReportUrl = (id: string,
+    params: PreviewCompletionReportParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/job-reports/${id}/preview?${stringifiedParams}` : `/api/job-reports/${id}/preview`
+}
+
+export const previewCompletionReport = async (id: string,
+    previewCompletionReportBody: PreviewCompletionReportBody,
+    params: PreviewCompletionReportParams, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<Blob>(getPreviewCompletionReportUrl(id,params),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(previewCompletionReportBody)
+  }
+);}
+
+
+
+
+
+export const getPreviewCompletionReportMutationKey = () => ['previewCompletionReport'] as const;
+
+export const getPreviewCompletionReportMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewCompletionReport>>, TError,PreviewCompletionReportMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof previewCompletionReport>>, TError,PreviewCompletionReportMutationVariables, TContext> => {
+
+const mutationKey = getPreviewCompletionReportMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof previewCompletionReport>>, PreviewCompletionReportMutationVariables> = (props) => {
+          const {id,data,params} = props ?? {};
+
+          return  previewCompletionReport(id,data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PreviewCompletionReportMutationResult = NonNullable<Awaited<ReturnType<typeof previewCompletionReport>>>
+    export type PreviewCompletionReportMutationBody = BodyType<PreviewCompletionReportBody>
+    export type PreviewCompletionReportMutationError = ErrorType<unknown>
+    export type PreviewCompletionReportMutationVariables = {id: string;data: BodyType<PreviewCompletionReportBody>;params: PreviewCompletionReportParams}
+
+    export const usePreviewCompletionReport = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewCompletionReport>>, TError,PreviewCompletionReportMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof previewCompletionReport>>,
+        TError,
+        PreviewCompletionReportMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPreviewCompletionReportMutationOptions(options));
+    }
+
+export const getReserveReportEvidenceUrl = (id: string,
+    params: ReserveReportEvidenceParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/job-reports/${id}/upload?${stringifiedParams}` : `/api/job-reports/${id}/upload`
+}
+
+export const reserveReportEvidence = async (id: string,
+    reserveReportEvidenceBody: ReserveReportEvidenceBody,
+    params: ReserveReportEvidenceParams, options?: Parameters<typeof customFetch>[1]): Promise<ReserveReportEvidence200> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ReserveReportEvidence200>(getReserveReportEvidenceUrl(id,params),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(reserveReportEvidenceBody)
+  }
+);}
+
+
+
+
+
+export const getReserveReportEvidenceMutationKey = () => ['reserveReportEvidence'] as const;
+
+export const getReserveReportEvidenceMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reserveReportEvidence>>, TError,ReserveReportEvidenceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reserveReportEvidence>>, TError,ReserveReportEvidenceMutationVariables, TContext> => {
+
+const mutationKey = getReserveReportEvidenceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reserveReportEvidence>>, ReserveReportEvidenceMutationVariables> = (props) => {
+          const {id,data,params} = props ?? {};
+
+          return  reserveReportEvidence(id,data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReserveReportEvidenceMutationResult = NonNullable<Awaited<ReturnType<typeof reserveReportEvidence>>>
+    export type ReserveReportEvidenceMutationBody = BodyType<ReserveReportEvidenceBody>
+    export type ReserveReportEvidenceMutationError = ErrorType<unknown>
+    export type ReserveReportEvidenceMutationVariables = {id: string;data: BodyType<ReserveReportEvidenceBody>;params: ReserveReportEvidenceParams}
+
+    export const useReserveReportEvidence = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reserveReportEvidence>>, TError,ReserveReportEvidenceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof reserveReportEvidence>>,
+        TError,
+        ReserveReportEvidenceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReserveReportEvidenceMutationOptions(options));
+    }
+
+export const getConfirmReportEvidenceUrl = (id: string,
+    assetId: string,
+    params: ConfirmReportEvidenceParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/job-reports/${id}/assets/${assetId}/confirm?${stringifiedParams}` : `/api/job-reports/${id}/assets/${assetId}/confirm`
+}
+
+export const confirmReportEvidence = async (id: string,
+    assetId: string,
+    params: ConfirmReportEvidenceParams, options?: Parameters<typeof customFetch>[1]): Promise<ConfirmReportEvidence200> => {
+
+  return customFetch<ConfirmReportEvidence200>(getConfirmReportEvidenceUrl(id,assetId,params),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getConfirmReportEvidenceMutationKey = () => ['confirmReportEvidence'] as const;
+
+export const getConfirmReportEvidenceMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmReportEvidence>>, TError,ConfirmReportEvidenceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof confirmReportEvidence>>, TError,ConfirmReportEvidenceMutationVariables, TContext> => {
+
+const mutationKey = getConfirmReportEvidenceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof confirmReportEvidence>>, ConfirmReportEvidenceMutationVariables> = (props) => {
+          const {id,assetId,params} = props ?? {};
+
+          return  confirmReportEvidence(id,assetId,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConfirmReportEvidenceMutationResult = NonNullable<Awaited<ReturnType<typeof confirmReportEvidence>>>
+
+    export type ConfirmReportEvidenceMutationError = ErrorType<unknown>
+    export type ConfirmReportEvidenceMutationVariables = {id: string;assetId: string;params: ConfirmReportEvidenceParams}
+
+    export const useConfirmReportEvidence = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmReportEvidence>>, TError,ConfirmReportEvidenceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof confirmReportEvidence>>,
+        TError,
+        ConfirmReportEvidenceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getConfirmReportEvidenceMutationOptions(options));
+    }
+
+export const getReadReportEvidenceUrl = (id: string,
+    assetId: string,
+    params: ReadReportEvidenceParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/job-reports/${id}/assets/${assetId}?${stringifiedParams}` : `/api/job-reports/${id}/assets/${assetId}`
+}
+
+export const readReportEvidence = async (id: string,
+    assetId: string,
+    params: ReadReportEvidenceParams, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getReadReportEvidenceUrl(id,assetId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getReadReportEvidenceQueryKey = (id: string,
+    assetId: string,
+    params?: ReadReportEvidenceParams,) => {
+    return [
+    `/api/job-reports/${id}/assets/${assetId}`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getReadReportEvidenceQueryOptions = <TData = Awaited<ReturnType<typeof readReportEvidence>>, TError = ErrorType<unknown>>(id: string,
+    assetId: string,
+    params: ReadReportEvidenceParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof readReportEvidence>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getReadReportEvidenceQueryKey(id,assetId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof readReportEvidence>>> = ({ signal }) => readReportEvidence(id,assetId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined && assetId !== null && assetId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof readReportEvidence>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ReadReportEvidenceQueryResult = NonNullable<Awaited<ReturnType<typeof readReportEvidence>>>
+export type ReadReportEvidenceQueryError = ErrorType<unknown>
+
+
+
+export function useReadReportEvidence<TData = Awaited<ReturnType<typeof readReportEvidence>>, TError = ErrorType<unknown>>(
+ id: string,
+    assetId: string,
+    params: ReadReportEvidenceParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof readReportEvidence>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getReadReportEvidenceQueryOptions(id,assetId,params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getShareCompletionReportUrl = (id: string,
+    params: ShareCompletionReportParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/job-reports/${id}/share?${stringifiedParams}` : `/api/job-reports/${id}/share`
+}
+
+/**
+ * Reviewer-only approved PDF email attachment. Attempts recorded in message_log and report history. Testing never sends external mail.
+ */
+export const shareCompletionReport = async (id: string,
+    shareCompletionReportBody: ShareCompletionReportBody,
+    params: ShareCompletionReportParams, options?: Parameters<typeof customFetch>[1]): Promise<ShareCompletionReport200> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ShareCompletionReport200>(getShareCompletionReportUrl(id,params),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(shareCompletionReportBody)
+  }
+);}
+
+
+
+
+
+export const getShareCompletionReportMutationKey = () => ['shareCompletionReport'] as const;
+
+export const getShareCompletionReportMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof shareCompletionReport>>, TError,ShareCompletionReportMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof shareCompletionReport>>, TError,ShareCompletionReportMutationVariables, TContext> => {
+
+const mutationKey = getShareCompletionReportMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof shareCompletionReport>>, ShareCompletionReportMutationVariables> = (props) => {
+          const {id,data,params} = props ?? {};
+
+          return  shareCompletionReport(id,data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ShareCompletionReportMutationResult = NonNullable<Awaited<ReturnType<typeof shareCompletionReport>>>
+    export type ShareCompletionReportMutationBody = BodyType<ShareCompletionReportBody>
+    export type ShareCompletionReportMutationError = ErrorType<unknown>
+    export type ShareCompletionReportMutationVariables = {id: string;data: BodyType<ShareCompletionReportBody>;params: ShareCompletionReportParams}
+
+    export const useShareCompletionReport = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof shareCompletionReport>>, TError,ShareCompletionReportMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof shareCompletionReport>>,
+        TError,
+        ShareCompletionReportMutationVariables,
+        TContext
+      > => {
+      return useMutation(getShareCompletionReportMutationOptions(options));
+    }
 
 export const getListWorkspaceJobsUrl = (params?: ListWorkspaceJobsParams,) => {
   const normalizedParams = new URLSearchParams();
