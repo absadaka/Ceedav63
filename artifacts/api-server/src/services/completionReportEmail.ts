@@ -1,0 +1,35 @@
+import { pool } from "@workspace/db";
+import { reportBodySchema, type ReportBody } from "../lib/completionReportSchema";
+import { reportImages } from "./reportEvidence";
+
+export const escapeReportHtml = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]!));
+const text = (value: unknown) => escapeReportHtml(value).replace(/\n/g, "<br>");
+const label = (value: string) => text(value.replaceAll("_", " "));
+const paragraph = (value: string) => `<p style="margin:0 0 8px;font-size:13px;line-height:1.6;">${value}</p>`;
+export function completionReportEmailHtml(body: ReportBody, context: Record<string, string>, version: number): string {
+  const section = (title: string, content: string) => content ? `<h3 style="margin:18px 0 8px;font-size:14px;">${title}</h3>${content}` : "";
+  return `<div style="margin:24px 0;padding:16px;border:1px solid #e4e4e7;border-radius:8px;color:#27272a;">
+    <h2 style="margin:0 0 8px;font-size:18px;">Job Completion Report</h2>
+    ${paragraph(`${text(context.vehicle)} · Job ${text(context.job_ref)} · Approved version ${version}`)}
+    ${paragraph(`Technician: ${text(context.technician_name)}`)}
+    ${section("Work Performed", body.tasks.map(t => paragraph(`<strong>${text(t.description)}</strong> — ${label(t.status)}${t.reason ? `<br>${text(t.reason)}` : ""}`)).join(""))}
+    ${section("Parts and Materials Used", body.parts.map(p => paragraph(`${text(p.name)} — ${p.quantity} ${text(p.unit)} · ${label(p.status)}`)).join(""))}
+    ${section("Inspection Results", body.inspections.map(i => paragraph(`<strong>${text(i.name)}</strong>: ${label(i.status)}${i.reading !== null ? ` · ${i.reading} ${text(i.unit)}` : ""}${i.comments ? `<br>${text(i.comments)}` : ""}`)).join(""))}
+    ${section("Additional Findings", body.findings.map(f => paragraph(`<strong>${label(f.severity)}</strong>: ${text(f.description)}${f.recommendation ? `<br>${text(f.recommendation)}` : ""}<br>${label(f.timing)}`)).join(""))}
+    ${section("Photos and Evidence", body.photos.map(p => `<div style="margin:12px 0;"><p>${label(p.label)}</p><img src="cid:report-${p.asset_id}" alt="${escapeReportHtml(p.caption || p.label)}" style="display:block;width:100%;max-width:480px;height:auto;">${paragraph(text(p.caption))}${p.annotation ? paragraph(text(p.annotation)) : ""}</div>`).join(""))}
+    ${section("Technician’s Final Comments", paragraph(text(body.comments)))}
+  </div>`;
+}
+
+export async function approvedInvoiceReport(tenantId: string, jobId: string) {
+  const { rows: [report] } = await pool.query("SELECT * FROM job_reports WHERE tenant_id=$1 AND job_id=$2 AND status='approved'", [tenantId, jobId]);
+  if (!report) return undefined;
+  const body = reportBodySchema.parse(report.body);
+  const images = await reportImages(pool, tenantId, report);
+  return {
+    html: completionReportEmailHtml(body, report.context, report.version),
+    attachments: [...new Set(body.photos.map(p => p.asset_id))].map(id => ({
+      filename: `report-photo-${id}.jpg`, content: images[id], contentId: `report-${id}`,
+    })),
+  };
+}

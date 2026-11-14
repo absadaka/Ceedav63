@@ -1,5 +1,6 @@
 import { Resend } from "resend";
 import { outboundMessagingEnabled } from "./outboundMessagingPolicy.js";
+import { escapeReportHtml } from "./completionReportEmail.js";
 import { db, tenantSettingsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import crypto from "crypto";
@@ -121,7 +122,7 @@ function buildFrom(shopName: string, config: TenantEmailConfig): string {
 }
 
 interface SendEmailParams {
-  attachments?: { filename: string; content: Buffer }[];
+  attachments?: { filename: string; content: Buffer; contentId?: string }[];
   to: string;
   subject: string;
   html: string;
@@ -544,6 +545,7 @@ export function invoiceEmailHtml(opts: {
   notes?: string | null;
   paymentUrl?: string | null;
   jobReport?: string[];
+  completionReportHtml?: string;
   advanceFromQuotation?: string;
 }): string {
   const payNowButton = opts.paymentUrl ? `
@@ -600,15 +602,15 @@ export function invoiceEmailHtml(opts: {
       </td></tr>
     </table>
     ${payNowButton}
-    ${opts.jobReport?.length ? `
+    ${opts.completionReportHtml || (opts.jobReport?.length ? `
     <table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;">
       <tr>
         <td style="padding:12px 16px;background:#f0f9ff;border-radius:8px;border-left:4px solid #3b82f6;">
           <p style="margin:0 0 8px;font-size:14px;font-weight:600;color:#1e40af;">Job Report</p>
-          ${opts.jobReport.map(n => `<p style="margin:0 0 6px;font-size:13px;color:#3f3f46;">• ${n}</p>`).join("")}
+          ${opts.jobReport.map(n => `<p style="margin:0 0 6px;font-size:13px;color:#3f3f46;white-space:pre-line;">${escapeReportHtml(n)}</p>`).join("")}
         </td>
       </tr>
-    </table>` : ""}
+    </table>` : "")}
     ${opts.notes ? `<p style="margin:0 0 16px;font-size:13px;color:#71717a;font-style:italic;">Note: ${opts.notes}</p>` : ""}
     <p style="margin:0;font-size:14px;color:#3f3f46;">
       If you have any questions, please don't hesitate to reach out.
