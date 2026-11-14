@@ -6,6 +6,7 @@ import {
 } from "@workspace/db";
 import { getCachedTenantBySlug, invalidateUser } from "../lib/authCache.js";
 import { sendEmail, teamInviteEmailHtml } from "../services/email.js";
+import { invitationPassword } from "../lib/invitationPassword.js";
 import type { AuthRequest } from "../middleware/requireTenant.js";
 import type { Response } from "express";
 
@@ -175,6 +176,8 @@ router.post("/invite", async (req: AuthRequest, res) => {
       return res.status(409).json({ error: "A pending invite already exists for this email" });
     }
 
+    // Validate testing configuration before creating any invitation records.
+    const tempPw = name ? invitationPassword() : null;
     const tokenHash = randomBytes(32).toString("hex");
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
@@ -191,9 +194,7 @@ router.post("/invite", async (req: AuthRequest, res) => {
       })
       .returning();
 
-    let tempPw: string | null = null;
-    if (name) {
-      tempPw = randomBytes(6).toString("base64url");
+    if (name && tempPw) {
       const salt = randomBytes(16).toString("hex");
       const hash = scryptSync(tempPw, salt, 64).toString("hex");
       const normalizedEmail = email.toLowerCase().trim();
