@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { JobWorkTimer } from "./JobWorkTimer";
 import { Link, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -78,6 +79,7 @@ function JobView({tenant,id}:{tenant:string;id:string}) {
       </>}
     </div>
     {inspection&&!data.can_start&&!readOnly&&<p className="text-sm text-muted-foreground">Customer approval is required before work can start.</p>}
+    <JobWorkTimer logs={data.timeLogs}/>
     {(data.reportNotes||[]).length>0&&<article className="rounded-xl border bg-background p-5 space-y-4"><h2 className="font-semibold">Work reports</h2>
       <p className="text-sm text-muted-foreground">Shared with Admin and Owner and included on the customer invoice.</p>
       {data.reportNotes.map((n:any)=><div key={n.id} className="border-b py-2"><p className="whitespace-pre-wrap">{n.note}</p><p className="text-xs text-muted-foreground">{n.created_by_name} · {new Date(n.created_at).toLocaleString()}</p></div>)}

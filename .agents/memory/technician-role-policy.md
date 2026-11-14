@@ -22,3 +22,9 @@ Assigned, checked-in Job Cards must appear in the technician's Inspection view e
 **Why:** Assignment can be saved after check-in before the manager advances the stage; hiding that stage made valid assignments look missing.
 
 **How to apply:** Keep assigned checked-in work visible and inspection-editable, without bypassing approval to start work or exposing unassigned jobs.
+
+Work timing is internal and visible to technicians and Admin/Owner. Count Work Started sessions, stopping on departure from that stage and accumulating new sessions on restart; do not add timing to customer-facing work reports.
+
+**Why:** The user requested a timer from technician start through completion, retained in logs or an internal report.
+
+**How to apply:** Persist timing with stage changes, not browser lifetime. Do not fabricate historical timing for jobs without recorded sessions.

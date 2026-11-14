@@ -9,6 +9,8 @@ import { assignedTo, completedBy, activeTechnicianStage } from "../lib/technicia
 import { quotationItemsMatch, withJobQuoteRevision } from "../services/quotationRevision.js";
 import { notifyCustomerEvent } from "../services/customerEmails.js";
 import { logger } from "../lib/logger.js";
+import { jobTimeLogsTable } from "@workspace/db";
+import { updateWorkTimer } from "../lib/workTimer.js";
 
 const router = Router();
 const idSchema = z.string().uuid();
@@ -80,10 +82,12 @@ router.get("/jobs/:id", async (req: AuthRequest,res) => {
   const reports=await db.select({id:jobNotesTable.id,note:jobNotesTable.note,created_at:jobNotesTable.created_at,created_by_name:usersTable.name})
     .from(jobNotesTable).leftJoin(usersTable,and(eq(jobNotesTable.created_by,usersTable.id),eq(usersTable.tenant_id,tenantId)))
     .where(and(eq(jobNotesTable.job_id,id),eq(jobNotesTable.tenant_id,tenantId),eq(jobNotesTable.type,"report"))).orderBy(desc(jobNotesTable.created_at));
+  const timeLogs=await db.select({id:jobTimeLogsTable.id,started_at:jobTimeLogsTable.started_at,ended_at:jobTimeLogsTable.ended_at,minutes:jobTimeLogsTable.minutes})
+    .from(jobTimeLogsTable).where(and(eq(jobTimeLogsTable.job_id,id),eq(jobTimeLogsTable.tenant_id,tenantId))).orderBy(desc(jobTimeLogsTable.started_at));
   res.json({job:{...selectFields(job,SAFE_JOB_FIELDS),technician_stage:technicianStage(job.status)},read_only:!active,
     inspection_locked:quote?.status==="approved" || !!quote?.approved_at,
     can_start:!!active && (quote?.status==="approved" || job.type==="quick_repair" && !link.quotation_id),
-    parts,techNotes:notes,reportNotes:reports,timeLogs:[],totalMinutes:0,photos:[],assignments:[],statusHistory:[]});
+    parts,techNotes:notes,reportNotes:reports,timeLogs,totalMinutes:timeLogs.reduce((sum,log)=>sum+(log.minutes??0),0),photos:[],assignments:[],statusHistory:[]});
 });
 router.get("/settings/catalog",async(req:AuthRequest,res)=>{
   const items=await db.select({id:catalogItemsTable.id,name:catalogItemsTable.name,type:catalogItemsTable.type,sku:catalogItemsTable.sku})
@@ -141,6 +145,7 @@ router.post("/jobs/:id/status",async(req:AuthRequest,res)=>{
       if(!quotationItemsMatch(parts,lines)) fail("The inspection changed. An Admin or Owner must obtain fresh approval.",409);
     }
     const now=new Date();
+    await updateWorkTimer(tx,job,input.status,req.user!.id,now);
     if(input.status==="completed") await tx.insert(jobNotesTable).values({
       job_id:id,tenant_id:tenantId,type:"report",note:input.note!,created_by:req.user!.id,created_at:now,
     });

@@ -1,3 +1,4 @@
+import { JobWorkTimer, type WorkTimeLog } from "@/components/JobWorkTimer";
 import {
   ArrowLeft, Zap, User, Car, Plus,
   Trash2, Package, CheckCircle2,
@@ -321,7 +322,7 @@ export default function QuickRepairDetailPage() {
   const distanceUnit = useDistanceUnit();
 
   const { data, isLoading } = useQuery<{
-    job: JobDetail; parts: Part[]; history: HistoryEntry[]; statusHistory?: HistoryEntry[]; techNotes: TechNote[]; reportNotes?: TechNote[]; invoices: any[];
+    job: JobDetail; parts: Part[]; history: HistoryEntry[]; statusHistory?: HistoryEntry[]; techNotes: TechNote[]; reportNotes?: TechNote[]; invoices: any[]; timeLogs?: WorkTimeLog[];
     quotation?: { id: string; ref: string; status: string } | null;
   }>({
     queryKey: ["quick-repair", id],
@@ -540,6 +541,7 @@ export default function QuickRepairDetailPage() {
 
   return (
     <div className="max-w-4xl">
+      <JobWorkTimer logs={data?.timeLogs}/>
       <div className="-mx-6 -mt-6 px-6 pt-6 pb-4 bg-white space-y-6">
         {/* Header */}
         <div className="flex items-start justify-between">
