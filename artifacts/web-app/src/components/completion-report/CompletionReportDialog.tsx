@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowLeft, Car, ClipboardCheck, UserRound, Loader2, FileText, Download, Share2, Mail, ShieldCheck, Undo2, PencilLine, Send, History, RefreshCw, AlertCircle } from "lucide-react";
+import { ArrowLeft, ClipboardCheck, UserRound, Loader2, FileText, Download, Share2, Mail, ShieldCheck, Undo2, PencilLine, Send, History, RefreshCw, AlertCircle } from "lucide-react";
+import CarBrandLogo from "@/components/CarBrandLogo";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -210,7 +211,7 @@ export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSu
 
             {ctx && <section className="rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 grid gap-4 sm:grid-cols-[1.4fr_1fr_1fr] items-center" data-testid="card-vehicle">
               <div className="flex items-center gap-4 min-w-0">
-                <div className="grid place-items-center w-16 h-12 rounded-xl bg-gradient-to-br from-slate-800 to-slate-600 text-white shrink-0"><Car className="w-7 h-7" /></div>
+                <div className="grid place-items-center w-16 h-16 rounded-xl bg-slate-50 border border-slate-200 shrink-0"><CarBrandLogo key={ctx.vehicle} make={ctx.vehicle_make || ctx.vehicle?.match(/^(?:Land Rover|Range Rover|Alfa Romeo|Aston Martin|Rolls Royce|Mercedes Benz|General Motors)/i)?.[0] || ctx.vehicle?.split(" ")[0] || null} size={48} /></div>
                 <div className="min-w-0"><p className="text-lg font-bold text-slate-900 truncate">{ctx.vehicle || "Vehicle"}</p>
                   <p className="text-xs text-slate-500 truncate">VIN: {ctx.vin || "—"}{ctx.plate && ` · ${ctx.plate}`}</p>
                   {ctx.customer_name && <p className="text-xs text-slate-500 truncate">{ctx.customer_name}</p>}</div>
