@@ -11,6 +11,173 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /job-reports/job/{jobId}:
+    parameters:
+      - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: tenant, in: query, required: true, schema: { type: string } }
+    get:
+      operationId: getJobCompletionReport
+      description: Assigned technicians and workshop reviewers only. Returns unpriced job context, defaults, catalog and existing structured report.
+      responses:
+        "200":
+          description: Report workspace
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+    post:
+      operationId: createJobCompletionReport
+      description: Creates one draft per job idempotently. Existing reports are preserved.
+      responses:
+        "201":
+          description: Draft workspace
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+  /job-reports/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: tenant, in: query, required: true, schema: { type: string } }
+    get:
+      operationId: getCompletionReport
+      responses:
+        "200":
+          description: Report, role capabilities and audit history
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+    put:
+      operationId: saveCompletionReport
+      description: Only draft or rejected reports. Version conflicts return 409. Body is strictly validated server-side; evidence must belong to this report.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, body]
+              properties:
+                revision: { type: integer, minimum: 1 }
+                body: { type: object, additionalProperties: true }
+      responses:
+        "200":
+          description: Saved report workspace
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "409": { description: Locked report or stale revision }
+  /job-reports/{id}/action:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: tenant, in: query, required: true, schema: { type: string } }
+    post:
+      operationId: actOnCompletionReport
+      description: Submission completes the job and stops timing atomically. Manager approval is required to share. Corrections/amendments require reasons.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, action]
+              properties:
+                revision: { type: integer, minimum: 1 }
+                action: { type: string, enum: [submit, approve, reject, amend] }
+                reason: { type: string, maxLength: 2000 }
+      responses:
+        "200":
+          description: Updated workspace
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+  /job-reports/{id}/preview:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: tenant, in: query, required: true, schema: { type: string } }
+    post:
+      operationId: previewCompletionReport
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [revision], properties: { revision: { type: integer }, history_id: { type: string, format: uuid } } }
+      responses:
+        "200":
+          description: A4 PDF; original structured input is unchanged
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+  /job-reports/{id}/upload:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: tenant, in: query, required: true, schema: { type: string } }
+    post:
+      operationId: reserveReportEvidence
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name,size,contentType]
+              properties:
+                name: { type: string }
+                size: { type: integer, minimum: 1, maximum: 10485760 }
+                contentType: { type: string, enum: [image/jpeg,image/png,image/webp] }
+      responses:
+        "200":
+          description: Direct storage upload reservation
+          content:
+            application/json:
+              schema: { type: object, required: [asset_id,uploadURL], properties: { asset_id: { type: string }, uploadURL: { type: string } } }
+  /job-reports/{id}/assets/{assetId}/confirm:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: assetId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: tenant, in: query, required: true, schema: { type: string } }
+    post:
+      operationId: confirmReportEvidence
+      responses:
+        "200":
+          description: Validated, immutable private evidence
+          content:
+            application/json:
+              schema: { type: object, properties: { asset_id: { type: string } } }
+  /job-reports/{id}/assets/{assetId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: assetId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: tenant, in: query, required: true, schema: { type: string } }
+    get:
+      operationId: readReportEvidence
+      responses:
+        "200":
+          description: Authenticated private media bytes
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+  /job-reports/{id}/share:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: tenant, in: query, required: true, schema: { type: string } }
+    post:
+      operationId: shareCompletionReport
+      description: Reviewer-only approved PDF email attachment. Attempts recorded in message_log and report history. Testing never sends external mail.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision,channels]
+              properties:
+                revision: { type: integer }
+                channels: { type: array, minItems: 1, maxItems: 1, items: { type: string, enum: [email] } }
+      responses:
+        "200":
+          description: Per-channel results
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
   /jobs:
     get:
       operationId: listWorkspaceJobs

@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import { randomUUID, createHash } from "node:crypto";
+import { writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import express from "express";
+import request from "supertest";
+import sharp from "sharp";
+import { eq, and } from "drizzle-orm";
+import { db,pool,tenantsTable,usersTable,clientsTable,vehiclesTable,jobsTable,jobPartsTable,catalogItemsTable,sessionsTable } from "@workspace/db";
+import { databaseConnectionConfig } from "../../../../lib/db/src/connectionConfig.js";
+import { tenantMiddleware } from "../middleware/requireTenant.js";
+import router from "../routes/index.js";
+import { ObjectStorageService } from "./objectStorage.js";
+
+assert.equal(databaseConnectionConfig().environment,"development");
+const tenantId=randomUUID(),foreignId=randomUUID(),slug=`report-test-${tenantId}`;
+const storage=new ObjectStorageService();
+try {
+  await db.insert(tenantsTable).values([{id:tenantId,slug,name:"Report test workshop"},{id:foreignId,slug:`foreign-${foreignId}`,name:"Other workshop"}]);
+  const [tech,admin,advisor,other]=await db.insert(usersTable).values(["technician","admin","service_advisor","technician"].map(role=>({
+    tenant_id:tenantId,role:role as any,name:`Fixture ${role}`,email:`${randomUUID()}@example.invalid`,is_active:true,
+  }))).returning();
+  const [customer]=await db.insert(clientsTable).values({tenant_id:tenantId,name:"Fixture customer",email:"never-send@example.invalid",phone:"PRIVATE-CONTACT"}).returning();
+  const [vehicle]=await db.insert(vehiclesTable).values({tenant_id:tenantId,client_id:customer.id,make:"BMW",model:"X5",plate:"TEST",vin:"TEST-VIN"}).returning();
+  const [catalog]=await db.insert(catalogItemsTable).values({tenant_id:tenantId,type:"part",name:"Oil filter",unit_price:"50",cost_price:"15"}).returning();
+  const [job]=await db.insert(jobsTable).values({tenant_id:tenantId,seq:1,ref:"EX-REPORT-TEST",type:"quick_repair",status:"in_progress",technician_id:tech.id,client_id:customer.id,vehicle_id:vehicle.id}).returning();
+  await db.insert(jobPartsTable).values({tenant_id:tenantId,job_id:job.id,catalog_item_id:catalog.id,description:"Oil filter",qty:"1",unit_price:"50",line_total:"50"});
+  await pool.query("INSERT INTO job_time_logs(tenant_id,job_id,technician_id,started_at) VALUES($1,$2,$3,now()-interval '5 minutes')",[tenantId,job.id,tech.id]);
+  const [foreignJob]=await db.insert(jobsTable).values({tenant_id:foreignId,seq:1,ref:"EX-FOREIGN",status:"in_progress",type:"quick_repair"}).returning();
+  const tokens=new Map<string,string>();
+  for(const person of [tech,admin,advisor,other]){
+    const token=randomUUID();tokens.set(person.id,token);
+    await db.insert(sessionsTable).values({user_id:person.id,token_hash:createHash("sha256").update(token).digest("hex"),expires_at:new Date(Date.now()+3600000)});
+  }
+  const app=express();app.use(express.json({limit:"2mb"}));app.use(tenantMiddleware);app.use(router);
+  const call=(method:"get"|"post"|"put",path:string,person=tech)=>request(app)[method](`${path}?tenant=${slug}`).set("x-session-token",tokens.get(person.id)!);
+  const root="/job-reports";
+  await call("get",`${root}/job/${foreignJob.id}`).expect(404);
+  await call("get",`${root}/job/${job.id}`,other).expect(404);
+  const created=await call("post",`${root}/job/${job.id}`).send({}).expect(201);
+  let report=created.body.report;
+  assert.equal(report.status,"draft");assert.equal(created.body.defaults.inspections.length,8);
+  assert.equal(report.body.parts[0].name,"Oil filter");
+  assert.doesNotMatch(JSON.stringify(created.body),/PRIVATE-CONTACT|never-send|unit_price|cost_price/);
+  const rootReport=`${root}/${report.id}`;
+  await call("post",`${rootReport}/action`).send({revision:report.revision,action:"approve"}).expect(403);
+  await call("post",`${rootReport}/action`).send({revision:report.revision,action:"submit"}).expect(400);
+  await call("put",rootReport).send({revision:999,body:report.body}).expect(409);
+  const bytes=await sharp({create:{width:160,height:100,channels:3,background:"#161aff"}}).jpeg().toBuffer();
+  const upload=await call("post",`${rootReport}/upload`).send({name:"before.jpg",size:bytes.length,contentType:"image/jpeg"}).expect(200);
+  const put=await fetch(upload.body.uploadURL,{method:"PUT",headers:{"Content-Type":"image/jpeg"},body:bytes});
+  assert.equal(put.ok,true,"Direct private upload");
+  const asset=upload.body.asset_id;
+  await call("post",`${rootReport}/assets/${asset}/confirm`).send({}).expect(200);
+  await call("get",`${rootReport}/assets/${asset}`,other).expect(404);
+  await call("get",`${rootReport}/assets/${asset}`).expect(200).expect("Content-Type",/image\/jpeg/);
+  const body=report.body;
+  body.tasks=[{id:randomUUID(),source_id:null,description:"Engine oil and filter replacement",status:"completed",reason:""}];
+  body.parts[0].status="installed";
+  body.inspections[0].status="good";
+  body.inspections[2]={...body.inspections[2],status:"attention",reading:3,unit:"mm",comments:"Front pads measured."};
+  body.findings=[{id:randomUUID(),description:"Front brake pads need attention.",severity:"attention",recommendation:"Replace at next service.",timing:"next_service"}];
+  body.photos=[{id:randomUUID(),asset_id:asset,label:"before",caption:"Before inspection",annotation:"Front brake pad",related_id:body.findings[0].id}];
+  body.comments="Changed engine oil and filter. Checked for leaks; none observed.";
+  const bad=structuredClone(body);bad.photos[0].asset_id=randomUUID();
+  await call("put",rootReport).send({revision:report.revision,body:bad}).expect(400);
+  const saved=await call("put",rootReport).send({revision:report.revision,body}).expect(200);report=saved.body.report;
+  const pdf=await call("post",`${rootReport}/preview`).send({revision:report.revision}).buffer(true).parse((res,done)=>{
+    const chunks:Buffer[]=[];res.on("data",c=>chunks.push(c));res.on("end",()=>done(null,Buffer.concat(chunks)));
+  }).expect(200);
+  assert.equal(pdf.body.subarray(0,4).toString(),"%PDF");
+  await writeFile("/tmp/ceeda-completion-report-test.pdf",pdf.body);
+  const submitted=await call("post",`${rootReport}/action`).send({revision:report.revision,action:"submit"}).expect(200);report=submitted.body.report;
+  assert.equal(report.status,"submitted");
+  const [completed]=await db.select().from(jobsTable).where(eq(jobsTable.id,job.id));assert.equal(completed.status,"completed");
+  const {rows:times}=await pool.query("SELECT ended_at,minutes FROM job_time_logs WHERE job_id=$1",[job.id]);assert.ok(times[0].ended_at);assert.ok(times[0].minutes>=5);
+  await call("put",rootReport).send({revision:report.revision,body}).expect(409);
+  await call("post",`${rootReport}/share`,admin).send({revision:report.revision,channels:["email"]}).expect(409);
+  const rejected=await call("post",`${rootReport}/action`,advisor).send({revision:report.revision,action:"reject",reason:"Clarify final checks."}).expect(200);report=rejected.body.report;
+  const corrected=await call("put",rootReport).send({revision:report.revision,body:{...body,comments:body.comments+" Rechecked oil level."}}).expect(200);report=corrected.body.report;
+  report=(await call("post",`${rootReport}/action`).send({revision:report.revision,action:"submit"}).expect(200)).body.report;
+  report=(await call("post",`${rootReport}/action`,admin).send({revision:report.revision,action:"approve"}).expect(200)).body.report;
+  assert.equal(report.status,"approved");
+  const {rows:notes}=await pool.query("SELECT note FROM job_notes WHERE id=$1",[report.report_note_id]);assert.match(notes[0].note,/Rechecked oil level/);
+  const shared=await call("post",`${rootReport}/share`,advisor).send({revision:report.revision,channels:["email"]}).expect(200);
+  assert.equal(shared.body.results.email.success,false);assert.equal(shared.body.results.email.error,"outgoing_email_disabled_in_testing");
+  const {rows:sends}=await pool.query("SELECT status FROM message_log WHERE document_id=$1",[report.id]);assert.equal(sends[0].status,"failed");
+  await call("post",`${rootReport}/action`,admin).send({revision:report.revision,action:"amend"}).expect(400);
+  report=(await call("post",`${rootReport}/action`,admin).send({revision:report.revision,action:"amend",reason:"Additional follow-up detail."}).expect(200)).body.report;
+  assert.equal(report.version,2);
+  const {rows:approvedSnapshots}=await pool.query("SELECT snapshot FROM job_report_history WHERE report_id=$1 AND action='approve'",[report.id]);
+  assert.equal(approvedSnapshots[0].snapshot.status,"approved");assert.equal(approvedSnapshots[0].snapshot.version,1);
+  const {rows:[approvedEvent]}=await pool.query("SELECT id FROM job_report_history WHERE report_id=$1 AND action='approve'",[report.id]);
+  await call("post",`${rootReport}/preview`).send({revision:report.revision,history_id:approvedEvent.id}).expect(200).expect("Content-Type",/application\/pdf/);
+  if(process.env.RUN_REPORT_BROWSER==="1"){
+    const session=(person:any)=>({sessionToken:tokens.get(person.id),tenantId,tenantSlug:slug,name:person.name,email:person.email,role:person.role});
+    const output=execFileSync(process.execPath,["../web-app/tests/completion-report.browser.test.mjs"],{
+      cwd:process.cwd(),env:{...process.env,REPORT_BROWSER_FIXTURE:JSON.stringify({tech:session(tech),admin:session(admin),jobId:job.id})},
+      timeout:120000,encoding:"utf8",
+    });console.log(output.trim());
+  }
+  const {rows:policies}=await pool.query("SELECT tablename FROM pg_policies WHERE policyname='report_tenant_isolation'");
+  assert.equal(policies.length,8);
+  console.log("PASS authenticated report workflow: prefill, private evidence, PDF, submission/timer, correction, approval, invoice text, safe test sharing, immutable approved history and tenant policies.");
+} finally {
+  const {rows:assets}=await pool.query("SELECT object_path FROM job_report_assets WHERE tenant_id=$1",[tenantId]);
+  for(const asset of assets) await storage.getObjectEntityFile(asset.object_path).then(file=>file.delete()).catch(()=>{});
+  await pool.query("DELETE FROM job_reports WHERE tenant_id=$1",[tenantId]);
+  await db.delete(tenantsTable).where(eq(tenantsTable.id,tenantId));
+  await db.delete(tenantsTable).where(eq(tenantsTable.id,foreignId));
+  await pool.end();
+}

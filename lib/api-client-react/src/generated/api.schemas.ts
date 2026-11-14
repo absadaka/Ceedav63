@@ -363,6 +363,133 @@ export interface HealthStatus {
   status: string;
 }
 
+export type GetJobCompletionReportParams = {
+tenant: string;
+};
+
+export type GetJobCompletionReport200 = { [key: string]: unknown };
+
+export type CreateJobCompletionReportParams = {
+tenant: string;
+};
+
+export type CreateJobCompletionReport201 = { [key: string]: unknown };
+
+export type GetCompletionReportParams = {
+tenant: string;
+};
+
+export type GetCompletionReport200 = { [key: string]: unknown };
+
+export type SaveCompletionReportParams = {
+tenant: string;
+};
+
+export type SaveCompletionReportBodyBody = { [key: string]: unknown };
+
+export type SaveCompletionReportBody = {
+  /** @minimum 1 */
+  revision: number;
+  body: SaveCompletionReportBodyBody;
+};
+
+export type SaveCompletionReport200 = { [key: string]: unknown };
+
+export type ActOnCompletionReportParams = {
+tenant: string;
+};
+
+export type ActOnCompletionReportBodyAction = typeof ActOnCompletionReportBodyAction[keyof typeof ActOnCompletionReportBodyAction];
+
+
+export const ActOnCompletionReportBodyAction = {
+  submit: 'submit',
+  approve: 'approve',
+  reject: 'reject',
+  amend: 'amend',
+} as const;
+
+export type ActOnCompletionReportBody = {
+  /** @minimum 1 */
+  revision: number;
+  action: ActOnCompletionReportBodyAction;
+  /** @maxLength 2000 */
+  reason?: string;
+};
+
+export type ActOnCompletionReport200 = { [key: string]: unknown };
+
+export type PreviewCompletionReportParams = {
+tenant: string;
+};
+
+export type PreviewCompletionReportBody = {
+  revision: number;
+  history_id?: string;
+};
+
+export type ReserveReportEvidenceParams = {
+tenant: string;
+};
+
+export type ReserveReportEvidenceBodyContentType = typeof ReserveReportEvidenceBodyContentType[keyof typeof ReserveReportEvidenceBodyContentType];
+
+
+export const ReserveReportEvidenceBodyContentType = {
+  'image/jpeg': 'image/jpeg',
+  'image/png': 'image/png',
+  'image/webp': 'image/webp',
+} as const;
+
+export type ReserveReportEvidenceBody = {
+  name: string;
+  /**
+     * @minimum 1
+     * @maximum 10485760
+     */
+  size: number;
+  contentType: ReserveReportEvidenceBodyContentType;
+};
+
+export type ReserveReportEvidence200 = {
+  asset_id: string;
+  uploadURL: string;
+};
+
+export type ConfirmReportEvidenceParams = {
+tenant: string;
+};
+
+export type ConfirmReportEvidence200 = {
+  asset_id?: string;
+};
+
+export type ReadReportEvidenceParams = {
+tenant: string;
+};
+
+export type ShareCompletionReportParams = {
+tenant: string;
+};
+
+export type ShareCompletionReportBodyChannelsItem = typeof ShareCompletionReportBodyChannelsItem[keyof typeof ShareCompletionReportBodyChannelsItem];
+
+
+export const ShareCompletionReportBodyChannelsItem = {
+  email: 'email',
+} as const;
+
+export type ShareCompletionReportBody = {
+  revision: number;
+  /**
+     * @minItems 1
+     * @maxItems 1
+     */
+  channels: ShareCompletionReportBodyChannelsItem[];
+};
+
+export type ShareCompletionReport200 = { [key: string]: unknown };
+
 export type ListWorkspaceJobsParams = {
 tenant?: string;
 view?: ListWorkspaceJobsView;

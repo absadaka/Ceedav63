@@ -12,7 +12,7 @@ catalog:
   '@replit/vite-plugin-runtime-error-modal': ^0.0.6
   '@tailwindcss/vite': ^4.1.14
   '@tanstack/react-query': ^5.90.21
-  '@types/node': ^25.3.3
+  '@types/node': 25.3.5
   '@types/react': ^19.2.0
   '@types/react-dom': ^19.2.0
   '@vitejs/plugin-react': ^5.0.4
@@ -37,52 +37,8 @@ onlyBuiltDependencies:
   - msw
   - unrs-resolver
 
-patchedDependencies:
-  mammoth@1.13.0: patches/mammoth@1.13.0.patch
-  image-size-next@2.1.1: patches/image-size-next@2.1.1.patch
-  http-cache-semantics@4.3.0: patches/http-cache-semantics@4.3.0.patch
-
 overrides:
   '@babel/core': '>=7.29.6 <8'
-  '@tootallnate/once': '>=2.0.1'
-  '@xmldom/xmldom': '>=0.8.15'
-  'mammoth>@xmldom/xmldom': '^0.9.12'
-  axios: '>=1.14.0'
-  baseline-browser-mapping: '>=2.11.0'
-  body-parser: '>=2.4.0 <3'
-  compression: '>=1.8.2 <2'
-  'brace-expansion@<2': '>=1.1.21 <2'
-  'brace-expansion@>=2 <3': '>=2.1.7 <3'
-  'brace-expansion@>=3': '>=5.0.12 <6'
-  browserslist: '>=4.28.7'
-  decode-uri-component: '>=0.5.0'
-  dompurify: '>=3.4.17 <4'
-  fast-uri: '>=4.2.3 <5'
-  fast-xml-builder: '>=1.1.7'
-  image-size: npm:image-size-next@2.1.1
-  ip-address: '>=10.7.4 <11'
-  http-cache-semantics: '4.3.0'
-  node-forge: '1.4.2'
-  linkify-it: '>=5.0.2'
-  markdown-it: '>=15.0.3 <16'
-  nanoid: '>=3.3.18'
-  postcss: '>=8.5.23'
-  qs: '>=6.16.0'
-  tar: '>=7.5.21'
-  shell-quote: '>=1.12.0 <2'
-  source-map-js: '>=1.2.2 <2'
-  proxy-addr: '>=2.0.8 <3'
-  postcss-selector-parser: '>=7.1.7 <8'
-  undici: '>=8.12.3 <9'
-  vite: '>=7.3.7 <8'
-  'astro>vite': '^8.3.5'
-  yaml: '>=2.8.3'
-  lodash: '>=4.18.0'
-  path-to-regexp: '>=8.4.0'
-  ws: '>=8.21.0'
-  picomatch: '>=4.0.4'
-  form-data: '>=4.0.6'
-  uuid: '>=11.1.1'
   '@esbuild-kit/esm-loader': npm:tsx@^4.21.0
   '@expo/ngrok-bin>@expo/ngrok-bin-darwin-arm64': '-'
   '@expo/ngrok-bin>@expo/ngrok-bin-darwin-x64': '-'
@@ -104,6 +60,19 @@ overrides:
   '@tailwindcss/oxide>@tailwindcss/oxide-linux-x64-musl': '-'
   '@tailwindcss/oxide>@tailwindcss/oxide-win32-arm64-msvc': '-'
   '@tailwindcss/oxide>@tailwindcss/oxide-win32-x64-msvc': '-'
+  '@tootallnate/once': '>=2.0.1'
+  '@xmldom/xmldom': '>=0.8.15'
+  astro>vite: ^8.3.5
+  axios: '>=1.14.0'
+  baseline-browser-mapping: '>=2.11.0'
+  body-parser: '>=2.4.0 <3'
+  brace-expansion@<2: '>=1.1.21 <2'
+  brace-expansion@>=2 <3: '>=2.1.7 <3'
+  brace-expansion@>=3: '>=5.0.12 <6'
+  browserslist: '>=4.28.7'
+  compression: '>=1.8.2 <2'
+  decode-uri-component: '>=0.5.0'
+  dompurify: '>=3.4.17 <4'
   esbuild: 0.28.2
   esbuild>@esbuild/aix-ppc64: '-'
   esbuild>@esbuild/android-arm: '-'
@@ -130,6 +99,12 @@ overrides:
   esbuild>@esbuild/win32-arm64: '-'
   esbuild>@esbuild/win32-ia32: '-'
   esbuild>@esbuild/win32-x64: '-'
+  fast-uri: '>=4.2.3 <5'
+  fast-xml-builder: '>=1.1.7'
+  form-data: '>=4.0.6'
+  http-cache-semantics: 4.3.0
+  image-size: npm:image-size-next@2.1.1
+  ip-address: '>=10.7.4 <11'
   lightningcss>lightningcss-android-arm64: '-'
   lightningcss>lightningcss-darwin-arm64: '-'
   lightningcss>lightningcss-darwin-x64: '-'
@@ -140,6 +115,18 @@ overrides:
   lightningcss>lightningcss-linux-x64-musl: '-'
   lightningcss>lightningcss-win32-arm64-msvc: '-'
   lightningcss>lightningcss-win32-x64-msvc: '-'
+  linkify-it: '>=5.0.2'
+  lodash: '>=4.18.0'
+  mammoth>@xmldom/xmldom: ^0.9.12
+  markdown-it: '>=15.0.3 <16'
+  nanoid: '>=3.3.18'
+  node-forge: 1.4.2
+  path-to-regexp: '>=8.4.0'
+  picomatch: '>=4.0.4'
+  postcss: '>=8.5.23'
+  postcss-selector-parser: '>=7.1.7 <8'
+  proxy-addr: '>=2.0.8 <3'
+  qs: '>=6.16.0'
   rollup>@rollup/rollup-android-arm-eabi: '-'
   rollup>@rollup/rollup-android-arm64: '-'
   rollup>@rollup/rollup-darwin-arm64: '-'
@@ -164,3 +151,16 @@ overrides:
   rollup>@rollup/rollup-win32-ia32-msvc: '-'
   rollup>@rollup/rollup-win32-x64-gnu: '-'
   rollup>@rollup/rollup-win32-x64-msvc: '-'
+  shell-quote: '>=1.12.0 <2'
+  source-map-js: '>=1.2.2 <2'
+  tar: '>=7.5.21'
+  undici: '>=8.12.3 <9'
+  uuid: '>=11.1.1'
+  vite: '>=7.3.7 <8'
+  ws: '>=8.21.0'
+  yaml: '>=2.8.3'
+
+patchedDependencies:
+  http-cache-semantics@4.3.0: patches/http-cache-semantics@4.3.0.patch
+  image-size-next@2.1.1: patches/image-size-next@2.1.1.patch
+  mammoth@1.13.0: patches/mammoth@1.13.0.patch

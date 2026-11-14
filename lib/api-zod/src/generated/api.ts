@@ -9,6 +9,181 @@ import * as zod from 'zod';
 
 
 /**
+ * Assigned technicians and workshop reviewers only. Returns unpriced job context, defaults, catalog and existing structured report.
+ */
+export const GetJobCompletionReportParams = zod.object({
+  "jobId": zod.uuid()
+})
+
+export const GetJobCompletionReportQueryParams = zod.object({
+  "tenant": zod.coerce.string()
+})
+
+export const GetJobCompletionReportResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * Creates one draft per job idempotently. Existing reports are preserved.
+ */
+export const CreateJobCompletionReportParams = zod.object({
+  "jobId": zod.uuid()
+})
+
+export const CreateJobCompletionReportQueryParams = zod.object({
+  "tenant": zod.coerce.string()
+})
+
+export const CreateJobCompletionReportResponse = zod.record(zod.string(), zod.unknown())
+
+
+export const GetCompletionReportParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const GetCompletionReportQueryParams = zod.object({
+  "tenant": zod.coerce.string()
+})
+
+export const GetCompletionReportResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * Only draft or rejected reports. Version conflicts return 409. Body is strictly validated server-side; evidence must belong to this report.
+ */
+export const SaveCompletionReportParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const SaveCompletionReportQueryParams = zod.object({
+  "tenant": zod.coerce.string()
+})
+
+
+
+
+export const SaveCompletionReportBody = zod.object({
+  "revision": zod.int().min(1),
+  "body": zod.record(zod.string(), zod.unknown())
+})
+
+export const SaveCompletionReportResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * Submission completes the job and stops timing atomically. Manager approval is required to share. Corrections/amendments require reasons.
+ */
+export const ActOnCompletionReportParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const ActOnCompletionReportQueryParams = zod.object({
+  "tenant": zod.coerce.string()
+})
+
+
+export const actOnCompletionReportBodyReasonMax = 2000;
+
+
+
+export const ActOnCompletionReportBody = zod.object({
+  "revision": zod.int().min(1),
+  "action": zod.enum(['submit', 'approve', 'reject', 'amend']),
+  "reason": zod.string().max(actOnCompletionReportBodyReasonMax).optional()
+})
+
+export const ActOnCompletionReportResponse = zod.record(zod.string(), zod.unknown())
+
+
+export const PreviewCompletionReportParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const PreviewCompletionReportQueryParams = zod.object({
+  "tenant": zod.coerce.string()
+})
+
+export const PreviewCompletionReportBody = zod.object({
+  "revision": zod.int(),
+  "history_id": zod.uuid().optional()
+})
+
+export const PreviewCompletionReportResponse = zod.unknown()
+
+
+export const ReserveReportEvidenceParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const ReserveReportEvidenceQueryParams = zod.object({
+  "tenant": zod.coerce.string()
+})
+
+export const reserveReportEvidenceBodySizeMax = 10485760;
+
+
+
+export const ReserveReportEvidenceBody = zod.object({
+  "name": zod.string(),
+  "size": zod.int().min(1).max(reserveReportEvidenceBodySizeMax),
+  "contentType": zod.enum(['image/jpeg', 'image/png', 'image/webp'])
+})
+
+export const ReserveReportEvidenceResponse = zod.object({
+  "asset_id": zod.string(),
+  "uploadURL": zod.string()
+})
+
+
+export const ConfirmReportEvidenceParams = zod.object({
+  "id": zod.uuid(),
+  "assetId": zod.uuid()
+})
+
+export const ConfirmReportEvidenceQueryParams = zod.object({
+  "tenant": zod.coerce.string()
+})
+
+export const ConfirmReportEvidenceResponse = zod.object({
+  "asset_id": zod.string().optional()
+})
+
+
+export const ReadReportEvidenceParams = zod.object({
+  "id": zod.uuid(),
+  "assetId": zod.uuid()
+})
+
+export const ReadReportEvidenceQueryParams = zod.object({
+  "tenant": zod.coerce.string()
+})
+
+export const ReadReportEvidenceResponse = zod.unknown()
+
+
+/**
+ * Reviewer-only approved PDF email attachment. Attempts recorded in message_log and report history. Testing never sends external mail.
+ */
+export const ShareCompletionReportParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const ShareCompletionReportQueryParams = zod.object({
+  "tenant": zod.coerce.string()
+})
+
+export const shareCompletionReportBodyChannelsMax = 1;
+
+
+
+export const ShareCompletionReportBody = zod.object({
+  "revision": zod.int(),
+  "channels": zod.array(zod.enum(['email'])).min(1).max(shareCompletionReportBodyChannelsMax)
+})
+
+export const ShareCompletionReportResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
  * Technicians receive assigned active Job Cards and Express jobs, or their
  * own completed-job history. History has no age cutoff and is paginated.
  * All technician responses exclude contact details and financial fields.

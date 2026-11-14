@@ -120,6 +120,7 @@ function buildFrom(shopName: string, config: TenantEmailConfig): string {
 }
 
 interface SendEmailParams {
+  attachments?: { filename: string; content: Buffer }[];
   to: string;
   subject: string;
   html: string;
@@ -130,7 +131,7 @@ interface SendEmailParams {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function sendEmail({ to, subject, html, tenantId, shopName, idempotencyKey }: SendEmailParams) {
+export async function sendEmail({ to, subject, html, tenantId, shopName, idempotencyKey, attachments }: SendEmailParams) {
   if (process.env.REPLIT_DEPLOYMENT !== "1") {
     return { success: false, reason: "outgoing_email_disabled_in_testing" };
   }
@@ -158,6 +159,7 @@ export async function sendEmail({ to, subject, html, tenantId, shopName, idempot
       subject,
       html,
       replyTo: config.replyTo || undefined,
+      attachments,
     }, idempotencyKey ? { idempotencyKey } : undefined);
 
     if (result.error) {

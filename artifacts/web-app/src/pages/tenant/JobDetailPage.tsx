@@ -45,6 +45,7 @@ import { useDistanceUnit } from "@/hooks/useSettings";
 import CarBrandLogo from "@/components/CarBrandLogo";
 
 import { getTenantSlug } from "@/lib/tenant";
+import { ReportEntry } from "@/components/completion-report/CompletionReportDialog";
 const TENANT = getTenantSlug();
 const API     = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -1487,6 +1488,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                 <span className="text-xs font-mono text-muted-foreground">VIN:</span>
                 <span className="text-xs font-mono text-muted-foreground">{job.vin ?? "—"}</span>
               </div>
+              {moduleType !== "inspection" && <ReportEntry jobId={job.id} tenant={TENANT} className="mt-2" />}
             </div>
           </div>
 
