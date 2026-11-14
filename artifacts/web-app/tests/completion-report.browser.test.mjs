@@ -56,6 +56,27 @@ try {
   await until(`document.querySelector('[data-testid="status-report"]')?.textContent==='Approved'`);
   // Preview may be explicitly enabled for real sends. Never click Send for fixture recipients.
   await until(`document.querySelector('[data-testid="button-share-email"]')&&!document.querySelector('[data-testid="button-share-email"]').disabled`);
+  const openJobTab=async id=>{
+    await page("Page.navigate",{url:`http://127.0.0.1:80/jobs/${id}?tenant=${fixture.admin.tenantSlug}`});
+    await until(`Array.from(document.querySelectorAll('[role="tab"]')).some(b=>b.textContent==='Job Report')`);
+    await evaluate(`Array.from(document.querySelectorAll('[role="tab"]')).find(b=>b.textContent==='Job Report').dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0}))`);
+  };
+  await openJobTab(fixture.reviewJobId);
+  await click("button-approve");
+  await until(`document.querySelector('[data-testid="report-already-approved"]')`);
+  assert.equal(await evaluate(`!!document.querySelector('[role="dialog"]')`),false,"Report is inline, not a dialog");
+  assert.equal(await evaluate(`!!document.querySelector('textarea[placeholder="Add a report, comment, or observation…"]')`),false,"Legacy report editor was replaced");
+  assert.equal(await evaluate(`!!document.querySelector('[data-testid="button-approve"]')`),false,"Approved reports cannot be approved twice");
+  const approvedShot=await page("Page.captureScreenshot",{format:"png"});await writeFile("/tmp/ceeda-inline-approved-report.png",Buffer.from(approvedShot.data,"base64"));
+  await openJobTab(fixture.emptyJobId);
+  await click("button-start-report");
+  await until(`document.querySelector('[data-testid="input-comments"]')`);
+  await evaluate(`(()=>{const e=document.querySelector('[data-testid="input-comments"]');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'Admin filled this report without an assigned technician.');e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  await click("button-save-draft");
+  await until(`document.body.innerText.includes('All changes saved')`);
+  await openJobTab(fixture.emptyJobId);
+  await until(`document.querySelector('[data-testid="input-comments"]')?.value==='Admin filled this report without an assigned technician.'`);
+  console.log("PASS inline Admin report: review technician submission, approve, approved badge/read-only state, fill unassigned job and retain draft after reload.");
   console.log("PASS real-session browser: technician draft edit/save, desktop/mobile, PDF preview, submit, Admin approval and sharing availability; no provider send, voice or AI UI.");
 } finally {
   if(socket)socket.close();browser.kill("SIGTERM");

@@ -14,7 +14,7 @@ import {
 import { TasksSection, PartsSection, InspectionSection, FindingsSection, TONE } from "./ReportSections";
 import { PhotosSection, CommentsSection } from "./ReportMedia";
 
-export interface CompletionReportDialogProps { jobId: string; tenant: string; open: boolean; onOpenChange: (open: boolean) => void; onSubmitted?: () => void }
+export interface CompletionReportDialogProps { jobId: string; tenant: string; open: boolean; onOpenChange: (open: boolean) => void; onSubmitted?: () => void; embedded?: boolean }
 
 const STATUS_TONE: Record<ReportStatus, string> = { draft: TONE.mute, submitted: "bg-sky-50 text-sky-700 border-sky-200", approved: TONE.good, rejected: TONE.bad };
 const STATUS_LABEL: Record<ReportStatus, string> = { draft: "Draft", submitted: "Submitted — awaiting review", approved: "Approved", rejected: "Corrections requested" };
@@ -28,7 +28,7 @@ function localErrors(b: ReportBody) {
   return e;
 }
 
-export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSubmitted }: CompletionReportDialogProps) {
+export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSubmitted, embedded = false }: CompletionReportDialogProps) {
   const qc = useQueryClient();
   const q = useJobReport(jobId, tenant, open);
   const env = q.data, report = env?.report ?? null;
@@ -61,6 +61,12 @@ export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSu
   useEffect(() => () => { if (pdfUrl) URL.revokeObjectURL(pdfUrl); }, [pdfUrl]);
   useEffect(() => () => { if (snapshot) URL.revokeObjectURL(snapshot.url); }, [snapshot]);
   useEffect(() => { if (!open) { setConfirmed(false); setPdfUrl(null); setPdfBlob(null); setShareResult(null); setSnapshot(null); } }, [open]);
+  useEffect(() => {
+    if (!embedded || !dirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [embedded, dirty]);
 
   const canEdit = !!env?.can_edit;
   const ro = !canEdit;
@@ -107,7 +113,7 @@ export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSu
 
   const create = async () => {
     setBusy("create");
-    try { const next = await reportRequest(`job/${jobId}`, tenant, "POST", {}); apply(next); if (next.report) apply(await reportRequest(next.report.id, tenant)); }
+    try { const next = await reportRequest(`job/${jobId}`, tenant, "POST", {}); apply(next); }
     catch (e) { fail(e); } finally { setBusy(null); }
   };
 
@@ -179,19 +185,21 @@ export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSu
   const errs = body ? [...localErrors(body), ...submissionErrors(body)] : [];
   const status = report?.status;
 
-  return (
-    <Dialog open={open} onOpenChange={o => { if (!o) closeReport(); }}>
-      <DialogContent className="max-w-6xl w-full h-[100dvh] sm:h-[95dvh] p-0 gap-0 flex flex-col overflow-hidden rounded-none sm:rounded-2xl border-0 sm:border bg-[#f4f6fb] [&>button]:hidden">
+  const Container = embedded ? "section" : DialogContent;
+  const Title = embedded ? "h2" : DialogTitle;
+  const Description = embedded ? "div" : DialogDescription;
+  const content = (
+      <Container className={cn("w-full p-0 gap-0 flex flex-col overflow-hidden bg-[#f4f6fb]", embedded ? "rounded-2xl border" : "max-w-6xl h-[100dvh] sm:h-[95dvh] rounded-none sm:rounded-2xl border-0 sm:border [&>button]:hidden")}>
         <header className="shrink-0 border-b border-slate-200 bg-white/95 backdrop-blur px-3 sm:px-6 py-3 flex flex-wrap items-center gap-3">
-          <button type="button" onClick={closeReport} disabled={!!busy} aria-label="Close report" data-testid="button-close-report" className="grid place-items-center w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800"><ArrowLeft className="w-5 h-5" /></button>
+          {!embedded && <button type="button" onClick={closeReport} disabled={!!busy} aria-label="Close report" data-testid="button-close-report" className="grid place-items-center w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800"><ArrowLeft className="w-5 h-5" /></button>}
           <div className="flex-1 min-w-0">
-            <DialogTitle className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">Job Completion Report</DialogTitle>
-            <DialogDescription className="text-xs text-slate-500 flex flex-wrap items-center gap-2">
+            <Title className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">Job Completion Report</Title>
+            <Description className="text-xs text-slate-500 flex flex-wrap items-center gap-2">
               {status && <span className={cn("rounded-full border px-2 py-0.5 font-semibold", STATUS_TONE[status])} data-testid="status-report">{STATUS_LABEL[status]}</span>}
               {report && <span>Version {report.version}</span>}
               {canEdit && <span>{busy === "save" ? "Saving…" : dirty ? "Unsaved changes" : "All changes saved"}</span>}
               {!report && <span>Structured record of the work performed</span>}
-            </DialogDescription>
+            </Description>
           </div>
           {report && canEdit && <>
             <Button variant="outline" className="rounded-xl" disabled={!!busy || !dirty} onClick={() => save()} data-testid="button-save-draft">{busy === "save" ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}Save Draft</Button>
@@ -229,6 +237,7 @@ export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSu
             </section>}
 
             {report && body && <>
+              {status === "approved" && <div className="rounded-xl border border-green-200 bg-green-50 p-4 text-green-800 flex items-center gap-2" data-testid="report-already-approved"><ShieldCheck className="w-5 h-5" /><span>This report is already approved. Version {report.version} is read-only.</span></div>}
               {status === "rejected" && (env?.history ?? []).find(h => h.reason) && <div className="rounded-xl border border-red-200 bg-red-50 p-4"><p className="text-sm font-semibold text-red-800">Corrections requested</p><p className="text-sm text-red-700 whitespace-pre-wrap">{[...(env!.history!)].reverse().find(h => h.reason)!.reason}</p></div>}
               <TasksSection body={body} patch={patch} ro={ro} />
               <PartsSection body={body} patch={patch} ro={ro} catalog={(env?.catalog ?? []).filter(c => c.type === "part")} />
@@ -297,9 +306,14 @@ export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSu
             </>}
           </div>
         </div>
-      </DialogContent>
-    </Dialog>
+      </Container>
   );
+  return embedded ? content : <Dialog open={open} onOpenChange={o => { if (!o) closeReport(); }}>{content}</Dialog>;
+}
+
+export function CompletionReportPanel({ jobId, tenant }: { jobId: string; tenant: string }) {
+  const qc = useQueryClient();
+  return <CompletionReportDialog key={jobId} jobId={jobId} tenant={tenant} open embedded onOpenChange={() => {}} onSubmitted={() => { void qc.invalidateQueries(); }} />;
 }
 
 export function ReportEntry({ jobId, tenant, className, onSubmitted }: { jobId: string; tenant: string; className?: string; onSubmitted?: () => void }) {
