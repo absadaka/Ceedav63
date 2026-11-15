@@ -372,6 +372,7 @@ function CreatePlanDialog({
               <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wide">Features</label>
               <span className="text-[10px] text-muted-foreground">drag to reorder</span>
             </div>
+            <p className="text-[11px] text-muted-foreground mb-1.5">Any feature containing "job(s) per month" (e.g. Up to 30 jobs per month) is shown as the plan&apos;s job allowance, wherever it sits in the list. Features listed on every paid plan appear in the shared "Everything you need is included" panel; features unique to this plan appear on its own pricing card.</p>
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleFeatureDragEnd}>
               <SortableContext items={features.map((f) => f.id)} strategy={verticalListSortingStrategy}>
                 <div className="space-y-1">
@@ -830,6 +831,7 @@ function EditPlanCard({
           <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wide">Features</label>
           <span className="text-[10px] text-muted-foreground">drag to reorder</span>
         </div>
+        <p className="text-[11px] text-muted-foreground mb-1.5">Any feature containing "job(s) per month" (e.g. Up to 30 jobs per month) is shown as the plan&apos;s job allowance, wherever it sits in the list. Features listed on every paid plan appear in the shared "Everything you need is included" panel; features unique to this plan appear on its own pricing card.</p>
 
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleFeatureDragEnd}>
           <SortableContext items={features.map((f) => f.id)} strategy={verticalListSortingStrategy}>
