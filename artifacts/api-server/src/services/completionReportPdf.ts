@@ -24,7 +24,7 @@ function fontCandidates(file: string) {
   return out;
 }
 let fontCache: { regular: Buffer; bold: Buffer } | undefined;
-function loadFonts() {
+export function loadFonts() {
   if (fontCache !== undefined) return fontCache;
   const find = (f: string) => { for (const c of fontCandidates(f)) { try { return fs.readFileSync(c); } catch { /* next */ } } return null; };
   const regular = find("DejaVuSans.ttf"), bold = find("DejaVuSans-Bold.ttf");

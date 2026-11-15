@@ -2,11 +2,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ query: vi.fn(), images: vi.fn() }));
 vi.mock("@workspace/db", () => ({ pool: { query: mocks.query } }));
 vi.mock("./reportEvidence", () => ({ reportImages: mocks.images }));
-import { approvedInvoiceReport, completionReportEmailHtml } from "./completionReportEmail";
+import { approvedInvoiceReport, completionReportEmailHtml, shortReportSummary } from "./completionReportEmail";
 const body = { tasks: [{ id:"11111111-1111-4111-8111-111111111111", description:"Replace oil", status:"completed" as const, reason:"" }],
   parts:[], inspections:[], findings:[], photos:[], comments:"Checked <script>alert(1)</script>\nAll done" };
 beforeEach(() => vi.clearAllMocks());
 describe("inline invoice completion report", () => {
+  it("keeps the invoice email summary short and on one line", () => {
+    expect(shortReportSummary("Oil changed.\n\n Road test passed.")).toBe("Oil changed. Road test passed.");
+    expect(shortReportSummary("x".repeat(500)).length).toBeLessThanOrEqual(160);
+  });
   it("renders readable sections and escapes user content", () => {
     const html = completionReportEmailHtml(body, {vehicle:"BMW X5", technician_name:"A & B",job_ref:"JC-1"},1);
     expect(html).toContain("Work Performed");

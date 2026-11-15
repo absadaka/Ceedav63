@@ -1,0 +1,55 @@
+import { describe, expect, it, vi } from "vitest";
+import { writeFileSync } from "node:fs";
+import sharp from "sharp";
+import { invoiceAttachment, type InvoiceAttachmentInput } from "./invoiceAttachment";
+vi.mock("./reportCarLogo", () => ({ reportCarLogo: async () => null }));
+
+const fixture: InvoiceAttachmentInput = {
+  shop: { name: "Example Workshop", address: "Dubai, UAE", phone: "+971 00 000 0000", vatNumber: "100000000000000" },
+  ref: "INV-TEST-1", status: "paid", date: "2026-11-15", customer: { name: "Example Customer" },
+  vehicle: "BMW X5 · TEST 123", currency: "AED",
+  lines: [{ description: "Oil change", qty: "1", unit_price: "200", line_total: "200" }],
+  subtotal: "200", discount: "0", taxRate: "5", taxAmount: "10", total: "210", advance: "50", paid: "160",
+  report: {
+    report: { status: "approved", version: 1, approved_at: "2026-11-15" },
+    context: { job_ref: "JC-TEST-1", vehicle: "BMW X5", vehicle_make: "BMW", vin: "TESTVIN123", plate: "TEST 123", customer_name: "Example Customer", technician_name: "Example Technician", workshop_name: "Example Workshop" },
+    body: {
+      tasks: [{ id: "task", description: "Engine oil replaced", status: "completed", reason: "" }],
+      parts: [{ id: "part", name: "Engine oil 5W-30", quantity: 6, unit: "L", status: "installed" }],
+      inspections: [{ id: "inspection", name: "Brakes", status: "attention", reading: null, unit: "", comments: "Front pads approximately 20% remaining." }],
+      findings: [{ id: "finding", severity: "attention", description: "Front brake pads worn", recommendation: "Replace next service", timing: "next_service" }],
+      photos: [], comments: "Oil service completed. Road test passed.",
+    },
+    images: {},
+  },
+};
+const pages = (pdf: Buffer) => (pdf.toString("latin1").match(/\/Type \/Page\b/g) || []).length;
+describe("invoice email PDF", () => {
+  it("creates a single PDF with invoice page 1 and approved report page 2", async () => {
+    const pdf = await invoiceAttachment(fixture);
+    expect(pdf.subarray(0, 4).toString()).toBe("%PDF");
+    expect(pages(pdf)).toBe(2);
+    if (process.env.WRITE_INVOICE_SAMPLE === "1") writeFileSync("/tmp/ceeda-invoice-email-sample.pdf", pdf);
+  });
+  it("creates invoice only when no approved report exists", async () => {
+    expect(pages(await invoiceAttachment({ ...fixture, report: undefined }))).toBe(1);
+  });
+  it("embeds report photos in page 2 without creating extra attachments or pages", async () => {
+    const image = await sharp({ create: { width: 240, height: 160, channels: 3, background: "#64748b" } }).jpeg().toBuffer();
+    const pdf = await invoiceAttachment({ ...fixture, report: { ...fixture.report!,
+      body: { ...fixture.report!.body, photos: [{ id: "photo", asset_id: "evidence", label: "after", caption: "After service", annotation: "", related_id: null }] },
+      images: { evidence: image },
+    } });
+    expect(pages(pdf)).toBe(2);
+    expect(pdf.toString("latin1")).toContain("/Subtype /Image");
+  });
+  it("rejects draft details rather than exposing them", async () => {
+    await expect(invoiceAttachment({ ...fixture, report: { ...fixture.report!, report: { status: "draft", version: 2 } } })).rejects.toThrow("Only approved");
+  });
+  it("fails explicitly rather than truncating a long report or adding extra pages", async () => {
+    await expect(invoiceAttachment({ ...fixture, report: { ...fixture.report!, body: { ...fixture.report!.body, comments: "Long report details. ".repeat(2000) } } })).rejects.toThrow("too much content");
+  });
+  it("fails rather than sending a report with missing evidence", async () => {
+    await expect(invoiceAttachment({ ...fixture, report: { ...fixture.report!, body: { ...fixture.report!.body, photos: [{ id: "photo", asset_id: "missing", label: "after", caption: "Evidence", annotation: "", related_id: null }] } } })).rejects.toThrow("photo could not be loaded");
+  });
+});

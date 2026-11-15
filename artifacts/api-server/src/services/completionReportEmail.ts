@@ -27,9 +27,18 @@ export async function approvedInvoiceReport(tenantId: string, jobId: string) {
   const body = reportBodySchema.parse(report.body);
   const images = await reportImages(pool, tenantId, report);
   return {
+    report,
+    body,
+    images,
+    summary: shortReportSummary(body.comments || `${body.tasks.filter(t => t.status === "completed").length} work items completed. Approved completion report attached.`),
     html: completionReportEmailHtml(body, report.context, report.version),
     attachments: [...new Set(body.photos.map(p => p.asset_id))].map(id => ({
       filename: `report-photo-${id}.jpg`, content: images[id], contentId: `report-${id}`,
     })),
   };
+}
+
+export function shortReportSummary(value: string): string {
+  const line = value.replace(/\s+/g, " ").trim();
+  return line.length > 160 ? `${line.slice(0, 157).trimEnd()}…` : line;
 }
