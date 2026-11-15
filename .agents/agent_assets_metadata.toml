@@ -70,3 +70,17 @@ mtime_ms = 1794542410052
 storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:e0b9571e-a75a-4104-92f5-081307545847/bd26314b-6a80-411f-b08d-73f07171c570/4451e513-1e0e-48f0-88d3-70eae7327305"
 storage_version_token = "1794542412177446"
 content_type = "text/html;profile=replit-chart"
+
+[[outputs]]
+id = "e87De3BBHUttG7jtP5z2V"
+uri = "file://generated-artifacts/invoice-report-redesign.pdf"
+type = "pdf"
+title = "Redesigned invoice and completion report"
+description = "Two-page preview for INV-2026-0015, with the saved shop logo and the new report layout."
+logical_id = "f5407ab4-fc29-4726-8e96-4f6bd5ff0d61"
+content_hash = "sha256:350c7f14b42bf5a129138edd03df49dd237adadb99a7509b11ec697fd18797c5"
+size = 99400
+mtime_ms = 1794704388537
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:e0b9571e-a75a-4104-92f5-081307545847/f5407ab4-fc29-4726-8e96-4f6bd5ff0d61/85045df7-119b-4457-be7d-022aea4eccd7"
+storage_version_token = "1794704498338270"
+content_type = "application/pdf"

@@ -1032,7 +1032,7 @@ router.post("/:id/send", async (req, res) => {
       const completionReport = inv.job_id ? await approvedInvoiceReport(tenant.id, inv.job_id) : undefined;
       const payments = await db.select().from(paymentsTable).where(eq(paymentsTable.invoice_id, inv.id));
       const attachment = await invoiceAttachment({
-        shop: { name: tenant.name, address: tenant.address, phone: tenant.phone, email: tenant.email, vatNumber: tenant.vat_number },
+        shop: { name: tenant.name, address: tenant.address, phone: tenant.phone, email: tenant.email, vatNumber: tenant.vat_number, logoUrl: tenant.logo_url, tenantId: tenant.id },
         ref: inv.ref, status: inv.status ?? "draft", date: inv.created_at, dueDate: inv.due_at,
         customer: client, vehicle: vehicleInfo, currency: tenant.currency ?? "AED", lines,
         subtotal: inv.subtotal ?? "0", discount: inv.discount ?? "0", taxRate: inv.tax_rate ?? "0",
