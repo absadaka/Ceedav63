@@ -58,7 +58,7 @@ export function PhotosSection({ body, patch, ro, reportId, tenant }: { body: Rep
   const links = [...body.tasks.map(t => ({ id: t.id, label: `Task · ${t.description || "Untitled"}` })), ...body.findings.map(f => ({ id: f.id, label: `Finding · ${f.description || "Untitled"}` }))];
 
   return (
-    <SectionCard testId="section-photos" icon={<Camera className="w-5 h-5" />} title="Photos and Evidence" hint={`${body.photos.length}/30 photos · link each photo to a task or finding`} action={<ReportVisibility body={body} patch={patch} ro={ro} section="photos" />}>
+    <SectionCard testId="section-photos" collapsed={body.visibility?.photos === false} icon={<Camera className="w-5 h-5" />} title="Photos and Evidence" hint={`${body.photos.length}/30 photos · link each photo to a task or finding`} action={<ReportVisibility body={body} patch={patch} ro={ro} section="photos" />}>
       <input ref={camRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => { void handle(e.target.files); e.target.value = ""; }} data-testid="input-camera" />
       <input ref={galRef} type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={e => { void handle(e.target.files); e.target.value = ""; }} data-testid="input-gallery" />
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
@@ -101,7 +101,7 @@ export function PhotosSection({ body, patch, ro, reportId, tenant }: { body: Rep
 
 export function CommentsSection({ body, patch, ro }: { body: ReportBody; patch: Patch; ro: boolean }) {
   return (
-    <SectionCard testId="section-comments" icon={<MessageSquareText className="w-5 h-5" />} title="Technician's Final Comments" hint="Summarise the work in your own words." action={<ReportVisibility body={body} patch={patch} ro={ro} section="comments" />}>
+    <SectionCard testId="section-comments" collapsed={body.visibility?.comments === false} icon={<MessageSquareText className="w-5 h-5" />} title="Technician's Final Comments" hint="Summarise the work in your own words." action={<ReportVisibility body={body} patch={patch} ro={ro} section="comments" />}>
       <Textarea rows={5} maxLength={10000} disabled={ro} value={body.comments} placeholder="Summarise the work, checks performed and anything the customer should know…" data-testid="input-comments"
         onChange={e => patch(b => ({ ...b, comments: e.target.value }))} className="bg-white" />
       <p className="text-xs text-slate-400 text-right">{body.comments.length}/10000</p>
