@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { writeFileSync } from "node:fs";
 import sharp from "sharp";
 import { invoiceAttachment, type InvoiceAttachmentInput } from "./invoiceAttachment";
+import { renderCompletionReportPdf } from "./completionReportPdf";
 vi.mock("./reportCarLogo", () => ({ reportCarLogo: async () => null }));
 
 const fixture: InvoiceAttachmentInput = {
@@ -25,6 +26,18 @@ const fixture: InvoiceAttachmentInput = {
 };
 const pages = (pdf: Buffer) => (pdf.toString("latin1").match(/\/Type \/Page\b/g) || []).length;
 describe("invoice email PDF", () => {
+  it("omits all four unchecked sections in combined and standalone PDFs", async () => {
+    const report = { ...fixture.report!, body: { ...fixture.report!.body, visibility: { inspections:false, findings:false, photos:false, comments:false } } };
+    const pdf = await invoiceAttachment({...fixture,report});
+    expect(pages(pdf)).toBe(2);
+    const standalone = await renderCompletionReportPdf(report);
+    expect(pages(standalone)).toBe(1);
+    if (process.env.WRITE_INVOICE_SAMPLE === "1") {
+      writeFileSync("/tmp/ceeda-hidden-sections.pdf",pdf);
+      writeFileSync("/tmp/ceeda-hidden-standalone.pdf",standalone);
+    }
+    expect(report.body.comments).toBe(fixture.report!.body.comments);
+  });
   it("creates a single PDF with invoice page 1 and approved report page 2", async () => {
     const pdf = await invoiceAttachment(fixture);
     expect(pdf.subarray(0, 4).toString()).toBe("%PDF");

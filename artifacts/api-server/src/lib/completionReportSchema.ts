@@ -25,6 +25,10 @@ export const reportBodySchema = z.object({
     annotation: text(1000).default(""), related_id: id.nullable().default(null),
   }).strict()).max(30),
   comments: text(10000),
+  visibility: z.object({
+    inspections: z.boolean().optional(), findings: z.boolean().optional(),
+    photos: z.boolean().optional(), comments: z.boolean().optional(),
+  }).strict().optional(),
 }).strict();
 export type ReportBody = z.infer<typeof reportBodySchema>;
 export const saveReportSchema = z.object({ revision: z.number().int().min(1), body: reportBodySchema }).strict();
@@ -44,8 +48,8 @@ export function customerReportText(body: ReportBody) {
   return [
     "Work performed", ...body.tasks.map(t=>`${t.description}: ${t.status.replaceAll("_"," ")}${t.reason?` — ${t.reason}`:""}`),
     "Parts and materials", ...body.parts.map(p=>`${p.name} — ${p.quantity} ${p.unit}, ${p.status.replaceAll("_"," ")}`),
-    "Inspection results", ...body.inspections.map(i=>`${i.name}: ${i.status.replaceAll("_"," ")}${i.reading!==null?` (${i.reading} ${i.unit})`:""}${i.comments?` — ${i.comments}`:""}`),
-    ...body.findings.map(f=>`${f.severity}: ${f.description}. ${f.recommendation} (${f.timing.replaceAll("_"," ")})`),
-    body.comments,
+    ...(body.visibility?.inspections === false ? [] : ["Inspection results", ...body.inspections.map(i=>`${i.name}: ${i.status.replaceAll("_"," ")}${i.reading!==null?` (${i.reading} ${i.unit})`:""}${i.comments?` — ${i.comments}`:""}`)]),
+    ...(body.visibility?.findings === false ? [] : body.findings.map(f=>`${f.severity}: ${f.description}. ${f.recommendation} (${f.timing.replaceAll("_"," ")})`)),
+    ...(body.visibility?.comments === false ? [] : [body.comments]),
   ].join("\n");
 }

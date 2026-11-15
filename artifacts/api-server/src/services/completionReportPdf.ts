@@ -180,6 +180,7 @@ export async function renderCompletionReportPdf({ report, context, body, images 
   txt("Records the parts used during the work. Charges, if any, appear on the separate invoice.", M + 10, y, CW - 10, 7.5, C.mute); y += 12;
 
   // ── Inspection ──
+  if (body.visibility?.inspections !== false) {
   section("Inspection Results", 80);
   if (!body.inspections.length) { txt("No inspection checks recorded.", M + 10, y, CW, 9.5, C.mute); y += 16; }
   else {
@@ -234,6 +235,8 @@ export async function renderCompletionReportPdf({ report, context, body, images 
   }
 
   // ── Findings ──
+  }
+  if (body.visibility?.findings !== false) {
   section("Additional Findings");
   if (!body.findings.length) { txt("No additional findings.", M + 10, y, CW, 9.5, C.mute); y += 16; }
   for (const f of body.findings) {
@@ -261,12 +264,13 @@ export async function renderCompletionReportPdf({ report, context, body, images 
   }
 
   // ── Photos ──
-  const photos = body.photos.filter(p => images[p.asset_id]);
+  }
+  const photos = body.visibility?.photos === false ? [] : body.photos.filter(p => images[p.asset_id]);
   if (photos.length) {
     section("Before and After Photos", 170);
     const order = { before: 0, after: 1, evidence: 2 } as const;
     const sorted = [...photos].sort((a, b) => order[a.label] - order[b.label]);
-    const refName = (id: string | null) => { if (!id) return ""; const t = body.tasks.find(x => x.id === id); if (t) return `Task: ${t.description}`; const f = body.findings.find(x => x.id === id); return f ? `Finding: ${f.description}` : ""; };
+    const refName = (id: string | null) => { if (!id) return ""; const t = body.tasks.find(x => x.id === id); if (t) return `Task: ${t.description}`; const f = body.visibility?.findings === false ? undefined : body.findings.find(x => x.id === id); return f ? `Finding: ${f.description}` : ""; };
     const gap = 12, pw = (CW - 10 - gap) / 2, ih = 150;
     for (let i = 0; i < sorted.length; i += 2) {
       const row = sorted.slice(i, i + 2);
@@ -302,6 +306,7 @@ export async function renderCompletionReportPdf({ report, context, body, images 
   }
 
   // ── Comments ──
+  if (body.visibility?.comments !== false) {
   const comments = body.comments;
   section("Technician's Final Comments");
   const paras = (comments || "No comments recorded.").split(/\n+/);
@@ -314,6 +319,7 @@ export async function renderCompletionReportPdf({ report, context, body, images 
     ensure(ph + 14);
     doc.roundedRect(M + 10, y, CW - 10, ph + 12, 5).fillAndStroke(C.page, C.line);
     txt(para, M + 22, y + 6, CW - 34, 9.5); y += ph + 16;
+  }
   }
   y += 12; ensure(40);
   doc.moveTo(M + 10, y + 22).lineTo(M + 200, y + 22).strokeColor(C.mute).stroke();

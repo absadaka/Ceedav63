@@ -7,6 +7,7 @@ const text = (value: unknown) => escapeReportHtml(value).replace(/\n/g, "<br>");
 const label = (value: string) => text(value.replaceAll("_", " "));
 const paragraph = (value: string) => `<p style="margin:0 0 8px;font-size:13px;line-height:1.6;">${value}</p>`;
 export function completionReportEmailHtml(body: ReportBody, context: Record<string, string>, version: number): string {
+  body = visibleReportBody(body);
   const section = (title: string, content: string) => content ? `<h3 style="margin:18px 0 8px;font-size:14px;">${title}</h3>${content}` : "";
   return `<div style="margin:24px 0;padding:16px;border:1px solid #e4e4e7;border-radius:8px;color:#27272a;">
     <h2 style="margin:0 0 8px;font-size:18px;">Job Completion Report</h2>
@@ -17,7 +18,7 @@ export function completionReportEmailHtml(body: ReportBody, context: Record<stri
     ${section("Inspection Results", body.inspections.map(i => paragraph(`<strong>${text(i.name)}</strong>: ${label(i.status)}${i.reading !== null ? ` · ${i.reading} ${text(i.unit)}` : ""}${i.comments ? `<br>${text(i.comments)}` : ""}`)).join(""))}
     ${section("Additional Findings", body.findings.map(f => paragraph(`<strong>${label(f.severity)}</strong>: ${text(f.description)}${f.recommendation ? `<br>${text(f.recommendation)}` : ""}<br>${label(f.timing)}`)).join(""))}
     ${section("Photos and Evidence", body.photos.map(p => `<div style="margin:12px 0;"><p>${label(p.label)}</p><img src="cid:report-${p.asset_id}" alt="${escapeReportHtml(p.caption || p.label)}" style="display:block;width:100%;max-width:480px;height:auto;">${paragraph(text(p.caption))}${p.annotation ? paragraph(text(p.annotation)) : ""}</div>`).join(""))}
-    ${section("Technician’s Final Comments", paragraph(text(body.comments)))}
+    ${body.visibility?.comments === false ? "" : section("Technician’s Final Comments", paragraph(text(body.comments)))}
   </div>`;
 }
 
@@ -30,11 +31,20 @@ export async function approvedInvoiceReport(tenantId: string, jobId: string) {
     report,
     body,
     images,
-    summary: shortReportSummary(body.comments || `${body.tasks.filter(t => t.status === "completed").length} work items completed. Approved completion report attached.`),
+    summary: shortReportSummary((body.visibility?.comments === false ? "" : body.comments) || `${body.tasks.filter(t => t.status === "completed").length} work items completed. Approved completion report attached.`),
     html: completionReportEmailHtml(body, report.context, report.version),
-    attachments: [...new Set(body.photos.map(p => p.asset_id))].map(id => ({
+    attachments: [...new Set(visibleReportBody(body).photos.map(p => p.asset_id))].map(id => ({
       filename: `report-photo-${id}.jpg`, content: images[id], contentId: `report-${id}`,
     })),
+  };
+}
+
+function visibleReportBody(body: ReportBody): ReportBody {
+  return { ...body,
+    inspections: body.visibility?.inspections === false ? [] : body.inspections,
+    findings: body.visibility?.findings === false ? [] : body.findings,
+    photos: body.visibility?.photos === false ? [] : body.photos,
+    comments: body.visibility?.comments === false ? "" : body.comments,
   };
 }
 
