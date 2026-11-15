@@ -84,3 +84,17 @@ mtime_ms = 1794704388537
 storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:e0b9571e-a75a-4104-92f5-081307545847/f5407ab4-fc29-4726-8e96-4f6bd5ff0d61/85045df7-119b-4457-be7d-022aea4eccd7"
 storage_version_token = "1794704498338270"
 content_type = "application/pdf"
+
+[[outputs]]
+id = "CB4VNOX0cj5Afu0HClwx8"
+uri = "file://generated-artifacts/invoice-reference-update.pdf"
+type = "pdf"
+title = "Updated invoice and completion report"
+description = "Invoice layout based on your attachment, with a matching report-style header and shop logo. Preview uses INV-2026-0015."
+logical_id = "219f6b2d-2c04-4a4a-a42c-34bf80c20dbf"
+content_hash = "sha256:5f9106261f0b2eb5897e90cf5e7f8124dc86a213f0005056ee0b54ae1772586d"
+size = 106801
+mtime_ms = 1794705168210
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:e0b9571e-a75a-4104-92f5-081307545847/219f6b2d-2c04-4a4a-a42c-34bf80c20dbf/3f901d46-01b8-4d64-9f90-e34f1ee231f0"
+storage_version_token = "1794705236067472"
+content_type = "application/pdf"

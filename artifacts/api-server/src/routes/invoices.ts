@@ -983,10 +983,14 @@ router.post("/:id/send", async (req, res) => {
     `)).rows as { description: string; type: string; qty: string; unit_price: string; discount: string; line_total: string }[];
 
     let vehicleInfo: string | undefined;
+    let vehicleDetails: { description: string; plate: string | null; vin: string | null } | undefined;
     if (inv.vehicle_id) {
-      const [v] = await db.select({ make: vehiclesTable.make, model: vehiclesTable.model, plate: vehiclesTable.plate })
+      const [v] = await db.select({ make: vehiclesTable.make, model: vehiclesTable.model, plate: vehiclesTable.plate, vin: vehiclesTable.vin, year: vehiclesTable.year })
         .from(vehiclesTable).where(eq(vehiclesTable.id, inv.vehicle_id)).limit(1);
-      if (v) vehicleInfo = [v.make, v.model, v.plate].filter(Boolean).join(" ");
+      if (v) {
+        vehicleInfo = [v.make, v.model, v.plate].filter(Boolean).join(" ");
+        vehicleDetails = { description: [v.make, v.model, v.year].filter(Boolean).join(" "), plate: v.plate, vin: v.vin };
+      }
     }
 
     if (!inv.stripe_payment_url && inv.status !== "paid") {
@@ -1034,7 +1038,7 @@ router.post("/:id/send", async (req, res) => {
       const attachment = await invoiceAttachment({
         shop: { name: tenant.name, address: tenant.address, phone: tenant.phone, email: tenant.email, vatNumber: tenant.vat_number, logoUrl: tenant.logo_url, tenantId: tenant.id },
         ref: inv.ref, status: inv.status ?? "draft", date: inv.created_at, dueDate: inv.due_at,
-        customer: client, vehicle: vehicleInfo, currency: tenant.currency ?? "AED", lines,
+        customer: client, vehicle: vehicleInfo, vehicleDetails, currency: tenant.currency ?? "AED", lines,
         subtotal: inv.subtotal ?? "0", discount: inv.discount ?? "0", taxRate: inv.tax_rate ?? "0",
         taxAmount: inv.tax_amount ?? "0", total: inv.total ?? "0",
         paid: String(payments.reduce((sum, p) => sum + Number(p.amount ?? "0"), 0)),

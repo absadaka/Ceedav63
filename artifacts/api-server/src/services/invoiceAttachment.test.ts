@@ -7,8 +7,8 @@ vi.mock("./reportCarLogo", () => ({ reportCarLogo: async () => null }));
 const fixture: InvoiceAttachmentInput = {
   shop: { name: "Example Workshop", address: "Dubai, UAE", phone: "+971 00 000 0000", vatNumber: "100000000000000" },
   ref: "INV-TEST-1", status: "paid", date: "2026-11-15", customer: { name: "Example Customer" },
-  vehicle: "BMW X5 · TEST 123", currency: "AED",
-  lines: [{ description: "Oil change", qty: "1", unit_price: "200", line_total: "200" }],
+  vehicle: "BMW X5 · TEST 123", vehicleDetails: { description: "BMW X5 2023", plate: "TEST 123", vin: "TESTVIN123" }, currency: "AED",
+  lines: [{ description: "Oil change", type: "service", qty: "1", unit_price: "200", line_total: "200" }],
   subtotal: "200", discount: "0", taxRate: "5", taxAmount: "10", total: "210", advance: "50", paid: "160",
   report: {
     report: { status: "approved", version: 1, approved_at: "2026-11-15" },
@@ -33,6 +33,9 @@ describe("invoice email PDF", () => {
   });
   it("creates invoice only when no approved report exists", async () => {
     expect(pages(await invoiceAttachment({ ...fixture, report: undefined }))).toBe(1);
+  });
+  it("rejects oversized invoices instead of spilling into the report page", async () => {
+    await expect(invoiceAttachment({ ...fixture, lines: Array.from({ length: 100 }, () => fixture.lines[0]) })).rejects.toThrow("too much content");
   });
   it("embeds the saved shop logo in the combined PDF", async () => {
     const logo = await sharp({ create: { width: 180, height: 60, channels: 3, background: "#161aff" } }).png().toBuffer();
