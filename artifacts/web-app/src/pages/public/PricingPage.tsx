@@ -1,10 +1,8 @@
+import { useMemo } from "react";
 import { Link } from "wouter";
-import { CheckCircle2, Minus, ArrowRight, Loader2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Check, Infinity as InfinityIcon, RotateCw, Building2, ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { CtaBanner } from "@/components/CtaBanner";
 import { trackEvent } from "@/lib/analytics";
 
 const API = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -17,182 +15,207 @@ type Plan = {
   description: string;
   features: string[];
   badge: string | null;
+  stripe_currency?: string | null;
 };
 
-const faqs = [
-  ["Can I switch plans anytime?", "Yes. Upgrade or downgrade from billing settings. Changes take effect at the next billing cycle."],
-  ["Is there a setup fee?", "No. Get started in under 5 minutes. No setup fee, no contracts."],
-  ["What payment methods do you accept?", "All major cards via Stripe. Bank transfer available on Enterprise."],
-  ["Can I export my data?", "Anytime. Export clients, bookings, and invoices as CSV."],
-  ["Is my data secure?", "Encrypted in transit and at rest. ISO 27001-certified infrastructure."],
-  ["Do you support multiple locations?", "Yes, on Enterprise. Contact us for multi-location pricing."],
-  ["What's included in the free trial?", "Full access to your chosen plan for 14 days. No credit card needed."],
-  ["Can I use ceeda in Arabic?", "Arabic (RTL) support is on the roadmap. Contact us if you need it sooner."],
-];
+const BLUE = "#161aff";
 
-function planColor(p: Plan) {
-  if (p.badge) return "border-primary ring-2 ring-primary/20";
-  return "border-border";
+function fmt(amount: number, currency?: string | null) {
+  const code = (currency || "usd").toUpperCase();
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency", currency: code,
+      minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    return `${code} ${amount}`;
+  }
+}
+
+const norm = (s: string) => s.trim().toLowerCase();
+const ALLOWANCE_RE = /jobs?\s+per\s+month/i;
+const findAllowance = (p: Plan) => (p.features ?? []).find((f) => ALLOWANCE_RE.test(f))?.trim();
+
+function allowanceFigure(text: string) {
+  if (/unlimited/i.test(text)) return <InfinityIcon className="w-4 h-4" />;
+  const n = text.match(/\d[\d,]*/);
+  return n ? <span>{n[0]}</span> : <Check className="w-4 h-4" />;
+}
+
+async function fetchPlans(): Promise<{ plans: Plan[] }> {
+  const r = await fetch(`${API}/api/plans`, { credentials: "include" });
+  if (!r.ok) throw new Error(`Request failed (${r.status})`);
+  const j = await r.json();
+  return { plans: Array.isArray(j?.plans) ? j.plans : [] };
 }
 
 export default function PricingPage() {
-  const [annual, setAnnual] = useState(false);
-
-  const { data, isLoading } = useQuery<{ plans: Plan[] }>({
-    queryKey: ["public-plans"],
-    queryFn: () => fetch(`${API}/api/plans`).then((r) => r.json()),
-    staleTime: 300_000,
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
+    queryKey: ["public-plans"], queryFn: fetchPlans, staleTime: 0, refetchInterval: 30_000,
   });
 
   const plans = data?.plans ?? [];
-  const annualSavings = plans.length === 1
-    && plans[0].monthly_price !== null
-    && plans[0].annual_price !== null
-    ? (plans[0].monthly_price - plans[0].annual_price) * 12
-    : null;
+  const paid = plans.filter((p) => p.monthly_price !== null);
+  const custom = plans.filter((p) => p.monthly_price === null);
+
+  const { shared, perPlan } = useMemo(() => {
+    // Job allowance is detected by text; all other features are compared across paid plans.
+    const lists = paid.map((p) => (p.features ?? []).filter((f) => f.trim() && !ALLOWANCE_RE.test(f)));
+    if (lists.length === 0) return { shared: [] as string[], perPlan: {} as Record<string, string[]> };
+    const sets = lists.map((l) => new Set(l.map(norm)));
+    const sharedKeys = new Set([...sets[0]].filter((k) => sets.every((s) => s.has(k))));
+    const seen = new Set<string>();
+    const sharedOut: string[] = [];
+    for (const f of lists[0]) if (sharedKeys.has(norm(f)) && !seen.has(norm(f))) { seen.add(norm(f)); sharedOut.push(f); }
+    const pp: Record<string, string[]> = {};
+    paid.forEach((p, i) => { pp[p.plan_key] = lists[i].filter((f) => !sharedKeys.has(norm(f))); });
+    return { shared: lists.length > 1 ? sharedOut : [], perPlan: lists.length > 1 ? pp : { [paid[0].plan_key]: lists[0] } };
+  }, [paid]);
+
+  const unequal = paid.length > 1 && Object.values(perPlan).some((l) => l.length > 0);
+  const names = paid.map((p) => p.name);
+  const joinedNames = names.length <= 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 
   return (
-    <div className="bg-white">
-      <section className="pt-16 pb-12 text-center bg-white border-b border-border">
-        <div className="max-w-2xl mx-auto px-6">
-          <p className="text-sm font-semibold text-primary uppercase tracking-wider mb-3">Pricing</p>
-          <h1 className="text-4xl sm:text-5xl font-bold text-foreground tracking-tight mb-4">
-            Simple, honest pricing
-          </h1>
-          <p className="text-lg text-muted-foreground mb-8">
-            No hidden fees. No per-seat surprises. 14-day free trial on every plan.
-          </p>
-
-          <div className="inline-flex items-center gap-1 bg-muted rounded-full p-1">
-            <button
-              onClick={() => setAnnual(false)}
-              className={cn(
-                "px-5 py-2 rounded-full text-sm font-medium transition-all",
-                !annual ? "bg-white shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              Monthly
-            </button>
-            <button
-              onClick={() => setAnnual(true)}
-              className={cn(
-                "px-5 py-2 rounded-full text-sm font-medium transition-all flex items-center gap-2",
-                annual ? "bg-white shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              Annual
-              <span className="text-[10px] font-bold text-primary bg-accent px-1.5 py-0.5 rounded-full">
-                {annualSavings !== null ? `Save $${annualSavings}/year` : "Save annually"}
-              </span>
-            </button>
-          </div>
-        </div>
+    <div className="bg-[#fbfbfd] text-[#151a2d]">
+      <section className="max-w-5xl mx-auto px-5 pt-16 sm:pt-20 text-center">
+        <h1 className="text-[40px] sm:text-[56px] font-bold leading-[1.02]" style={{ letterSpacing: "-0.04em" }} data-testid="text-pricing-title">
+          One platform. Simple pricing.
+        </h1>
+        <p className="mt-4 text-[15px] sm:text-base text-[#667085] max-w-xl mx-auto leading-relaxed">
+          Everything your workshop needs to run smoothly. Choose the monthly job volume that works for your business.
+        </p>
       </section>
 
-      <section className="max-w-5xl mx-auto px-6 py-14">
+      <section className="max-w-[740px] mx-auto px-5 pt-10">
         {isLoading ? (
-          <div className="flex justify-center py-20">
-            <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+          <div className="grid md:grid-cols-2 gap-4">
+            {[0, 1].map((i) => <div key={i} className="h-[320px] rounded-2xl border border-[#e4e6ee] bg-white animate-pulse" />)}
+          </div>
+        ) : isError ? (
+          <div className="rounded-2xl border border-[#e4e6ee] bg-white p-10 text-center" data-testid="status-plans-error">
+            <p className="font-semibold">We couldn't load pricing right now.</p>
+            <p className="text-sm text-[#667085] mt-1">Check your connection and try again.</p>
+            <button onClick={() => refetch()} data-testid="button-retry-plans"
+              className="mt-5 inline-flex items-center gap-2 h-10 px-5 rounded-lg border border-[#d9dce6] text-sm font-semibold hover:border-[#151a2d] transition-colors">
+              <RotateCw className={cn("w-4 h-4", isFetching && "animate-spin")} /> Retry
+            </button>
+          </div>
+        ) : paid.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-[#d9dce6] bg-white p-10 text-center" data-testid="status-plans-empty">
+            <p className="font-semibold">Plans are being updated.</p>
+            <p className="text-sm text-[#667085] mt-1">Talk to our team and we'll find the right fit for your workshop.</p>
+            <Link href="/demo" className="mt-5 inline-flex items-center gap-2 h-10 px-5 rounded-lg text-white text-sm font-semibold" style={{ background: BLUE }}>
+              Contact sales <ArrowRight className="w-4 h-4" />
+            </Link>
           </div>
         ) : (
-          <div
-            className={cn(
-              "grid grid-cols-1 gap-5",
-              plans.length === 1
-                ? "max-w-sm mx-auto"
-                : "md:grid-cols-3"
-            )}
-          >
-            {plans.map((plan) => {
-              const price = annual ? plan.annual_price : plan.monthly_price;
+          <div className={cn("grid gap-4", paid.length === 1 ? "max-w-sm mx-auto" : paid.length === 2 ? "md:grid-cols-2" : "md:grid-cols-2 lg:grid-cols-3")}>
+            {paid.map((plan, idx) => {
+              const featured = paid.length > 1 && (paid.some((p) => p.plan_key === "professional") ? plan.plan_key === "professional" : idx === paid.length - 1);
+              const price = plan.monthly_price!;
+              const allowance = findAllowance(plan);
+              const extras = perPlan[plan.plan_key] ?? [];
               return (
-                <div
-                  key={plan.plan_key}
-                  className={cn(
-                    "rounded-2xl border bg-white p-7 flex flex-col relative",
-                    planColor(plan)
-                  )}
-                >
+                <article key={plan.plan_key} data-testid={`card-plan-${plan.plan_key}`}
+                  className={cn("group relative flex flex-col rounded-2xl bg-white p-6 transition-all duration-300 hover:-translate-y-1",
+                    featured ? "border border-[#161aff]/70 shadow-[0_18px_50px_-24px_rgba(22,26,255,.45)]" : "border border-[#e4e6ee] hover:shadow-[0_18px_40px_-28px_rgba(21,26,45,.35)] hover:border-[#cfd3df]")}>
                   {plan.badge && (
-                    <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                      <span className="bg-primary text-white text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full shadow-sm">
-                        {plan.badge}
-                      </span>
+                    <span className={cn("self-start text-[10px] font-bold uppercase tracking-[.08em] px-2.5 py-1 rounded-md",
+                      featured ? "bg-[#161aff]/10 text-[#161aff]" : "bg-[#f0f1f5] text-[#5b6274]")}>{plan.badge}</span>
+                  )}
+                  <h2 className="mt-3 text-[21px] font-bold" data-testid={`text-plan-name-${plan.plan_key}`}>{plan.name}</h2>
+                  {plan.description && <p className="mt-1 text-[13px] text-[#667085] leading-relaxed">{plan.description}</p>}
+                  <div className="mt-5 flex items-baseline gap-1.5">
+                    <span className="text-[38px] font-bold tabular-nums leading-none" style={{ letterSpacing: "-0.04em" }} data-testid={`text-price-${plan.plan_key}`}>
+                      {fmt(price, plan.stripe_currency)}
+                    </span>
+                    <span className="text-[13px] text-[#667085]">/ month</span>
+                  </div>
+                  {allowance && (
+                    <div className="mt-3 flex items-center gap-3 rounded-xl border border-[#eceef4] bg-[#f6f7fb] px-3.5 py-3" data-testid={`text-allowance-${plan.plan_key}`}>
+                      <span className="grid place-items-center w-8 h-8 rounded-lg bg-[#161aff]/10 text-[#161aff] text-[13px] font-bold shrink-0">{allowanceFigure(allowance)}</span>
+                      <p className="text-[14px] font-bold leading-tight">{allowance}</p>
                     </div>
                   )}
-
-                  <div className="mb-6">
-                    <p className="text-[15px] font-semibold text-foreground">{plan.name}</p>
-                    <div className="mt-3 flex items-baseline gap-1">
-                      {price !== null ? (
-                        <>
-                          <span className="text-4xl font-bold text-foreground">${price}</span>
-                          <span className="text-sm text-muted-foreground">/month</span>
-                        </>
-                      ) : (
-                        <span className="text-3xl font-bold text-foreground">Custom</span>
-                      )}
-                    </div>
-                    {annual && price !== null && (
-                      <p className="text-xs text-muted-foreground mt-1">Billed annually (${price * 12}/year)</p>
-                    )}
-                    <p className="text-sm text-muted-foreground mt-3 leading-relaxed">{plan.description}</p>
-                  </div>
-
-                  <div className="flex-1" />
-
-                  <Button asChild
-                      variant={plan.badge ? "default" : "outline"}
-                      size="sm"
-                      className={cn("w-full gap-2 mb-6", plan.badge && "shadow-md shadow-primary/20")}
-                    >
-                    <Link href={plan.plan_key === "enterprise" ? "/auth" : `/register?plan=${plan.plan_key}`}
-                      onClick={() =>
-                        trackEvent("pricing_cta_clicked", {
-                          plan_key: plan.plan_key,
-                          billing: annual ? "annual" : "monthly",
-                          cta: plan.plan_key === "enterprise" ? "talk_to_sales" : "start_free_trial",
-                        })
-                      }
-                    >
-                      {plan.plan_key === "enterprise" ? "Talk to sales" : "Start free trial"}
-                      <ArrowRight className="w-4 h-4" />
-                    </Link>
-                  </Button>
-
-                  <ul className="space-y-2.5 border-t border-border pt-5">
-                    {plan.features.map((f) => (
-                      <li key={f} className="flex items-center gap-2 text-sm text-foreground">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-primary shrink-0" />
-                        {f}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                  {extras.length > 0 && (
+                    <ul className="mt-4 space-y-2">
+                      {extras.map((f) => (
+                        <li key={f} className="flex gap-2 text-[13px]"><Check className="w-4 h-4 text-[#161aff] shrink-0 mt-px" />{f}</li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="flex-1 min-h-5" />
+                  <Link href={`/register?plan=${encodeURIComponent(plan.plan_key)}`} data-testid={`link-plan-cta-${plan.plan_key}`}
+                    onClick={() => trackEvent("pricing_cta_clicked", { plan_key: plan.plan_key, billing: "monthly", cta: "start_free_trial" })}
+                    className={cn("h-11 grid place-items-center rounded-lg text-[13.5px] font-bold transition-all",
+                      featured ? "text-white hover:brightness-90" : "border border-[#d9dce6] hover:border-[#151a2d] hover:bg-[#f6f7fb]")}
+                    style={featured ? { background: BLUE } : undefined}>
+                    {featured ? `Choose ${plan.name}` : `Start with ${plan.name}`}
+                  </Link>
+                  <p className="mt-3 text-center text-[11.5px] text-[#667085]">One workshop location</p>
+                </article>
               );
             })}
           </div>
         )}
       </section>
 
-      <section className="border-t border-border bg-muted/20 py-20">
-        <div className="max-w-3xl mx-auto px-6">
-          <h2 className="text-2xl font-bold text-foreground mb-10 text-center">Frequently asked questions</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-8">
-            {faqs.map(([q, a]) => (
-              <div key={q}>
-                <h3 className="text-[14px] font-semibold text-foreground mb-2">{q}</h3>
-                <p className="text-sm text-muted-foreground leading-relaxed">{a}</p>
-              </div>
-            ))}
+      {!isLoading && !isError && paid.length > 0 && (
+        <section className="max-w-[920px] mx-auto px-5 mt-10">
+          <div className="rounded-3xl border border-[#e6e8f0] bg-[#f4f5fa] px-6 sm:px-10 py-8">
+            <h2 className="text-center text-[21px] font-bold">Everything you need is included</h2>
+            <p className="text-center text-[13px] text-[#667085] mt-1">
+              {paid.length === 1 ? `Included with ${paid[0].name}.` : unequal ? `Included on ${joinedNames}. Plan-specific extras are listed on each card.` : `${joinedNames} include the same features. Only the monthly job limit changes.`}
+            </p>
+            {(paid.length === 1 ? perPlan[paid[0].plan_key] ?? [] : shared).length === 0 ? (
+              <p className="text-center text-[13px] text-[#8a91a3] mt-8" data-testid="status-shared-empty">Each plan's features are listed on its card above.</p>
+            ) : (
+              <ul className="mt-7 grid sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-4" data-testid="list-shared-features">
+                {(paid.length === 1 ? perPlan[paid[0].plan_key] : shared).map((f) => (
+                  <li key={f} className="group flex items-center gap-3 text-[13px] text-[#3b4255]">
+                    <span className="grid place-items-center w-7 h-7 rounded-lg bg-[#161aff]/[.08] text-[#161aff] shrink-0 transition-transform group-hover:scale-110"><Check className="w-3.5 h-3.5" /></span>
+                    {f}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {paid.length > 1 && !unequal && shared.length > 0 && (
+              <p className="text-center text-[11.5px] text-[#8a91a3] mt-7">No feature differences between {joinedNames} beyond the job allowance.</p>
+            )}
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
-      <CtaBanner
-        title="Ready to get started?"
-        description="Join hundreds of maintenance shops already running on ceeda First 14 days are on us — no credit card needed."
-      />
+      {!isLoading && !isError && custom.length > 0 && (
+        <section className="max-w-[920px] mx-auto px-5 mt-4 space-y-4">
+          {custom.map((enterprise) => (
+          <div className="rounded-2xl border border-[#e6e8f0] bg-white px-6 py-6 flex flex-col md:flex-row md:items-center gap-5 hover:border-[#cfd3df] transition-colors" key={enterprise.plan_key} data-testid={`card-custom-${enterprise.plan_key}`}>
+            <div className="md:w-[30%] shrink-0">
+              {enterprise.badge && <p className="text-[10px] font-bold uppercase tracking-[.1em] text-[#161aff]">{enterprise.badge}</p>}
+              <h3 className="text-[19px] font-bold mt-1">{enterprise.name}</h3>
+              <p className="text-[12.5px] text-[#667085] mt-1 leading-relaxed">{enterprise.description}</p>
+            </div>
+            <ul className="flex-1 flex flex-wrap gap-2">
+              {(enterprise.features ?? []).map((f) => (
+                <li key={f} className="inline-flex items-center gap-1.5 rounded-full border border-[#e6e8f0] px-3 py-1 text-[11.5px] text-[#4a5164]">
+                  <Building2 className="w-3 h-3 text-[#161aff]" />{f}
+                </li>
+              ))}
+            </ul>
+            <Link href="/demo" data-testid={`link-contact-${enterprise.plan_key}`}
+              onClick={() => trackEvent("pricing_cta_clicked", { plan_key: enterprise.plan_key, billing: "monthly", cta: "talk_to_sales" })}
+              className="h-11 px-5 grid place-items-center rounded-lg border border-[#d9dce6] text-[13.5px] font-bold hover:border-[#151a2d] hover:bg-[#f6f7fb] transition-colors shrink-0">
+              Contact sales
+            </Link>
+          </div>
+          ))}
+      </section>
+      )}
+
+      <p className="max-w-[920px] mx-auto px-5 pt-6 pb-16 text-center text-[11.5px] text-[#8a91a3]">
+        {paid[0]?.stripe_currency ? `Prices shown in ${paid[0].stripe_currency.toUpperCase()}. ` : ""}Plans are priced per workshop location.
+      </p>
     </div>
   );
 }
