@@ -34,6 +34,15 @@ describe("invoice email PDF", () => {
   it("creates invoice only when no approved report exists", async () => {
     expect(pages(await invoiceAttachment({ ...fixture, report: undefined }))).toBe(1);
   });
+  it("embeds the saved shop logo in the combined PDF", async () => {
+    const logo = await sharp({ create: { width: 180, height: 60, channels: 3, background: "#161aff" } }).png().toBuffer();
+    const pdf = await invoiceAttachment({ ...fixture, shop: { ...fixture.shop, logoUrl: `data:image/png;base64,${logo.toString("base64")}` } });
+    expect(pages(pdf)).toBe(2);
+    expect(pdf.toString("latin1")).toContain("/Subtype /Image");
+  });
+  it("does not fetch an arbitrary external shop logo URL", async () => {
+    await expect(invoiceAttachment({ ...fixture, shop: { ...fixture.shop, logoUrl: "http://127.0.0.1/logo.png" } })).rejects.toThrow("uploaded in workshop settings");
+  });
   it("embeds report photos in page 2 without creating extra attachments or pages", async () => {
     const image = await sharp({ create: { width: 240, height: 160, channels: 3, background: "#64748b" } }).jpeg().toBuffer();
     const pdf = await invoiceAttachment({ ...fixture, report: { ...fixture.report!,

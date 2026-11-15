@@ -1,9 +1,11 @@
 import PDFDocument from "pdfkit";
 import { loadFonts, type CompletionReportPdfInput } from "./completionReportPdf";
 import { reportCarLogo } from "./reportCarLogo";
+import { reportShopLogo } from "./reportShopLogo";
+import { drawInvoiceReportPage } from "./invoiceReportPage";
 
 export interface InvoiceAttachmentInput {
-  shop: { name: string; address?: string | null; phone?: string | null; email?: string | null; vatNumber?: string | null };
+  shop: { name: string; address?: string | null; phone?: string | null; email?: string | null; vatNumber?: string | null; logoUrl?: string | null; tenantId?: string };
   ref: string;
   status: string;
   date: Date | string;
@@ -33,7 +35,8 @@ export async function invoiceAttachment(input: InvoiceAttachmentInput): Promise<
   const { report } = input;
   if (report && report.report.status !== "approved") throw new Error("Only approved completion reports can be attached.");
   const fonts = loadFonts();
-  const doc = new PDFDocument({ size: "A4", margin: 36, compress: false });
+  const shopLogo = await reportShopLogo(input.shop.logoUrl, input.shop.tenantId);
+  const doc = new PDFDocument({ size: "A4", margins: { top: 26, bottom: 18, left: 26, right: 26 }, compress: false });
   doc.registerFont("Body", fonts.regular).registerFont("Bold", fonts.bold);
   const chunks: Buffer[] = [];
   doc.on("data", chunk => chunks.push(chunk));
@@ -44,10 +47,12 @@ export async function invoiceAttachment(input: InvoiceAttachmentInput): Promise<
   const width = 523;
   const money = (v: string | number) => `${input.currency} ${Number(v).toFixed(2)}`;
   function heading(title: string, subtitle: string, page: number) {
-    doc.rect(36, 36, width, 4).fill("#161aff");
-    doc.font("Bold").fontSize(19).fillColor("#101522").text(title, 36, 55, { width: width - 65 });
-    doc.font("Body").fontSize(9).fillColor("#64748b").text(subtitle, 36, 84, { width: width - 65 });
-    doc.fontSize(8).text(`${input.ref} · Page ${page} of ${report ? 2 : 1}`, 36, 790, { width, align: "right", lineBreak: false });
+    if (shopLogo) doc.image(shopLogo, 36, 26, { fit: [165, 42], valign: "center" });
+    else doc.font("Bold").fontSize(16).fillColor("#101522").text(input.shop.name, 36, 32, { width: 300 });
+    doc.roundedRect(36, 82, width, 63, 8).fill("#111827");
+    doc.font("Bold").fontSize(19).fillColor("#ffffff").text(title, 50, 94, { width: width - 65 });
+    doc.font("Body").fontSize(9).fillColor("#c9d2e4").text(subtitle, 50, 123, { width: width - 65 });
+    doc.fontSize(8).fillColor("#64748b").text(`${input.ref} · Page ${page} of ${report ? 2 : 1}`, 36, 790, { width, align: "right", lineBreak: false });
   }
   // Measure all text first and reduce spacing/font size only within readable bounds.
   function blocks(items: Block[], top: number, bottom: number) {
@@ -86,38 +91,15 @@ export async function invoiceAttachment(input: InvoiceAttachmentInput): Promise<
       `Balance due: ${money(Math.max(0, Number(input.total) - paid))}`,
     ] },
     ...(input.notes ? [{ title: "Notes", lines: [input.notes] }] : []),
-  ], 120, 780);
+  ], 165, 780);
   if (report) {
     const { body, context } = report;
     const logo = await reportCarLogo(context.vehicle_make || context.vehicle?.split(" ")[0] || "");
     doc.addPage();
-    heading("Job Completion Report", `${context.job_ref} · Approved version ${report.report.version}`, 2);
-    if (logo) doc.image(logo, 510, 53, { fit: [45, 45] });
-    const photoRows = Math.ceil(body.photos.length / 4);
-    const photoHeight = photoRows * 100;
-    const photoBlocks: Block[] = body.photos.length ? [{
-      title: "Photo notes",
-      lines: body.photos.map((p, i) => `${i + 1}. ${human(p.label)}${p.caption ? ` — ${p.caption}` : ""}${p.annotation ? ` · ${p.annotation}` : ""}`),
-    }] : [];
-    blocks([
-      { title: context.vehicle || "Vehicle", lines: [
-        `Plate: ${context.plate || "—"} · VIN: ${context.vin || "—"}`,
-        `Customer: ${context.customer_name || input.customer.name || "Customer"} · Technician: ${context.technician_name || "—"}`,
-        ...(report.report.approved_at ? [`Approved: ${date(report.report.approved_at)}`] : []),
-      ] },
-      { title: "Work performed", lines: body.tasks.map(t => `${t.description} — ${human(t.status)}${t.reason ? ` · ${t.reason}` : ""}`) },
-      ...(body.parts.length ? [{ title: "Parts and materials", lines: body.parts.map(p => `${p.name} · ${p.quantity} ${p.unit} · ${human(p.status)}`) }] : []),
-      ...(body.inspections.length ? [{ title: "Inspection results", lines: body.inspections.map(i => `${i.name}: ${human(i.status)}${i.reading !== null ? ` · ${i.reading} ${i.unit}` : ""}${i.comments ? ` · ${i.comments}` : ""}`) }] : []),
-      ...(body.findings.length ? [{ title: "Additional findings", lines: body.findings.map(f => `${human(f.severity)}: ${f.description}${f.recommendation ? ` · ${f.recommendation}` : ""} · ${human(f.timing)}`) }] : []),
-      ...(body.comments ? [{ title: "Technician’s final comments", lines: [body.comments] }] : []),
-      ...photoBlocks,
-    ], 120, 780 - photoHeight);
-    for (const [i, photo] of body.photos.entries()) {
-      const bytes = report.images[photo.asset_id];
-      if (!bytes) throw new InvoiceAttachmentError("A report photo could not be loaded. Please retry; the email was not sent.");
-      const x = 36 + (i % 4) * 133, y = 780 - photoHeight + Math.floor(i / 4) * 100;
-      doc.image(bytes, x, y, { fit: [120, 76], align: "center", valign: "center" });
-      doc.font("Body").fontSize(8).text(`Photo ${i + 1}`, x, y + 80, { width: 120 });
+    try {
+      drawInvoiceReportPage(doc, report, input.shop.name, shopLogo, logo);
+    } catch (error) {
+      throw new InvoiceAttachmentError(error instanceof Error ? error.message : "Report PDF could not be generated.");
     }
   }
   doc.end();
