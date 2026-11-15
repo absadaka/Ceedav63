@@ -16,6 +16,11 @@ test("shared chrome renders the main-site header and footer", async () => {
   assert.match(header, /<header class="sticky top-0/);
   for (const label of ["Product", "Solutions", "Legal", "Terms of Service", "Privacy Policy", "Subscribe"]) assert.match(footer, new RegExp(label));
   assert.match(footer, /OneShift Technologies/);
+  for (const url of ["https://www.facebook.com/getceeda", "https://www.instagram.com/getceeda/", "https://www.tiktok.com/@getceeda", "https://www.youtube.com/@getceeda", "https://x.com/getceeda"]) {
+    assert.ok(footer.includes(`href="${url}"`), `Footer links to ${url}`);
+  }
+  assert.match(footer, /Subscribe[\s\S]*<\/form>[\s\S]*aria-label="Follow Ceeda on social media"/);
+  assert.match(footer, /target="_blank" rel="noopener noreferrer"/);
   assert.match(head, /\/public-chrome\/public-chrome\.css/);
   assert.match(head, /family=Dubai/);
   // The SPA source still holds the feature names the menu shows.

@@ -11,6 +11,7 @@ import {
   ArrowRight, LayoutGrid, LogOut,
 } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
+import { SiFacebook, SiInstagram, SiTiktok, SiYoutube, SiX } from "react-icons/si";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
@@ -362,7 +363,13 @@ export function PublicFooter() {
     ["Multi-branch",    "/solutions#multi-branch"],
   ];
 
-  const socials: { label: string; icon: React.ElementType; href: string }[] = [];
+  const socials: { label: string; icon: React.ElementType; href: string }[] = [
+    { label: "Facebook", icon: SiFacebook, href: "https://www.facebook.com/getceeda" },
+    { label: "Instagram", icon: SiInstagram, href: "https://www.instagram.com/getceeda/" },
+    { label: "TikTok", icon: SiTiktok, href: "https://www.tiktok.com/@getceeda" },
+    { label: "YouTube", icon: SiYoutube, href: "https://www.youtube.com/@getceeda" },
+    { label: "X", icon: SiX, href: "https://x.com/getceeda" },
+  ];
 
   return (
     <footer className="relative bg-[#0a0a0a] mt-16 border-t border-white/5">
@@ -371,18 +378,6 @@ export function PublicFooter() {
           {/* Brand + subscribe */}
           <div className="lg:col-span-4 space-y-5">
             <Logo light />
-            <div className="flex items-center gap-3">
-              {socials.map(({ label, icon: Icon, href }) => (
-                <a
-                  key={label}
-                  href={href}
-                  aria-label={label}
-                  className="text-slate-500 hover:text-white transition-colors"
-                >
-                  <Icon className="h-4 w-4" />
-                </a>
-              ))}
-            </div>
             <p className="text-sm text-slate-400 leading-relaxed">
               Get product updates and news from ceeda.
             </p>
@@ -410,6 +405,20 @@ export function PublicFooter() {
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </form>
+            <nav aria-label="Follow Ceeda on social media" className="flex items-center gap-2">
+              {socials.map(({ label, icon: Icon, href }) => (
+                <a
+                  key={label}
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Ceeda on ${label} (opens in a new tab)`}
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-md text-white hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white transition-colors"
+                >
+                  <Icon className="h-5 w-5" aria-hidden="true" />
+                </a>
+              ))}
+            </nav>
           </div>
 
           {/* Product column */}
