@@ -9,11 +9,11 @@ Admin and Owner use the structured form directly in the Job Card's Job Report ta
 
 **How to apply:** Reuse the same report and approval history rather than creating a separate manager report. Admin/Owner can author a report even when no technician is assigned.
 
-Invoice emails must include the approved completion report in the email body, not as a PDF attachment.
+Invoice emails keep invoice details and only a short one-line report summary in the body. Attach one PDF with the invoice on page 1 and the approved completion report on page 2.
 
-**Why:** The user explicitly requested the report as part of the invoice email.
+**Why:** The user replaced the earlier inline-report requirement with a combined two-page PDF.
 
-**How to apply:** Include customer-facing report sections and inline evidence images; never expose draft reports or internal review notes.
+**How to apply:** Include customer-facing report details and evidence in the attachment, not the email body; never expose draft reports or internal review notes. Never silently truncate details to fit.
 
 Technician report submission moves an in-progress job to Work Done and stops work timing. Service Advisor, Admin or Owner approval gates customer sharing, not physical work completion. Corrections and amendments must preserve previous submitted and approved versions.
 

@@ -12,7 +12,8 @@ import {
 import { getCachedTenantBySlug } from "../lib/authCache.js";
 import { retryOnSeqConflict, withTenantSeqLock, type SeqTx } from "../lib/seqInsert.js";
 import { sendEmail, invoiceEmailHtml, absoluteAssetUrl } from "../services/email.js";
-import { approvedInvoiceReport } from "../services/completionReportEmail.js";
+import { approvedInvoiceReport, shortReportSummary } from "../services/completionReportEmail.js";
+import { invoiceAttachment, InvoiceAttachmentError } from "../services/invoiceAttachment.js";
 import { sendWhatsApp, invoiceSmsBody } from "../services/sms.js";
 import { buildCustomerWhatsApp } from "../services/customerWhatsAppTemplates.js";
 import { getUncachableStripeClient } from "../services/stripeClient.js";
@@ -1026,7 +1027,20 @@ router.post("/:id/send", async (req, res) => {
     }
 
     if (channels.email && client?.email) {
+      emailResult = await sendDocumentChannel(context, "email", client.email, async () => {
+      try {
       const completionReport = inv.job_id ? await approvedInvoiceReport(tenant.id, inv.job_id) : undefined;
+      const payments = await db.select().from(paymentsTable).where(eq(paymentsTable.invoice_id, inv.id));
+      const attachment = await invoiceAttachment({
+        shop: { name: tenant.name, address: tenant.address, phone: tenant.phone, email: tenant.email, vatNumber: tenant.vat_number },
+        ref: inv.ref, status: inv.status ?? "draft", date: inv.created_at, dueDate: inv.due_at,
+        customer: client, vehicle: vehicleInfo, currency: tenant.currency ?? "AED", lines,
+        subtotal: inv.subtotal ?? "0", discount: inv.discount ?? "0", taxRate: inv.tax_rate ?? "0",
+        taxAmount: inv.tax_amount ?? "0", total: inv.total ?? "0",
+        paid: String(payments.reduce((sum, p) => sum + Number(p.amount ?? "0"), 0)),
+        advance: inv.advance_from_quotation ?? "0", notes: inv.notes,
+        report: completionReport ? { report: completionReport.report, context: completionReport.report.context, body: completionReport.body, images: completionReport.images } : undefined,
+      });
       const html = invoiceEmailHtml({
         shopName: tenant.name,
         logoUrl: absoluteAssetUrl(tenant.logo_url),
@@ -1043,18 +1057,22 @@ router.post("/:id/send", async (req, res) => {
         vehicleInfo,
         notes: inv.notes,
         paymentUrl: inv.stripe_payment_url ?? null,
-        jobReport: jobReportNotes.length > 0 ? jobReportNotes : undefined,
-        completionReportHtml: completionReport?.html,
+        jobReport: completionReport ? [completionReport.summary] : jobReportNotes.length ? [shortReportSummary(jobReportNotes.join(" "))] : undefined,
         advanceFromQuotation: inv.advance_from_quotation ?? undefined,
       });
-      emailResult = await sendDocumentChannel(context, "email", client.email, () => sendEmail({
+      return sendEmail({
         to: client.email!,
         subject: `Invoice ${inv.ref} from ${tenant.name}`,
-        attachments: completionReport?.attachments,
+        attachments: [{ filename: `Invoice-${inv.ref.replace(/[^a-zA-Z0-9_-]/g, "-")}.pdf`, content: attachment }],
         html,
         tenantId: tenant.id,
         shopName: tenant.name,
-      }));
+      });
+      } catch (error) {
+        if (error instanceof InvoiceAttachmentError) return { success: false, reason: error.message };
+        throw error;
+      }
+      });
     }
 
     let whatsappResult: Awaited<ReturnType<typeof sendDocumentChannel>> | null = null;
