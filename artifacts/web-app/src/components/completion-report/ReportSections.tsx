@@ -3,6 +3,7 @@ import { Wrench, Layers, ClipboardList, AlertTriangle, Plus, Trash2, Check, Minu
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import {
   uid, INSPECTION_PRESETS, FINDING_PRESETS,
@@ -10,6 +11,15 @@ import {
 } from "@/lib/completionReport";
 
 export type Patch = (fn: (b: ReportBody) => ReportBody) => void;
+
+export function ReportVisibility({ body, patch, ro, section }: { body: ReportBody; patch: Patch; ro: boolean; section: keyof NonNullable<ReportBody["visibility"]> }) {
+  return <label className="flex items-center gap-2 text-xs font-medium text-slate-600"
+    title={ro ? "Visibility is locked with this report version. Create an amendment to change an approved report." : "Uncheck to hide this section from the customer PDF and summary. Details remain saved internally."}>
+    <Checkbox checked={body.visibility?.[section] !== false} disabled={ro} data-testid={`report-show-${section}`}
+      onCheckedChange={checked => patch(b => ({ ...b, visibility: { ...b.visibility, [section]: checked === true } }))} />
+    Show in customer report
+  </label>;
+}
 
 export function SectionCard({ icon, title, hint, action, children, testId }: { icon: ReactNode; title: string; hint?: string; action?: ReactNode; children: ReactNode; testId: string }) {
   return (
@@ -144,7 +154,7 @@ export function InspectionSection({ body, patch, ro }: { body: ReportBody; patch
   const missing = INSPECTION_PRESETS.filter(n => !body.inspections.some(i => i.name.toLowerCase() === n.toLowerCase()));
   const add = (n: string) => { if (!n.trim() || body.inspections.length >= 50) return; patch(b => ({ ...b, inspections: [...b.inspections, { id: uid(), name: n.trim(), status: "not_inspected", reading: null, unit: "", comments: "" }] })); };
   return (
-    <SectionCard testId="section-inspections" icon={<ClipboardList className="w-5 h-5" />} title="Inspection Results" hint="Configurable checklist. Add readings and comments where measured.">
+    <SectionCard testId="section-inspections" icon={<ClipboardList className="w-5 h-5" />} title="Inspection Results" hint="Configurable checklist. Add readings and comments where measured." action={<ReportVisibility body={body} patch={patch} ro={ro} section="inspections" />}>
       <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
         {body.inspections.map((x, i) => {
           const tone = INSP_OPTS.find(o => o.v === x.status)!;
@@ -188,7 +198,7 @@ export function FindingsSection({ body, patch, ro }: { body: ReportBody; patch: 
   const [preset, setPreset] = useState("");
   const add = (d: string) => patch(b => ({ ...b, findings: [...b.findings, { id: uid(), description: d, severity: "attention", recommendation: "", timing: "next_service" }] }));
   return (
-    <SectionCard testId="section-findings" icon={<AlertTriangle className="w-5 h-5" />} title="Additional Findings" hint="Issues noticed outside the requested work, with your recommendation.">
+    <SectionCard testId="section-findings" icon={<AlertTriangle className="w-5 h-5" />} title="Additional Findings" hint="Issues noticed outside the requested work, with your recommendation." action={<ReportVisibility body={body} patch={patch} ro={ro} section="findings" />}>
       {body.findings.length === 0 && <p className="text-sm text-slate-500 rounded-lg bg-slate-50 p-3">No additional findings recorded.</p>}
       {body.findings.map((f, i) => (
         <div key={f.id} data-testid={`card-finding-${i}`} className={cn("rounded-xl border p-3 space-y-2", f.severity === "critical" ? "bg-red-50/60 border-red-200" : f.severity === "attention" ? "bg-amber-50/70 border-amber-200" : "bg-sky-50/50 border-sky-100")}>
