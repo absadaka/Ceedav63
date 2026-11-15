@@ -74,6 +74,7 @@ try {
   await evaluate(`(()=>{const e=document.querySelector('[data-testid="input-comments"]');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'Admin filled this report without an assigned technician.');e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
   for (const key of ["inspections","findings","photos","comments"]) {
     await click(`report-show-${key}`);
+    assert.equal(await evaluate(`document.querySelector('[data-testid="report-show-${key}"]').closest('section').dataset.testid`), `section-${key}`, "Visibility checkbox belongs to its section header");
     assert.equal(await evaluate(`document.querySelector('[data-testid="report-show-${key}"]').getAttribute('aria-checked')`),"false");
   }
   await click("button-save-draft");
