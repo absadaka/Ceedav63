@@ -8,6 +8,93 @@
 import * as zod from 'zod';
 
 
+export const getPublicPricingContentResponseSharedFeaturesItemTextMax = 200;
+
+export const getPublicPricingContentResponseSharedFeaturesMax = 100;
+
+export const getPublicPricingContentResponsePlanFeaturesItemTextMax = 200;
+
+export const getPublicPricingContentResponsePlanFeaturesMaxOne = 100;
+
+
+
+export const GetPublicPricingContentResponse = zod.object({
+  "shared_features": zod.array(zod.object({
+  "text": zod.string().min(1).max(getPublicPricingContentResponseSharedFeaturesItemTextMax),
+  "icon": zod.enum(['users', 'calendar', 'clipboard', 'car', 'receipt', 'chart', 'team', 'package', 'message', 'bell', 'ticket', 'mail', 'headphones', 'building', 'user', 'sparkles', 'shield', 'megaphone', 'check', 'wrench'])
+})).max(getPublicPricingContentResponseSharedFeaturesMax).nullable(),
+  "plan_features": zod.record(zod.string(), zod.array(zod.object({
+  "text": zod.string().min(1).max(getPublicPricingContentResponsePlanFeaturesItemTextMax),
+  "icon": zod.enum(['users', 'calendar', 'clipboard', 'car', 'receipt', 'chart', 'team', 'package', 'message', 'bell', 'ticket', 'mail', 'headphones', 'building', 'user', 'sparkles', 'shield', 'megaphone', 'check', 'wrench'])
+})).max(getPublicPricingContentResponsePlanFeaturesMaxOne))
+})
+
+
+export const getAdminPricingContentResponseSharedFeaturesItemTextMax = 200;
+
+export const getAdminPricingContentResponseSharedFeaturesMax = 100;
+
+export const getAdminPricingContentResponsePlanFeaturesItemTextMax = 200;
+
+export const getAdminPricingContentResponsePlanFeaturesMaxOne = 100;
+
+
+
+export const GetAdminPricingContentResponse = zod.object({
+  "shared_features": zod.array(zod.object({
+  "text": zod.string().min(1).max(getAdminPricingContentResponseSharedFeaturesItemTextMax),
+  "icon": zod.enum(['users', 'calendar', 'clipboard', 'car', 'receipt', 'chart', 'team', 'package', 'message', 'bell', 'ticket', 'mail', 'headphones', 'building', 'user', 'sparkles', 'shield', 'megaphone', 'check', 'wrench'])
+})).max(getAdminPricingContentResponseSharedFeaturesMax).nullable(),
+  "plan_features": zod.record(zod.string(), zod.array(zod.object({
+  "text": zod.string().min(1).max(getAdminPricingContentResponsePlanFeaturesItemTextMax),
+  "icon": zod.enum(['users', 'calendar', 'clipboard', 'car', 'receipt', 'chart', 'team', 'package', 'message', 'bell', 'ticket', 'mail', 'headphones', 'building', 'user', 'sparkles', 'shield', 'megaphone', 'check', 'wrench'])
+})).max(getAdminPricingContentResponsePlanFeaturesMaxOne))
+})
+
+
+export const updatePricingContentBodySharedFeaturesItemTextMax = 200;
+
+export const updatePricingContentBodySharedFeaturesMax = 100;
+
+export const updatePricingContentBodyPlanFeaturesItemTextMax = 200;
+
+export const updatePricingContentBodyPlanFeaturesMaxOne = 100;
+
+
+
+export const UpdatePricingContentBody = zod.object({
+  "shared_features": zod.array(zod.object({
+  "text": zod.string().min(1).max(updatePricingContentBodySharedFeaturesItemTextMax),
+  "icon": zod.enum(['users', 'calendar', 'clipboard', 'car', 'receipt', 'chart', 'team', 'package', 'message', 'bell', 'ticket', 'mail', 'headphones', 'building', 'user', 'sparkles', 'shield', 'megaphone', 'check', 'wrench'])
+})).max(updatePricingContentBodySharedFeaturesMax).nullable(),
+  "plan_features": zod.record(zod.string(), zod.array(zod.object({
+  "text": zod.string().min(1).max(updatePricingContentBodyPlanFeaturesItemTextMax),
+  "icon": zod.enum(['users', 'calendar', 'clipboard', 'car', 'receipt', 'chart', 'team', 'package', 'message', 'bell', 'ticket', 'mail', 'headphones', 'building', 'user', 'sparkles', 'shield', 'megaphone', 'check', 'wrench'])
+})).max(updatePricingContentBodyPlanFeaturesMaxOne))
+})
+
+export const updatePricingContentResponseSharedFeaturesItemTextMax = 200;
+
+export const updatePricingContentResponseSharedFeaturesMax = 100;
+
+export const updatePricingContentResponsePlanFeaturesItemTextMax = 200;
+
+export const updatePricingContentResponsePlanFeaturesMaxOne = 100;
+
+
+
+export const UpdatePricingContentResponse = zod.object({
+  "shared_features": zod.array(zod.object({
+  "text": zod.string().min(1).max(updatePricingContentResponseSharedFeaturesItemTextMax),
+  "icon": zod.enum(['users', 'calendar', 'clipboard', 'car', 'receipt', 'chart', 'team', 'package', 'message', 'bell', 'ticket', 'mail', 'headphones', 'building', 'user', 'sparkles', 'shield', 'megaphone', 'check', 'wrench'])
+})).max(updatePricingContentResponseSharedFeaturesMax).nullable(),
+  "plan_features": zod.record(zod.string(), zod.array(zod.object({
+  "text": zod.string().min(1).max(updatePricingContentResponsePlanFeaturesItemTextMax),
+  "icon": zod.enum(['users', 'calendar', 'clipboard', 'car', 'receipt', 'chart', 'team', 'package', 'message', 'bell', 'ticket', 'mail', 'headphones', 'building', 'user', 'sparkles', 'shield', 'megaphone', 'check', 'wrench'])
+})).max(updatePricingContentResponsePlanFeaturesMaxOne))
+})
+
+
 /**
  * Assigned technicians and workshop reviewers only. Returns unpriced job context, defaults, catalog and existing structured report.
  */

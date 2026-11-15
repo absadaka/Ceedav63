@@ -9,6 +9,7 @@ import { eq, and, asc, inArray } from "drizzle-orm";
 import type { AuthRequest } from "../middleware/requireTenant.js";
 import type { Response } from "express";
 import { ObjectStorageService } from "../lib/objectStorage.js";
+import { readPricingContent } from "../lib/pricingContent";
 
 const router = Router();
 
@@ -47,6 +48,9 @@ function assertManager(req: AuthRequest, res: Response): boolean {
 }
 
 /* ─── GET /plans (public) ──────────────────────────────────────────────── */
+router.get("/pricing-content", async (_req, res) => {
+  res.json(await readPricingContent());
+});
 
 router.get("/plans", async (req, res) => {
   const country = typeof req.query.country === "string" ? req.query.country.toUpperCase().trim() : null;

@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Infinity as InfinityIcon, RotateCw, Building2, ArrowRight } from "lucide-react";
+import { Check, Infinity as InfinityIcon, RotateCw, ArrowRight } from "lucide-react";
+import { iconFor, isPaid, resolveContent, type PricingContent } from "@/lib/pricing-content";
 import { cn } from "@/lib/utils";
 import { trackEvent } from "@/lib/analytics";
 
@@ -32,7 +33,6 @@ function fmt(amount: number, currency?: string | null) {
   }
 }
 
-const norm = (s: string) => s.trim().toLowerCase();
 const ALLOWANCE_RE = /jobs?\s+per\s+month/i;
 const findAllowance = (p: Plan) => (p.features ?? []).find((f) => ALLOWANCE_RE.test(f))?.trim();
 
@@ -49,30 +49,35 @@ async function fetchPlans(): Promise<{ plans: Plan[] }> {
   return { plans: Array.isArray(j?.plans) ? j.plans : [] };
 }
 
+async function fetchContent(): Promise<PricingContent> {
+  const r = await fetch(`${API}/api/pricing-content`, { credentials: "include" });
+  if (!r.ok) throw new Error(`Request failed (${r.status})`);
+  const j = await r.json();
+  return {
+    shared_features: Array.isArray(j?.shared_features) ? j.shared_features : null,
+    plan_features: j?.plan_features && typeof j.plan_features === "object" ? j.plan_features : {},
+  };
+}
+
 export default function PricingPage() {
-  const { data, isLoading, isError, refetch, isFetching } = useQuery({
-    queryKey: ["public-plans"], queryFn: fetchPlans, staleTime: 0, refetchInterval: 30_000,
-  });
+  const plansQ = useQuery({ queryKey: ["public-plans"], queryFn: fetchPlans, staleTime: 0, refetchInterval: 30_000 });
+  const contentQ = useQuery({ queryKey: ["public-pricing-content"], queryFn: fetchContent, staleTime: 0, refetchInterval: 30_000 });
+  const data = plansQ.data;
+  const isLoading = plansQ.isLoading || contentQ.isLoading;
+  const isError = plansQ.isError || contentQ.isError;
+  const isFetching = plansQ.isFetching || contentQ.isFetching;
+  const refetch = () => { plansQ.refetch(); contentQ.refetch(); };
 
   const plans = data?.plans ?? [];
-  const paid = plans.filter((p) => p.monthly_price !== null);
-  const custom = plans.filter((p) => p.monthly_price === null);
+  const paid = plans.filter(isPaid);
+  const custom = plans.filter((p) => !isPaid(p));
 
   const { shared, perPlan } = useMemo(() => {
-    // Job allowance is detected by text; all other features are compared across paid plans.
-    const lists = paid.map((p) => (p.features ?? []).filter((f) => f.trim() && !ALLOWANCE_RE.test(f)));
-    if (lists.length === 0) return { shared: [] as string[], perPlan: {} as Record<string, string[]> };
-    const sets = lists.map((l) => new Set(l.map(norm)));
-    const sharedKeys = new Set([...sets[0]].filter((k) => sets.every((s) => s.has(k))));
-    const seen = new Set<string>();
-    const sharedOut: string[] = [];
-    for (const f of lists[0]) if (sharedKeys.has(norm(f)) && !seen.has(norm(f))) { seen.add(norm(f)); sharedOut.push(f); }
-    const pp: Record<string, string[]> = {};
-    paid.forEach((p, i) => { pp[p.plan_key] = lists[i].filter((f) => !sharedKeys.has(norm(f))); });
-    return { shared: lists.length > 1 ? sharedOut : [], perPlan: lists.length > 1 ? pp : { [paid[0].plan_key]: lists[0] } };
-  }, [paid]);
+    const r = resolveContent(plans, contentQ.data);
+    return { shared: r.shared, perPlan: r.perPlan };
+  }, [plans, contentQ.data]);
 
-  const unequal = paid.length > 1 && Object.values(perPlan).some((l) => l.length > 0);
+  const unequal = paid.length > 1 && paid.some((p) => (perPlan[p.plan_key] ?? []).length > 0);
   const names = paid.map((p) => p.name);
   const joinedNames = names.length <= 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 
@@ -140,9 +145,9 @@ export default function PricingPage() {
                   )}
                   {extras.length > 0 && (
                     <ul className="mt-4 space-y-2">
-                      {extras.map((f) => (
-                        <li key={f} className="flex gap-2 text-[13px]"><Check className="w-4 h-4 text-[#161aff] shrink-0 mt-px" />{f}</li>
-                      ))}
+                      {extras.map((f, i) => { const I = iconFor(f.icon); return (
+                        <li key={i} className="flex gap-2 text-[13px]" data-testid={`text-extra-${plan.plan_key}-${i}`}><I className="w-4 h-4 text-[#161aff] shrink-0 mt-px" />{f.text}</li>
+                      ); })}
                     </ul>
                   )}
                   <div className="flex-1 min-h-5" />
@@ -168,16 +173,16 @@ export default function PricingPage() {
             <p className="text-center text-[13px] text-[#667085] mt-1">
               {paid.length === 1 ? `Included with ${paid[0].name}.` : unequal ? `Included on ${joinedNames}. Plan-specific extras are listed on each card.` : `${joinedNames} include the same features. Only the monthly job limit changes.`}
             </p>
-            {(paid.length === 1 ? perPlan[paid[0].plan_key] ?? [] : shared).length === 0 ? (
+            {shared.length === 0 ? (
               <p className="text-center text-[13px] text-[#8a91a3] mt-8" data-testid="status-shared-empty">Each plan's features are listed on its card above.</p>
             ) : (
               <ul className="mt-7 grid sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-4" data-testid="list-shared-features">
-                {(paid.length === 1 ? perPlan[paid[0].plan_key] : shared).map((f) => (
-                  <li key={f} className="group flex items-center gap-3 text-[13px] text-[#3b4255]">
-                    <span className="grid place-items-center w-7 h-7 rounded-lg bg-[#161aff]/[.08] text-[#161aff] shrink-0 transition-transform group-hover:scale-110"><Check className="w-3.5 h-3.5" /></span>
-                    {f}
+                {shared.map((f, i) => { const I = iconFor(f.icon); return (
+                  <li key={i} className="group flex items-center gap-3 text-[13px] text-[#3b4255]" data-testid={`text-shared-feature-${i}`}>
+                    <span className="grid place-items-center w-7 h-7 rounded-lg bg-[#161aff]/[.08] text-[#161aff] shrink-0 transition-transform group-hover:scale-110"><I className="w-3.5 h-3.5" /></span>
+                    {f.text}
                   </li>
-                ))}
+                ); })}
               </ul>
             )}
             {paid.length > 1 && !unequal && shared.length > 0 && (
@@ -195,13 +200,18 @@ export default function PricingPage() {
               {enterprise.badge && <p className="text-[10px] font-bold uppercase tracking-[.1em] text-[#161aff]">{enterprise.badge}</p>}
               <h3 className="text-[19px] font-bold mt-1">{enterprise.name}</h3>
               <p className="text-[12.5px] text-[#667085] mt-1 leading-relaxed">{enterprise.description}</p>
+              {enterprise.monthly_price !== null && enterprise.monthly_price !== undefined && Number.isFinite(Number(enterprise.monthly_price)) && (
+                <p className="mt-2 text-[15px] font-bold tabular-nums" data-testid={`text-price-${enterprise.plan_key}`}>
+                  {fmt(Number(enterprise.monthly_price), enterprise.stripe_currency)} <span className="text-[12px] font-normal text-[#667085]">/ month</span>
+                </p>
+              )}
             </div>
             <ul className="flex-1 flex flex-wrap gap-2">
-              {(enterprise.features ?? []).map((f) => (
-                <li key={f} className="inline-flex items-center gap-1.5 rounded-full border border-[#e6e8f0] px-3 py-1 text-[11.5px] text-[#4a5164]">
-                  <Building2 className="w-3 h-3 text-[#161aff]" />{f}
+              {(perPlan[enterprise.plan_key] ?? []).map((f, i) => { const I = iconFor(f.icon); return (
+                <li key={i} className="inline-flex items-center gap-1.5 rounded-full border border-[#e6e8f0] px-3 py-1 text-[11.5px] text-[#4a5164]" data-testid={`text-enterprise-feature-${enterprise.plan_key}-${i}`}>
+                  <I className="w-3 h-3 text-[#161aff]" />{f.text}
                 </li>
-              ))}
+              ); })}
             </ul>
             <Link href="/demo" data-testid={`link-contact-${enterprise.plan_key}`}
               onClick={() => trackEvent("pricing_cta_clicked", { plan_key: enterprise.plan_key, billing: "monthly", cta: "talk_to_sales" })}

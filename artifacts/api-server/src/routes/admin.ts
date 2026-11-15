@@ -11,6 +11,8 @@ import {
 } from "drizzle-orm";
 import { sendPlatformEmail, adminInviteEmailHtml } from "../services/email";
 import { listApolloContactStages, syncApolloDemoRequest, updateApolloContactStage } from "../services/apolloDemo";
+import { readPricingContent, savePricingContent } from "../lib/pricingContent";
+import { UpdatePricingContentBody } from "@workspace/api-zod";
 
 const router = Router();
 
@@ -1195,11 +1197,38 @@ router.post("/admin/seed-super-admin", async (req, res) => {
 ───────────────────────────────────────────────────────────────────────── */
 
 /* ─── POST /admin/plans — create a new plan ──────────────────────────── */
+function validPlanPricing(body: any): boolean {
+  return [body.monthly_price, body.annual_price].every(value =>
+    value === undefined || value === null || value === "" ||
+    ((typeof value === "number" || typeof value === "string") && Number.isFinite(Number(value)) && Number(value) >= 0)
+  ) && (body.name === undefined || (typeof body.name === "string" && body.name.trim().length > 0));
+}
+
+router.get("/admin/pricing-content", requirePlatformAdmin, async (_req, res) => {
+  res.json(await readPricingContent());
+});
+
+router.put("/admin/pricing-content", requirePlatformAdmin, async (req: any, res) => {
+  if (!["platform_admin", "platform_finance"].includes(req.adminUser?.role)) {
+    res.status(403).json({ error: "Insufficient permissions." }); return;
+  }
+  const parsed = UpdatePricingContentBody.safeParse(req.body);
+  if (!parsed.success || Object.keys(parsed.data.plan_features).length > 100) {
+    res.status(400).json({ error: "Invalid pricing features or icons." }); return;
+  }
+  const lists = [parsed.data.shared_features ?? [], ...Object.values(parsed.data.plan_features)];
+  if (lists.some(list => list.some(f => !f.text.trim()) || new Set(list.map(f => f.text.trim().toLowerCase())).size !== list.length)) {
+    res.status(400).json({ error: "Feature names must be non-empty and unique within each section." }); return;
+  }
+  res.json(await savePricingContent(parsed.data));
+});
+
 router.post("/admin/plans", requirePlatformAdmin, async (req: any, res) => {
   if (!["platform_admin", "platform_finance"].includes(req.adminUser?.role)) {
     return res.status(403).json({ error: "Insufficient permissions." });
   }
   const { name, monthly_price, annual_price, description, features, badge, is_trial, visible_countries, is_active } = req.body;
+  if (!validPlanPricing(req.body)) return res.status(400).json({ error: "Use a plan name and valid, non-negative prices." });
   if (!name?.trim()) return res.status(400).json({ error: "name is required" });
 
   const plan_key = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
@@ -1284,6 +1313,7 @@ router.put("/admin/plans/:id", requirePlatformAdmin, async (req: any, res) => {
     return res.status(403).json({ error: "Insufficient permissions." });
   }
   const { name, monthly_price, annual_price, description, features, badge, sort_order, is_active, is_trial, visible_countries } = req.body;
+  if (!validPlanPricing(req.body)) return res.status(400).json({ error: "Use a plan name and valid, non-negative prices." });
 
   const [updated] = await db
     .update(planCatalogTable)
