@@ -32,7 +32,8 @@ export function drawInvoiceReportPage(doc: PDFKit.PDFDocument, report: Completio
   const inspections: Card = { number: "3", title: "Inspection results", rows: body.inspections.map(i => ({ text: `${i.name}${i.reading !== null ? ` · ${i.reading} ${i.unit}` : ""}${i.comments ? `\n${i.comments}` : ""}`, status: i.status })) };
   const findings: Card = { number: "4", title: "Additional findings", rows: body.findings.map(f => ({ text: `${f.description}${f.recommendation ? `\n${f.recommendation}` : ""}\n${human(f.timing)}`, status: f.severity })) };
   const photos: Card = { number: "5", title: "Photos and evidence", rows: [], photos: true };
-  const left = [tasks, inspections], right = [parts, findings, photos];
+  const left = [tasks, ...(body.visibility?.inspections === false ? [] : [inspections])];
+  const right = [parts, ...(body.visibility?.findings === false ? [] : [findings]), ...(body.visibility?.photos === false ? [] : [photos])];
   function rowHeight(row: Row, size: number) {
     return Math.max(height(row.text, col - 110, size), row.status ? height(human(row.status), 66, size - 1) + 6 : 0, 18) + 12;
   }
@@ -48,7 +49,7 @@ export function drawInvoiceReportPage(doc: PDFKit.PDFDocument, report: Completio
   }
   const total = (cards: Card[], size: number) => cards.reduce((n, c) => n + cardHeight(c, size) + gap, -gap);
   let size = 9;
-  const commentsHeight = () => Math.max(66, height(body.comments || "No additional comments.", W - 32, size) + 47);
+  const commentsHeight = () => body.visibility?.comments === false ? 0 : Math.max(66, height(body.comments || "No additional comments.", W - 32, size) + 47);
   while (size > 8 && Math.max(total(left, size), total(right, size)) + commentsHeight() + 12 > 557) size -= 0.5;
   if (Math.max(total(left, size), total(right, size)) + commentsHeight() + 12 > 557) throw new Error("This document has too much content for the two-page email PDF. Shorten the report or reduce its photos before sending; no content was omitted.");
 
@@ -122,9 +123,11 @@ export function drawInvoiceReportPage(doc: PDFKit.PDFDocument, report: Completio
   for (const c of left) ly = card(c, X, ly);
   for (const c of right) ry = card(c, X + col + gap, ry);
   const cy = Math.max(ly, ry);
+  if (body.visibility?.comments !== false) {
   box(X, cy, W, commentsHeight());
   text("6   Technician’s final comments", X + 14, cy + 13, W - 28, 11, true);
   text(body.comments || "No additional comments.", X + 16, cy + 36, W - 32, size, false, "#344054");
+  }
   text(`Approved${report.report.approved_at ? ` · ${new Date(report.report.approved_at).toLocaleDateString("en-GB", { timeZone: "Asia/Dubai" })}` : ""}`, X, 809, 300, 7, false, C.muted);
   doc.font("Body").fontSize(7).fillColor(C.muted).text(`${context.job_ref} · Page 2 of 2`, 390, 809, { width: 179, align: "right", lineBreak: false });
 }

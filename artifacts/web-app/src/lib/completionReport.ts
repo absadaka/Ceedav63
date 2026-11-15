@@ -18,6 +18,7 @@ export interface ReportPhoto { id: string; asset_id: string; label: PhotoLabel; 
 export interface ReportBody {
   tasks: ReportTask[]; parts: ReportPart[]; inspections: ReportInspection[]; findings: ReportFinding[];
   photos: ReportPhoto[]; comments: string;
+  visibility?: Partial<Record<"inspections" | "findings" | "photos" | "comments", boolean>>;
 }
 export interface ReportContext {
   job_id: string; job_ref: string; job_type: string; job_status: string; vehicle_id: string | null; client_id: string | null;

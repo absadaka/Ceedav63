@@ -72,10 +72,18 @@ try {
   await click("button-start-report");
   await until(`document.querySelector('[data-testid="input-comments"]')`);
   await evaluate(`(()=>{const e=document.querySelector('[data-testid="input-comments"]');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'Admin filled this report without an assigned technician.');e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  for (const key of ["inspections","findings","photos","comments"]) {
+    await click(`report-show-${key}`);
+    assert.equal(await evaluate(`document.querySelector('[data-testid="report-show-${key}"]').getAttribute('aria-checked')`),"false");
+  }
   await click("button-save-draft");
   await until(`document.body.innerText.includes('All changes saved')`);
   await openJobTab(fixture.emptyJobId);
   await until(`document.querySelector('[data-testid="input-comments"]')?.value==='Admin filled this report without an assigned technician.'`);
+  for (const key of ["inspections","findings","photos","comments"]) {
+    assert.equal(await evaluate(`document.querySelector('[data-testid="report-show-${key}"]').getAttribute('aria-checked')`),"false","Visibility persists after reload");
+  }
+  console.log("PASS all four visibility checkboxes persist without deleting internal comments.");
   console.log("PASS inline Admin report: review technician submission, approve, approved badge/read-only state, fill unassigned job and retain draft after reload.");
   console.log("PASS real-session browser: technician draft edit/save, desktop/mobile, PDF preview, submit, Admin approval and sharing availability; no provider send, voice or AI UI.");
 } finally {

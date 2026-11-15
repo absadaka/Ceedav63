@@ -7,6 +7,12 @@ const body = { tasks: [{ id:"11111111-1111-4111-8111-111111111111", description:
   parts:[], inspections:[], findings:[], photos:[], comments:"Checked <script>alert(1)</script>\nAll done" };
 beforeEach(() => vi.clearAllMocks());
 describe("inline invoice completion report", () => {
+  it("does not leak hidden sections or final comments into customer HTML", () => {
+    const html = completionReportEmailHtml({...body,visibility:{comments:false,inspections:false,findings:false,photos:false}}, {}, 1);
+    expect(html).not.toContain("Technician’s Final Comments");
+    expect(html).not.toContain("alert(1)");
+    expect(html).toContain("Replace oil");
+  });
   it("keeps the invoice email summary short and on one line", () => {
     expect(shortReportSummary("Oil changed.\n\n Road test passed.")).toBe("Oil changed. Road test passed.");
     expect(shortReportSummary("x".repeat(500)).length).toBeLessThanOrEqual(160);

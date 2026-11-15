@@ -7,6 +7,15 @@ const valid=()=>reportBodySchema.parse({
   parts:[],inspections:[],findings:[],photos:[],comments:"Replaced oil filter.",
 });
 describe("Completion report validation",()=>{
+  it("saves visibility without deleting internal details and excludes hidden customer text",()=>{
+    const body=reportBodySchema.parse({...valid(),visibility:{inspections:false,findings:false,photos:false,comments:false}});
+    expect(body.comments).toBe("Replaced oil filter.");
+    expect(body.visibility?.comments).toBe(false);
+    expect(customerReportText(body)).not.toContain("Replaced oil filter.");
+    expect(customerReportText(body)).not.toContain("Inspection results");
+    expect(customerReportText(body)).toContain("Oil filter replacement");
+    expect(()=>reportBodySchema.parse({...valid(),visibility:{comments:"false"}})).toThrow();
+  });
   it("requires a reason for incomplete work",()=>{
     const body=valid();body.tasks[0].status="partial";
     expect(submissionErrors(body)).toContain("Explain each incomplete or partially completed task.");

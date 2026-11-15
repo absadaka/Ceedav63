@@ -5,6 +5,7 @@ import { ArrowLeft, ClipboardCheck, UserRound, Loader2, FileText, Download, Shar
 import CarBrandLogo from "@/components/CarBrandLogo";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import {
@@ -241,6 +242,20 @@ export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSu
               {status === "rejected" && (env?.history ?? []).find(h => h.reason) && <div className="rounded-xl border border-red-200 bg-red-50 p-4"><p className="text-sm font-semibold text-red-800">Corrections requested</p><p className="text-sm text-red-700 whitespace-pre-wrap">{[...(env!.history!)].reverse().find(h => h.reason)!.reason}</p></div>}
               <TasksSection body={body} patch={patch} ro={ro} />
               <PartsSection body={body} patch={patch} ro={ro} catalog={(env?.catalog ?? []).filter(c => c.type === "part")} />
+              <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-3" data-testid="report-visibility">
+                <h3 className="font-bold text-slate-900">Show in customer report</h3>
+                <p className="text-sm text-slate-500">Uncheck a section to hide it from the PDF and customer summary. Its details stay saved here for internal review.</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {([["inspections", "Inspection results"], ["findings", "Additional findings"], ["photos", "Photos and evidence"], ["comments", "Technician’s final comments"]] as const).map(([key, label]) => (
+                    <label key={key} className="flex items-center gap-3 text-sm">
+                      <Checkbox checked={body.visibility?.[key] !== false} disabled={ro} data-testid={`report-show-${key}`}
+                        onCheckedChange={checked => patch(b => ({ ...b, visibility: { ...b.visibility, [key]: checked === true } }))} />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+                {ro && <p className="text-xs text-slate-500">Visibility is locked with this report version. Create an amendment to change an approved report.</p>}
+              </section>
               <InspectionSection body={body} patch={patch} ro={ro} />
               <FindingsSection body={body} patch={patch} ro={ro} />
               <PhotosSection body={body} patch={patch} ro={ro} reportId={report.id} tenant={tenant} />
