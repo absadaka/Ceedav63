@@ -75,6 +75,10 @@ try {
   for (const key of ["inspections","findings","photos","comments"]) {
     await click(`report-show-${key}`);
     assert.equal(await evaluate(`document.querySelector('[data-testid="report-show-${key}"]').closest('section').dataset.testid`), `section-${key}`, "Visibility checkbox belongs to its section header");
+    assert.equal(await evaluate(`document.querySelector('[data-testid="section-${key}-content"]').getClientRects().length`), 0, "Unchecked section collapses");
+    await click(`report-show-${key}`);
+    assert.equal(await evaluate(`document.querySelector('[data-testid="section-${key}-content"]').getClientRects().length > 0`), true, "Checked section expands");
+    await click(`report-show-${key}`);
     assert.equal(await evaluate(`document.querySelector('[data-testid="report-show-${key}"]').getAttribute('aria-checked')`),"false");
   }
   await click("button-save-draft");
@@ -83,6 +87,7 @@ try {
   await until(`document.querySelector('[data-testid="input-comments"]')?.value==='Admin filled this report without an assigned technician.'`);
   for (const key of ["inspections","findings","photos","comments"]) {
     assert.equal(await evaluate(`document.querySelector('[data-testid="report-show-${key}"]').getAttribute('aria-checked')`),"false","Visibility persists after reload");
+    assert.equal(await evaluate(`document.querySelector('[data-testid="section-${key}-content"]').getClientRects().length`), 0, "Collapsed state persists after reload");
   }
   console.log("PASS all four visibility checkboxes persist without deleting internal comments.");
   console.log("PASS inline Admin report: review technician submission, approve, approved badge/read-only state, fill unassigned job and retain draft after reload.");

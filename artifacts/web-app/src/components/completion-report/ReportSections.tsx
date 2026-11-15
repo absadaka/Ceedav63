@@ -21,7 +21,7 @@ export function ReportVisibility({ body, patch, ro, section }: { body: ReportBod
   </label>;
 }
 
-export function SectionCard({ icon, title, hint, action, children, testId }: { icon: ReactNode; title: string; hint?: string; action?: ReactNode; children: ReactNode; testId: string }) {
+export function SectionCard({ icon, title, hint, action, children, testId, collapsed = false }: { icon: ReactNode; title: string; hint?: string; action?: ReactNode; children: ReactNode; testId: string; collapsed?: boolean }) {
   return (
     <section data-testid={testId} className="rounded-2xl border border-slate-200/80 bg-white/90 shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-4 sm:p-5 sm:pl-4">
       <div className="flex gap-3 sm:gap-4">
@@ -29,10 +29,10 @@ export function SectionCard({ icon, title, hint, action, children, testId }: { i
         <div className="flex-1 min-w-0 space-y-3">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="flex items-center gap-2"><span className="sm:hidden text-primary">{icon}</span>
-              <div><h3 className="text-[15px] font-bold text-slate-900">{title}</h3>{hint && <p className="text-xs text-slate-500 mt-0.5">{hint}</p>}</div></div>
+              <div><h3 className="text-[15px] font-bold text-slate-900">{title}</h3>{hint && !collapsed && <p className="text-xs text-slate-500 mt-0.5">{hint}</p>}</div></div>
             {action}
           </div>
-          {children}
+          <div hidden={collapsed} data-testid={`${testId}-content`} className={collapsed ? "hidden" : "space-y-3"}>{children}</div>
         </div>
       </div>
     </section>
@@ -154,7 +154,7 @@ export function InspectionSection({ body, patch, ro }: { body: ReportBody; patch
   const missing = INSPECTION_PRESETS.filter(n => !body.inspections.some(i => i.name.toLowerCase() === n.toLowerCase()));
   const add = (n: string) => { if (!n.trim() || body.inspections.length >= 50) return; patch(b => ({ ...b, inspections: [...b.inspections, { id: uid(), name: n.trim(), status: "not_inspected", reading: null, unit: "", comments: "" }] })); };
   return (
-    <SectionCard testId="section-inspections" icon={<ClipboardList className="w-5 h-5" />} title="Inspection Results" hint="Configurable checklist. Add readings and comments where measured." action={<ReportVisibility body={body} patch={patch} ro={ro} section="inspections" />}>
+    <SectionCard testId="section-inspections" collapsed={body.visibility?.inspections === false} icon={<ClipboardList className="w-5 h-5" />} title="Inspection Results" hint="Configurable checklist. Add readings and comments where measured." action={<ReportVisibility body={body} patch={patch} ro={ro} section="inspections" />}>
       <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
         {body.inspections.map((x, i) => {
           const tone = INSP_OPTS.find(o => o.v === x.status)!;
@@ -198,7 +198,7 @@ export function FindingsSection({ body, patch, ro }: { body: ReportBody; patch: 
   const [preset, setPreset] = useState("");
   const add = (d: string) => patch(b => ({ ...b, findings: [...b.findings, { id: uid(), description: d, severity: "attention", recommendation: "", timing: "next_service" }] }));
   return (
-    <SectionCard testId="section-findings" icon={<AlertTriangle className="w-5 h-5" />} title="Additional Findings" hint="Issues noticed outside the requested work, with your recommendation." action={<ReportVisibility body={body} patch={patch} ro={ro} section="findings" />}>
+    <SectionCard testId="section-findings" collapsed={body.visibility?.findings === false} icon={<AlertTriangle className="w-5 h-5" />} title="Additional Findings" hint="Issues noticed outside the requested work, with your recommendation." action={<ReportVisibility body={body} patch={patch} ro={ro} section="findings" />}>
       {body.findings.length === 0 && <p className="text-sm text-slate-500 rounded-lg bg-slate-50 p-3">No additional findings recorded.</p>}
       {body.findings.map((f, i) => (
         <div key={f.id} data-testid={`card-finding-${i}`} className={cn("rounded-xl border p-3 space-y-2", f.severity === "critical" ? "bg-red-50/60 border-red-200" : f.severity === "attention" ? "bg-amber-50/70 border-amber-200" : "bg-sky-50/50 border-sky-100")}>
