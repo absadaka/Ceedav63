@@ -39,6 +39,7 @@ function isPublicPath(path: string): boolean {
   // Exact matches
   if (path === "/healthz") return true;
   if (path === "/plans") return true;
+  if (path === "/pricing-content") return true;
   if (path === "/stripe/webhook") return true;
   if (path === "/payment-success") return true;
   if (path === "/advance-success") return true;

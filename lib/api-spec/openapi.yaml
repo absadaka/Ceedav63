@@ -11,6 +11,41 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /pricing-content:
+    get:
+      operationId: getPublicPricingContent
+      responses:
+        "200":
+          description: Public pricing feature content
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PricingContent" }
+  /admin/pricing-content:
+    get:
+      operationId: getAdminPricingContent
+      responses:
+        "200":
+          description: Pricing feature editor content
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PricingContent" }
+    put:
+      operationId: updatePricingContent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PricingContent" }
+      responses:
+        "200":
+          description: Saved pricing feature content
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PricingContent" }
+        "400":
+          description: Invalid feature content
+        "403":
+          description: Requires platform admin or finance role
   /job-reports/job/{jobId}:
     parameters:
       - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -590,6 +625,30 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    PricingFeature:
+      type: object
+      required: [text, icon]
+      additionalProperties: false
+      properties:
+        text: { type: string, minLength: 1, maxLength: 200 }
+        icon:
+          type: string
+          enum: [users, calendar, clipboard, car, receipt, chart, team, package, message, bell, ticket, mail, headphones, building, user, sparkles, shield, megaphone, check, wrench]
+    PricingContent:
+      type: object
+      required: [shared_features, plan_features]
+      additionalProperties: false
+      properties:
+        shared_features:
+          type: [array, "null"]
+          maxItems: 100
+          items: { $ref: "#/components/schemas/PricingFeature" }
+        plan_features:
+          type: object
+          additionalProperties:
+            type: array
+            maxItems: 100
+            items: { $ref: "#/components/schemas/PricingFeature" }
     BlogImportResult:
       allOf:
         - { $ref: "#/components/schemas/BlogDraft" }

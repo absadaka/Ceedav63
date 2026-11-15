@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { pool } from "@workspace/db";
 import { developmentConnectionConfig } from "../../../../lib/db/src/connectionConfig";
 
@@ -41,6 +43,42 @@ try {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ features: [] }),
   });
   assert.equal(denied.status, 401);
+  const contentUrl = `${base}/api/admin/pricing-content`;
+  const originalContent = await fetch(contentUrl, { headers }).then(r => r.json());
+  assert.ok("shared_features" in originalContent);
+  try {
+    const content = {
+      shared_features: [{ text: "Shared test benefit", icon: "users" }],
+      plan_features: { enterprise: [{ text: "Dedicated test support", icon: "headphones" }], starter: [] },
+    };
+    const save = await fetch(contentUrl, { method: "PUT", headers, body: JSON.stringify(content) });
+    assert.equal(save.status, 200);
+    assert.deepEqual(await fetch(`${base}/api/pricing-content`).then(r => r.json()), content, "Shared and Enterprise features/icons persist publicly");
+    const invalid = await fetch(contentUrl, { method: "PUT", headers, body: JSON.stringify({ ...content, shared_features: [{ text: "Invalid icon", icon: "script" }] }) });
+    assert.equal(invalid.status, 400);
+    const duplicate = await fetch(contentUrl, { method: "PUT", headers, body: JSON.stringify({ ...content, shared_features: [{ text: "Duplicate", icon: "car" }, { text: " duplicate ", icon: "check" }] }) });
+    assert.equal(duplicate.status, 400);
+    const empty = { shared_features: [], plan_features: { enterprise: [] } };
+    assert.equal((await fetch(contentUrl, { method: "PUT", headers, body: JSON.stringify(empty) })).status, 200);
+    assert.deepEqual(await fetch(`${base}/api/pricing-content`).then(r => r.json()), empty, "Removing all features remains empty, not legacy fallback");
+    assert.equal((await fetch(contentUrl, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(content) })).status, 401);
+    if (process.env.RUN_PRICING_BROWSER === "1") {
+      await fetch(contentUrl, { method: "PUT", headers, body: JSON.stringify(originalContent) });
+      const browser = spawn("node", ["../../artifacts/admin-console/tests/pricing.browser.test.mjs"], {
+        stdio: "inherit",
+        env: { ...process.env, PRICING_BROWSER_COOKIE: cookie },
+      });
+      const [code] = await once(browser, "exit");
+      assert.equal(code, 0, "Pricing browser tests pass");
+    }
+  } finally {
+    assert.equal((await fetch(contentUrl, { method: "PUT", headers, body: JSON.stringify(originalContent) })).status, 200);
+    assert.equal((await fetch(`${base}/api/admin/plans/${plan.id}`, { method: "PUT", headers, body: JSON.stringify({
+      name: plan.name, monthly_price: plan.monthly_price, annual_price: plan.annual_price,
+      features: original, description: plan.description, badge: plan.badge,
+    }) })).status, 200);
+  }
+  console.log("PASS shared/Enterprise feature and icon persistence, empty sections, validation and anonymous protection.");
   console.log("PASS preview prices, authenticated feature add/remove persistence, public catalog refresh and anonymous write protection.");
 } finally {
   await pool.end();

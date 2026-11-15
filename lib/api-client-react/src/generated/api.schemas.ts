@@ -5,6 +5,52 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type PricingFeatureIcon = typeof PricingFeatureIcon[keyof typeof PricingFeatureIcon];
+
+
+export const PricingFeatureIcon = {
+  users: 'users',
+  calendar: 'calendar',
+  clipboard: 'clipboard',
+  car: 'car',
+  receipt: 'receipt',
+  chart: 'chart',
+  team: 'team',
+  package: 'package',
+  message: 'message',
+  bell: 'bell',
+  ticket: 'ticket',
+  mail: 'mail',
+  headphones: 'headphones',
+  building: 'building',
+  user: 'user',
+  sparkles: 'sparkles',
+  shield: 'shield',
+  megaphone: 'megaphone',
+  check: 'check',
+  wrench: 'wrench',
+} as const;
+
+export interface PricingFeature {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  text: string;
+  icon: PricingFeatureIcon;
+}
+
+export type PricingContentPlanFeatures = {[key: string]: PricingFeature[]};
+
+export interface PricingContent {
+  /**
+     * @maxItems 100
+     * @nullable
+     */
+  shared_features: PricingFeature[] | null;
+  plan_features: PricingContentPlanFeatures;
+}
+
 export interface BlogDraft {
   title: string;
   slug: string;
