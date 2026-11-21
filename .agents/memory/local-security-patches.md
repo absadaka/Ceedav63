@@ -30,3 +30,15 @@ even after upgrading.
 **How to apply:** Before removing local cache-policy hardening, verify that
 max-stale cannot override security restrictions, while legitimate public stale
 caching still works. Use behavior tests, not only scanner results.
+
+A pnpm patch-hashed resolution path is not proof that the installed files
+contain the patch.
+
+**Why:** A cached http-cache-semantics installation resolved under the expected
+patch hash but lacked its security guard. Its behavioral regression caught
+the missing hardening even though the patch registration and lockfile agreed.
+
+**How to apply:** If a previously passing patch regression fails after an
+install, inspect the resolved file before changing the patch logic. Reapply
+from clean package contents or refresh the patch hash, then rerun the
+behavioral test and a frozen-lockfile install.
