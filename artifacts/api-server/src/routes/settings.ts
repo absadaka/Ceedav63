@@ -10,6 +10,7 @@ import type { AuthRequest } from "../middleware/requireTenant.js";
 import type { Response } from "express";
 import { ObjectStorageService } from "../lib/objectStorage.js";
 import { readPricingContent } from "../lib/pricingContent";
+import { pricingReadCache } from "../lib/pricingReadCache";
 
 const router = Router();
 
@@ -49,26 +50,22 @@ function assertManager(req: AuthRequest, res: Response): boolean {
 
 /* ─── GET /plans (public) ──────────────────────────────────────────────── */
 router.get("/pricing-content", async (_req, res) => {
-  res.json(await readPricingContent());
+  res.json(await pricingReadCache.read("content", readPricingContent));
 });
 
 router.get("/plans", async (req, res) => {
   const country = typeof req.query.country === "string" ? req.query.country.toUpperCase().trim() : null;
 
-  const { sql: sqlFn } = await import("drizzle-orm");
-
-  const whereClause = country
-    ? and(
-        eq(planCatalogTable.is_active, true),
-        sqlFn`(cardinality(${planCatalogTable.visible_countries}) = 0 OR ${country} = ANY(${planCatalogTable.visible_countries}))`
-      )
-    : eq(planCatalogTable.is_active, true);
-
-  const plans = await db
+  const allPlans = await pricingReadCache.read("plans", async () => db
     .select()
     .from(planCatalogTable)
-    .where(whereClause)
-    .orderBy(asc(planCatalogTable.sort_order));
+    .where(eq(planCatalogTable.is_active, true))
+    .orderBy(asc(planCatalogTable.sort_order)));
+  // Filter a single cached catalog rather than creating an unbounded cache
+  // entry for every user-supplied country string.
+  const plans = country
+    ? allPlans.filter(p => p.visible_countries?.length === 0 || p.visible_countries?.includes(country))
+    : allPlans;
 
   return res.json({
     plans: plans.map((p) => ({

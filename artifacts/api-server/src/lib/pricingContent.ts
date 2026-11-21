@@ -1,6 +1,7 @@
 import { db, pricingContentTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { UpdatePricingContentBody } from "@workspace/api-zod";
+import { pricingReadCache } from "./pricingReadCache";
 
 export async function readPricingContent() {
   const [row] = await db.select().from(pricingContentTable).where(eq(pricingContentTable.id, "public")).limit(1);
@@ -21,5 +22,6 @@ export async function savePricingContent(input: unknown) {
   }
   await db.insert(pricingContentTable).values({ id: "public", content })
     .onConflictDoUpdate({ target: pricingContentTable.id, set: { content, updated_at: new Date() } });
+  pricingReadCache.clear();
   return content;
 }
