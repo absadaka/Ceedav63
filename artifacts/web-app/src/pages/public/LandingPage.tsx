@@ -6,9 +6,6 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-import screenshotDashboard from "@assets/Screenshot_2026-04-08_at_7.25.04_PM_1775662471561.webp";
-import screenshotBookings from "@assets/Screenshot_2026-04-08_at_7.25.20_PM_1775662466917.webp";
-import screenshotJobs from "@assets/Screenshot_2026-04-08_at_7.44.51_PM_1775663129834.webp";
 import heroDashboard from "@assets/ceeda_Dashboared_1780288500229.webp";
 import heroCalendar from "@assets/ceeda_Calender_1780288500226.webp";
 import heroJobFlow from "@assets/Ceeda_Jobs_Flow_1780288500229.webp";
@@ -26,7 +23,6 @@ const features = [
     body: "See today's bookings, active jobs, revenue and unpaid invoices in one live view. Know exactly what's happening on the floor without leaving your desk.",
     bullets: ["Live booking and job counters", "Daily and monthly revenue tracking", "Technician workload overview"],
     accent: "bg-blue-50 text-blue-600",
-    screenshot: screenshotDashboard,
     photo: photoShop,
   },
   {
@@ -36,7 +32,6 @@ const features = [
     body: "A calendar built for workshops — not generic scheduling. Walk-ins, online bookings and advisor assignments all in one place. No double-booking, no missed appointments.",
     bullets: ["Calendar and list views with status filters", "Walk-in check-in in under 30 seconds", "Online booking link you can share with customers"],
     accent: "bg-violet-50 text-violet-600",
-    screenshot: screenshotBookings,
     photo: photoBay,
   },
   {
@@ -46,7 +41,6 @@ const features = [
     body: "Every job card flows through a visual pipeline — from check-in to estimation, work in progress and invoicing. Your team always knows what's next.",
     bullets: ["Drag-and-drop Kanban workflow", "Priority and urgency flags", "Full job history with time tracking"],
     accent: "bg-emerald-50 text-emerald-600",
-    screenshot: screenshotJobs,
     photo: photoMechanic,
   },
 ];
@@ -381,26 +375,6 @@ function FeaturesSection() {
               </div>
 
               <div className="flex-1 w-full max-w-md lg:max-w-none">
-                {feature.screenshot ? (
-                  <div className="relative">
-                    <div className="rounded-2xl overflow-hidden h-56 lg:h-64">
-                      <img
-                        src={feature.photo}
-                        alt=""
-                        className="w-full h-full object-cover"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-black/5 rounded-2xl" />
-                    </div>
-                    <div className="absolute -bottom-8 left-4 right-4 lg:left-6 lg:right-6 rounded-xl border border-border/60 bg-white p-1.5 shadow-2xl shadow-gray-300/50">
-                      <img
-                        src={feature.screenshot}
-                        alt={`${feature.label} — ceeda screenshot`}
-                        className="w-full rounded-lg"
-                      />
-                    </div>
-                    <div className="h-10" />
-                  </div>
-                ) : (
                   <div className="rounded-2xl overflow-hidden h-72 lg:h-80 relative">
                     <img
                       src={feature.photo}
@@ -409,7 +383,6 @@ function FeaturesSection() {
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/20 to-transparent rounded-2xl" />
                   </div>
-                )}
               </div>
             </div>
           ))}
