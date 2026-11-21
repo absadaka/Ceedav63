@@ -2,9 +2,11 @@
 
 The shared-feature and Enterprise-feature editor uses the `pricing_content` table.
 Development has migration `migrations/0014_pricing_content.sql` applied.
-The external production Supabase database must have this migration applied by an
-authorized operator before publishing this code. Replit publishing does not migrate
-that external database. No production changes have been applied by this feature.
+The same migration was applied to the external production Supabase database on
+2026-11-21 with the user's explicit authorization, after a missing-table error.
+Only the table was created; no plan data was changed or copied from development.
+Replit publishing does not migrate that external database. Other production
+databases require this migration to be applied by an authorized operator.
 
 The migration adds one table only; it does not change prices, tenants or subscriptions.
 An absent content row uses legacy plan feature lists until an administrator first saves
