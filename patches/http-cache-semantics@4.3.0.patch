@@ -1,11 +1,12 @@
 diff --git a/index.js b/index.js
 --- a/index.js
 +++ b/index.js
-@@ -398,6 +398,22 @@
+@@ -398,6 +398,23 @@
              return this._evaluateRequestMissResult(req);
          }
  
-+        // Security restrictions that zero maxAge must also prevent stale reuse.
++        // Security restrictions that zero maxAge must also prevent stale reuse,
++        // including policies restored from serialized shared-cache entries.
 +        // A client's max-stale directive cannot opt in to sharing credentials,
 +        // override no-cache/no-store/private, or bypass proxy-revalidate.
 +        if (

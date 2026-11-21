@@ -50,7 +50,7 @@
     "@react-pdf/renderer": "^4.3.2",
     "@tanstack/react-query": "catalog:",
     "@workspace/api-client-react": "workspace:*",
-    "astro": "^7.4.4",
+    "astro": "^7.4.13",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
     "cmdk": "^1.1.1",

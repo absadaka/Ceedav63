@@ -71,7 +71,7 @@ overrides:
   brace-expansion@>=3: '>=5.0.12 <6'
   browserslist: '>=4.28.7'
   compression: '>=1.8.2 <2'
-  decode-uri-component: '>=0.5.0'
+  decode-uri-component: '>=0.5.1 <0.6'
   dompurify: '>=3.4.17 <4'
   esbuild: 0.28.2
   esbuild>@esbuild/aix-ppc64: '-'
@@ -101,7 +101,9 @@ overrides:
   esbuild>@esbuild/win32-x64: '-'
   fast-uri: '>=4.2.3 <5'
   fast-xml-builder: '>=1.1.7'
+  fast-xml-parser: '>=5.12.1 <6'
   form-data: '>=4.0.6'
+  glob@>=9 <14: ^14.0.6
   http-cache-semantics: 4.3.0
   image-size: npm:image-size-next@2.1.1
   ip-address: '>=10.7.4 <11'
@@ -119,14 +121,15 @@ overrides:
   lodash: '>=4.18.0'
   mammoth>@xmldom/xmldom: ^0.9.12
   markdown-it: '>=15.0.3 <16'
+  minimatch@>=7 <11: ^11.0.9
   nanoid: '>=3.3.18'
-  node-forge: 1.4.2
+  node-forge: 1.4.3
   path-to-regexp: '>=8.4.0'
   picomatch: '>=4.0.4'
   postcss: '>=8.5.23'
   postcss-selector-parser: '>=7.1.7 <8'
   proxy-addr: '>=2.0.8 <3'
-  qs: '>=6.16.0'
+  qs: '>=6.17.1 <7'
   rollup>@rollup/rollup-android-arm-eabi: '-'
   rollup>@rollup/rollup-android-arm64: '-'
   rollup>@rollup/rollup-darwin-arm64: '-'
