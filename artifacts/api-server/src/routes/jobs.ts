@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { reserveJobAllowance, respondJobLimit } from "../lib/jobAllowance";
 import { updateWorkTimer } from "../lib/workTimer.js";
 import { sql, eq, and, or, not, asc, desc, ilike, isNull, inArray, gte } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -596,22 +597,19 @@ router.post("/", async (req, res) => {
       scheduled_date,
     } = req.body as Record<string, string>;
 
-    const [{ seq }] = await db
-      .select({ seq: sql<number>`coalesce(max(seq), 0) + 1` })
-      .from(jobsTable)
-      .where(eq(jobsTable.tenant_id, tenant.id));
-
-    const year   = new Date().getFullYear();
-    const prefix = type === "inspection" ? "Insp" : type === "quick_repair" ? "QR" : "JC";
-    const ref    = `${prefix}-${year}-${String(seq).padStart(4, "0")}`;
-
     const validPriority = (["low", "normal", "high", "urgent"] as const).includes(priority as "low" | "normal" | "high" | "urgent")
       ? (priority as "low" | "normal" | "high" | "urgent")
       : "normal";
 
     const actor = (req as AuthRequest).user;
     if (!actor) return res.status(401).json({ error: "Sign in required." });
-    const job = await db.transaction(async tx => {
+    const job = await withTenantSeqLock(tenant.id, async tx => {
+    await reserveJobAllowance(tx, tenant.id);
+    const [{ seq }] = await tx.select({ seq: sql<number>`cast(coalesce(max(seq),0)+1 as int)` })
+      .from(jobsTable).where(eq(jobsTable.tenant_id, tenant.id));
+    const year = new Date().getFullYear();
+    const prefix = type === "inspection" ? "Insp" : type === "quick_repair" ? "QR" : "JC";
+    const ref = `${prefix}-${year}-${String(seq).padStart(4, "0")}`;
     const [job] = await tx
       .insert(jobsTable)
       .values({
@@ -695,6 +693,7 @@ router.post("/", async (req, res) => {
     return res.status(201).json({ job });
   } catch (err) {
     if (err instanceof MileageError) return res.status(err.status).json({ error: err.message, code: err.code });
+    if (respondJobLimit(err, res)) return;
     console.error("POST /jobs", err);
     return res.status(500).json({ error: "Internal server error" });
   }
@@ -792,17 +791,23 @@ router.post("/:id/convert-to-job", async (req, res) => {
   try {
     const slug   = (req.query.tenant as string) ?? "demo-workshop";
     const tenant = await resolveTenant(slug);
+    if (!tenant) return res.status(404).json({ error: "Tenant not found" });
 
-    const [inspection] = await db
+    const result = await withTenantSeqLock(tenant.id, async tx => {
+    const [inspection] = await tx
       .select()
       .from(jobsTable)
       .where(and(eq(jobsTable.id, req.params.id), eq(jobsTable.tenant_id, tenant.id)))
       .limit(1);
 
-    if (!inspection) return res.status(404).json({ error: "Inspection not found" });
-    if (inspection.type !== "inspection") return res.status(400).json({ error: "Job is not an inspection" });
+    if (!inspection) return { error: "Inspection not found", status: 404 };
+    if (inspection.type !== "inspection") return { error: "Job is not an inspection", status: 400 };
+    const [converted] = await tx.select({ id: jobsTable.id }).from(jobsTable)
+      .where(and(eq(jobsTable.source_inspection_id, inspection.id), eq(jobsTable.tenant_id, tenant.id))).limit(1);
+    if (converted) return { error: "Inspection already converted", status: 409 };
+    await reserveJobAllowance(tx, tenant.id);
 
-    const [{ seq }] = await db
+    const [{ seq }] = await tx
       .select({ seq: sql<number>`coalesce(max(seq), 0) + 1` })
       .from(jobsTable)
       .where(eq(jobsTable.tenant_id, tenant.id));
@@ -810,7 +815,7 @@ router.post("/:id/convert-to-job", async (req, res) => {
     const year = new Date().getFullYear();
     const ref  = `JC-${year}-${String(seq).padStart(4, "0")}`;
 
-    const [newJob] = await db
+    const [newJob] = await tx
       .insert(jobsTable)
       .values({
         tenant_id:            tenant.id,
@@ -832,19 +837,23 @@ router.post("/:id/convert-to-job", async (req, res) => {
       .returning();
 
     // Mark the inspection as converted
-    await db.update(jobsTable)
-      .set({ converted_job_id: newJob.id, updated_at: new Date() } as any)
+    await tx.update(jobsTable)
+      .set({ updated_at: new Date() })
       .where(eq(jobsTable.id, inspection.id));
 
-    await db.insert(jobStatusHistoryTable).values({
+    await tx.insert(jobStatusHistoryTable).values({
       job_id:    newJob.id,
       tenant_id: tenant.id,
       to_status: "new",
       note:      `Converted from inspection ${inspection.ref}`,
     });
 
-    return res.status(201).json({ job: newJob });
+    return { job: newJob };
+    });
+    if ("error" in result) return res.status(result.status!).json({ error: result.error });
+    return res.status(201).json(result);
   } catch (err) {
+    if (respondJobLimit(err, res)) return;
     console.error(err);
     return res.status(500).json({ error: "Server error" });
   }

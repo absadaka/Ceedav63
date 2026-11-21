@@ -1,15 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CreditCard, Check, ArrowRight, Receipt, CalendarClock, Loader2 } from "lucide-react";
+import { CreditCard, Check, ArrowRight, Receipt, CalendarClock, Loader2, Gauge, Clock, AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 import { getTenantSlug } from "@/lib/tenant";
 import { useAuth } from "@/hooks/useAuth";
 import { fetchWithAuth } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
+import type { BillingUsage } from "@/components/JobLimitDialog";
+
+const PENDING_KEY = "ceeda_upgrade_pending";
 const TENANT = getTenantSlug();
 const API = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -26,9 +29,9 @@ type PlanData = {
   has_annual_price: boolean;
 };
 
-function fmtDate(d?: string | null) {
+function fmtDate(d?: string | null, timezone?: string) {
   if (!d) return "—";
-  return new Date(d).toLocaleDateString("en-AE", { day: "numeric", month: "long", year: "numeric" });
+  return new Date(d).toLocaleDateString("en-AE", { day: "numeric", month: "long", year: "numeric", timeZone: timezone });
 }
 
 export default function BillingPage() {
@@ -51,10 +54,55 @@ function BillingPageInner() {
   const { toast } = useToast();
   const [interval, setInterval] = useState<"monthly" | "annual">("monthly");
 
+  // Pending checkout return: never trust the redirect, wait for server-confirmed plan.
+  const [pending, setPending] = useState<boolean>(() => {
+    const q = new URLSearchParams(window.location.search);
+    return q.has("session_id") || q.get("checkout") === "success" || q.get("upgrade") === "pending"
+      || sessionStorage.getItem(PENDING_KEY) === "1";
+  });
+
   const { data, isLoading } = useQuery({
     queryKey: ["settings", TENANT],
     queryFn: () => fetch(`${API}/api/settings?tenant=${TENANT}`).then((r) => r.json()),
     staleTime: 60_000,
+    refetchInterval: pending ? 5_000 : false,
+  });
+
+  const usageQuery = useQuery<BillingUsage>({
+    queryKey: ["billing-usage", TENANT],
+    queryFn: async () => {
+      const response = await fetchWithAuth(`${API}/api/billing/usage?tenant=${TENANT}`);
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error ?? `Unable to load usage (HTTP ${response.status}).`);
+      return payload as BillingUsage;
+    },
+    refetchInterval: pending ? 5_000 : 30_000,
+  });
+  const usage = usageQuery.data;
+
+  useEffect(() => {
+    if (pending && usage && usage.plan !== "starter" && data?.tenant?.plan && data.tenant.plan !== "starter") {
+      sessionStorage.removeItem(PENDING_KEY);
+      setPending(false);
+    }
+  }, [pending, usage, data?.tenant?.plan]);
+
+  const upgradeMutation = useMutation({
+    mutationFn: async () => {
+      const response = await fetchWithAuth(`${API}/api/billing/upgrade?tenant=${TENANT}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ plan_key: "professional", interval }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error ?? `Upgrade failed (HTTP ${response.status}).`);
+      if (!payload.url) throw new Error("The server did not return a payment confirmation link.");
+      return payload as { url: string };
+    },
+    onSuccess: ({ url }) => {
+      sessionStorage.setItem(PENDING_KEY, "1");
+      window.location.assign(url);
+    },
   });
 
   const { data: plansData, isLoading: plansLoading } = useQuery<{ plans: PlanData[] }>({
@@ -168,11 +216,107 @@ function BillingPageInner() {
               className="gap-1.5 shrink-0"
               disabled={!customerId || billingMutation.isPending}
               onClick={() => billingMutation.mutate({ action: "portal" })}
+              data-testid="button-manage-billing"
             >
               <CreditCard className="w-3.5 h-3.5" />Manage billing
             </Button>
           </div>
         )}
+
+        {pending && (
+          <div className="border border-amber-200 bg-amber-50 rounded-lg p-4 flex items-start gap-3" role="status" data-testid="status-upgrade-pending">
+            <Clock className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
+            <div className="flex-1">
+              <p className="text-sm font-medium text-amber-800">Waiting for payment confirmation</p>
+              <p className="text-xs text-amber-700 mt-0.5">
+                Your plan changes once Stripe confirms the payment with our server. This page checks automatically every few seconds.
+              </p>
+            </div>
+            <Button size="sm" variant="ghost" className="shrink-0 text-amber-800" data-testid="button-dismiss-pending"
+              onClick={() => { sessionStorage.removeItem(PENDING_KEY); setPending(false); }}>
+              Dismiss
+            </Button>
+          </div>
+        )}
+
+        <div className="bg-background border border-border rounded-lg p-5 space-y-4" data-testid="card-job-usage">
+          <div className="flex items-center gap-2">
+            <Gauge className="w-4 h-4 text-muted-foreground" />
+            <h2 className="text-sm font-semibold text-foreground">Jobs this month</h2>
+          </div>
+          {usageQuery.isLoading ? (
+            <div className="space-y-2"><Skeleton className="h-4 w-40" /><Skeleton className="h-2 w-full" /></div>
+          ) : usageQuery.isError ? (
+            <div className="flex items-center justify-between gap-3" data-testid="error-job-usage">
+              <p className="text-xs text-destructive flex items-center gap-1.5">
+                <AlertCircle className="w-3.5 h-3.5" />{(usageQuery.error as Error).message}
+              </p>
+              <Button size="sm" variant="outline" onClick={() => usageQuery.refetch()} data-testid="button-retry-usage">Retry</Button>
+            </div>
+          ) : usage ? (
+            usage.limit === null ? (
+              <p className="text-sm text-muted-foreground" data-testid="text-usage-unlimited">
+                <span className="font-semibold text-foreground">{usage.used}</span> jobs created. Your plan has no monthly job limit.
+              </p>
+            ) : (
+              <>
+                <div className="flex items-baseline justify-between">
+                  <p className="text-sm text-foreground" data-testid="text-usage-count">
+                    <span className="text-xl font-bold tabular-nums">{usage.used}</span>
+                    <span className="text-muted-foreground"> / {usage.limit} jobs</span>
+                  </p>
+                  <p className="text-xs text-muted-foreground" data-testid="text-usage-remaining">
+                    {usage.remaining ?? Math.max(0, usage.limit - usage.used)} remaining
+                  </p>
+                </div>
+                <div
+                  className="h-2 rounded-full bg-muted overflow-hidden"
+                  role="progressbar" aria-label="Monthly jobs used"
+                  aria-valuemin={0} aria-valuemax={usage.limit} aria-valuenow={usage.used}
+                  data-testid="meter-job-usage"
+                >
+                  <div
+                    className={cn("h-full rounded-full transition-all",
+                      !usage.can_create ? "bg-destructive" : usage.used / usage.limit >= 0.8 ? "bg-amber-500" : "bg-primary")}
+                    style={{ width: `${Math.min(100, (usage.used / usage.limit) * 100)}%` }}
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground flex items-center gap-1" data-testid="text-usage-resets">
+                  <CalendarClock className="w-3.5 h-3.5" />Allowance resets on {fmtDate(usage.resets_at, usage.timezone)}
+                </p>
+                {!usage.can_create && (
+                  <p className="text-xs text-destructive" data-testid="text-usage-limit-reached">
+                    Monthly limit reached. Existing jobs and Express work remain accessible; new jobs need an upgrade or the next reset.
+                  </p>
+                )}
+              </>
+            )
+          ) : null}
+
+          {usage?.plan === "starter" && (
+            <div className="border-t border-border pt-4 space-y-2">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm font-medium text-foreground">Upgrade to Professional</p>
+                  <p className="text-xs text-muted-foreground">Remove the monthly job limit. Billed {interval}.</p>
+                </div>
+                <Button
+                  size="sm" className="gap-1.5 shrink-0"
+                  disabled={upgradeMutation.isPending || pending}
+                  onClick={() => upgradeMutation.mutate()}
+                  data-testid="button-upgrade-professional"
+                >
+                  {upgradeMutation.isPending ? <><Loader2 className="w-3.5 h-3.5 animate-spin" />Opening…</> : <>Upgrade<ArrowRight className="w-3.5 h-3.5" /></>}
+                </Button>
+              </div>
+              {upgradeMutation.isError && (
+                <p className="text-xs text-destructive flex items-center gap-1.5" role="alert" data-testid="error-upgrade">
+                  <AlertCircle className="w-3.5 h-3.5" />{(upgradeMutation.error as Error).message}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
 
         <div>
           <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground/60 mb-3">
@@ -184,6 +328,7 @@ function BillingPageInner() {
                 key={value}
                 type="button"
                 onClick={() => setInterval(value)}
+                data-testid={`button-interval-${value}`}
                 className={cn(
                   "rounded-md px-3 py-1.5 text-xs font-medium capitalize transition-colors",
                   interval === value ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground",
@@ -263,7 +408,11 @@ function BillingPageInner() {
                         || billingMutation.isPending
                         || (interval === "annual" ? !p.has_annual_price : !p.has_monthly_price)
                       }
-                      onClick={() => billingMutation.mutate({ action: "checkout", planKey: p.plan_key })}
+                      onClick={() =>
+                        plan === "starter" && p.plan_key === "professional"
+                          ? upgradeMutation.mutate()
+                          : billingMutation.mutate({ action: "checkout", planKey: p.plan_key })}
+                      data-testid={`button-subscribe-${p.plan_key}`}
                       className="w-full gap-1.5"
                     >
                       {isCurrent ? "Current plan" : p.plan_key === "enterprise" ? "Contact sales" : (

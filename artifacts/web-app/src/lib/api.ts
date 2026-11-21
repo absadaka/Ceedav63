@@ -38,7 +38,7 @@ export async function fetchWithAuth(
 
   // Ensure tenant slug is present in query params for API calls
   if (url.startsWith(`${API}/api/`) && !url.includes("/api/auth/") && !url.includes("/api/onboarding") && !url.includes("/api/tenants/") && !url.includes("/api/plans") && !url.includes("/api/healthz") && !url.includes("/api/stripe/")) {
-    const urlObj = new URL(url);
+    const urlObj = new URL(url, window.location.origin);
     if (!urlObj.searchParams.has("tenant")) {
       const tenantSlug = session?.tenantSlug || urlObj.searchParams.get("tenant");
       if (tenantSlug) {
@@ -62,7 +62,7 @@ export function apiUrl(
   tenantSlug?: string,
   query?: Record<string, string>
 ): string {
-  const url = new URL(`${API}${endpoint}`);
+  const url = new URL(`${API}${endpoint}`, window.location.origin);
   if (tenantSlug) {
     url.searchParams.set("tenant", tenantSlug);
   }

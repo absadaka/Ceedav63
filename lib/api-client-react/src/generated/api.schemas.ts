@@ -5,6 +5,38 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type ProfessionalUpgradeInputPlanKey = typeof ProfessionalUpgradeInputPlanKey[keyof typeof ProfessionalUpgradeInputPlanKey];
+
+
+export const ProfessionalUpgradeInputPlanKey = {
+  professional: 'professional',
+} as const;
+
+export type ProfessionalUpgradeInputInterval = typeof ProfessionalUpgradeInputInterval[keyof typeof ProfessionalUpgradeInputInterval];
+
+
+export const ProfessionalUpgradeInputInterval = {
+  monthly: 'monthly',
+  annual: 'annual',
+} as const;
+
+export interface ProfessionalUpgradeInput {
+  plan_key: ProfessionalUpgradeInputPlanKey;
+  interval: ProfessionalUpgradeInputInterval;
+}
+
+export interface MonthlyJobUsage {
+  plan: string;
+  /** @nullable */
+  limit: number | null;
+  used: number;
+  /** @nullable */
+  remaining: number | null;
+  resets_at: string;
+  timezone: string;
+  can_create: boolean;
+}
+
 export type PricingFeatureIcon = typeof PricingFeatureIcon[keyof typeof PricingFeatureIcon];
 
 
@@ -408,6 +440,10 @@ export interface JobCheckInInput {
 export interface HealthStatus {
   status: string;
 }
+
+export type StartProfessionalUpgrade200 = {
+  url: string;
+};
 
 export type GetJobCompletionReportParams = {
 tenant: string;

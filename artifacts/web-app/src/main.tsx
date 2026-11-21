@@ -82,10 +82,26 @@ window.fetch = async (input, init) => {
     if (slug) urlObj.searchParams.set("tenant", slug);
   }
 
-  return _origFetch(urlObj.toString(), {
+  const response = await _origFetch(urlObj.toString(), {
     ...init,
     headers,
   });
+
+  // Starter plan monthly job limit: notify the global dialog, return the
+  // original response untouched so callers keep their own error handling.
+  if (response.status === 402) {
+    response
+      .clone()
+      .json()
+      .then((payload: unknown) => {
+        if (payload && typeof payload === "object" && (payload as { code?: string }).code === "job_limit_reached") {
+          window.dispatchEvent(new CustomEvent("ceeda-job-limit", { detail: payload }));
+        }
+      })
+      .catch(() => {});
+  }
+
+  return response;
 };
 
 createRoot(document.getElementById("root")!).render(<AppErrorBoundary><App /></AppErrorBoundary>);

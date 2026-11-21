@@ -16,5 +16,7 @@ if (!isRelative && !isSameOrigin) return false;
 
 **How to apply:** Any time `window.fetch` is patched to add auth headers — always handle both relative and absolute URLs.
 
+Shared API helpers also receive relative URLs. Resolve them with an explicit browser-origin base before adding query parameters; a one-argument URL constructor rejects relative paths and prevents requests from being sent.
+
 ## Session key note
 localStorage session key is intentionally kept as `ceeda_session` (not renamed during rebrand to ceer>). Changing it would invalidate all existing user sessions.
