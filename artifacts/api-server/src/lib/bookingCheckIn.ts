@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { bookingsTable, bookingActivityTable, jobsTable, quotationsTable, jobStatusHistoryTable } from "@workspace/db";
 import { retryOnSeqConflict, withTenantSeqLock } from "./seqInsert";
 import { MileageError } from "./jobMileage";
+import { reserveJobAllowance } from "./jobAllowance";
 
 export function checkInBooking(tenantId: string, bookingId: string, actor: { id: string; name: string }) {
   return retryOnSeqConflict(() => withTenantSeqLock(tenantId, async tx => {
@@ -12,6 +13,7 @@ export function checkInBooking(tenantId: string, bookingId: string, actor: { id:
       throw new MileageError("Only pending, confirmed or already checked-in bookings can be checked in.");
     let [job] = await tx.select().from(jobsTable).where(and(eq(jobsTable.booking_id, bookingId), eq(jobsTable.tenant_id, tenantId)));
     if (!job) {
+      await reserveJobAllowance(tx, tenantId);
       const type = booking.booking_type === "inspection" ? "quick_repair" : booking.booking_type || "service_job";
       if (!["service_job", "quick_repair"].includes(type)) throw new MileageError("Choose a supported booking type first.");
       const [{ seq }] = await tx.select({ seq: sql<number>`cast(coalesce(max(seq),0)+1 as int)` }).from(jobsTable).where(eq(jobsTable.tenant_id, tenantId));

@@ -11,6 +11,37 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /billing/usage:
+    get:
+      operationId: getMonthlyJobUsage
+      responses:
+        "200":
+          description: Monthly job allowance in the workshop timezone
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MonthlyJobUsage" }
+  /billing/upgrade:
+    post:
+      operationId: startProfessionalUpgrade
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProfessionalUpgradeInput" }
+      responses:
+        "200":
+          description: Stripe-hosted payment confirmation; access changes only after verified payment
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url]
+                properties:
+                  url: { type: string }
+        "403":
+          description: Only the workshop owner can upgrade
+        "409":
+          description: Price or subscription is not configured for upgrade
   /pricing-content:
     get:
       operationId: getPublicPricingContent
@@ -625,6 +656,23 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    ProfessionalUpgradeInput:
+      type: object
+      required: [plan_key, interval]
+      properties:
+        plan_key: { type: string, enum: [professional] }
+        interval: { type: string, enum: [monthly, annual] }
+    MonthlyJobUsage:
+      type: object
+      required: [plan, limit, used, remaining, resets_at, timezone, can_create]
+      properties:
+        plan: { type: string }
+        limit: { type: [integer, "null"] }
+        used: { type: integer }
+        remaining: { type: [integer, "null"] }
+        resets_at: { type: string, format: date-time }
+        timezone: { type: string }
+        can_create: { type: boolean }
     PricingFeature:
       type: object
       required: [text, icon]

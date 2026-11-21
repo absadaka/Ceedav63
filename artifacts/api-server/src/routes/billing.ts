@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { db, planCatalogTable, tenantsTable } from "@workspace/db";
 import { getUncachableStripeClient } from "../services/stripeClient.js";
 import type { AuthRequest } from "../middleware/requireTenant.js";
+import { getJobUsage } from "../lib/jobAllowance";
 
 const router = Router();
 const BILLING_ROLES = new Set(["owner"]);
@@ -44,7 +45,12 @@ function invoiceSubscriptionId(invoice: any): string | null {
 }
 
 /* POST /billing/checkout — start a recurring SaaS subscription */
-router.post("/billing/checkout", async (req: AuthRequest, res) => {
+router.get("/billing/usage", async (req: AuthRequest, res) => {
+  if (!req.tenant?.id) return res.status(401).json({ error: "Sign in required." });
+  return res.json(await getJobUsage(req.tenant.id));
+});
+
+router.post(["/billing/checkout", "/billing/upgrade"], async (req: AuthRequest, res) => {
   if (!assertOwner(req, res)) return;
 
   const planKey = typeof req.body?.plan_key === "string" ? req.body.plan_key.trim() : "";
@@ -57,7 +63,9 @@ router.post("/billing/checkout", async (req: AuthRequest, res) => {
   const tenant = await getTenantForRequest(req);
   if (!tenant) return res.status(404).json({ error: "Tenant not found." });
 
-  if (subscriptionIsOpen(tenant.stripe_subscription_status)) {
+  const upgrading = req.path === "/billing/upgrade";
+  if (upgrading && planKey !== "professional") return res.status(400).json({ error: "Choose Professional to unlock unlimited jobs." });
+  if (subscriptionIsOpen(tenant.stripe_subscription_status) && !upgrading) {
     return res.status(409).json({
       error: "This workspace already has a subscription. Use Manage billing to change it.",
     });
@@ -85,6 +93,37 @@ router.post("/billing/checkout", async (req: AuthRequest, res) => {
   try {
     const stripe = await getUncachableStripeClient();
     let customerId = tenant.stripe_customer_id;
+    if (upgrading && tenant.stripe_subscription_id && subscriptionIsOpen(tenant.stripe_subscription_status)) {
+      if (!customerId) return res.status(409).json({ error: "Billing customer is missing. Please contact support." });
+      const subscription = await stripe.subscriptions.retrieve(tenant.stripe_subscription_id);
+      if (subscription.items.data.length !== 1) return res.status(409).json({ error: "This subscription needs a manual billing review before upgrading." });
+      const price = await stripe.prices.retrieve(priceId);
+      const productId = typeof price.product === "string" ? price.product : price.product.id;
+      const configuration = await stripe.billingPortal.configurations.create({
+        features: {
+          subscription_update: {
+            enabled: true,
+            default_allowed_updates: ["price"],
+            proration_behavior: "always_invoice",
+            products: [{ product: productId, prices: [priceId] }],
+          },
+        },
+      }, { idempotencyKey: `ceeda-upgrade-confirm-${priceId}` });
+      const session = await stripe.billingPortal.sessions.create({
+        customer: customerId,
+        configuration: configuration.id,
+        return_url: `${siteUrl()}/settings/billing?tenant=${encodeURIComponent(tenant.slug)}`,
+        flow_data: {
+          type: "subscription_update_confirm",
+          subscription_update_confirm: {
+            subscription: subscription.id,
+            items: [{ id: subscription.items.data[0].id, price: priceId, quantity: 1 }],
+          },
+          after_completion: { type: "redirect", redirect: { return_url: `${siteUrl()}/settings/billing?tenant=${encodeURIComponent(tenant.slug)}&checkout=success` } },
+        },
+      });
+      return res.json({ url: session.url });
+    }
 
     if (!customerId) {
       const customer = await stripe.customers.create({

@@ -11,6 +11,7 @@ import { sendWhatsApp, bookingConfirmationSmsBody, isEventEnabled } from "../ser
 import { notifyCustomerEvent } from "../services/customerEmails.js";
 import { buildCustomerWhatsApp } from "../services/customerWhatsAppTemplates.js";
 import { checkInBooking } from "../lib/bookingCheckIn";
+import { respondJobLimit } from "../lib/jobAllowance";
 import { MileageError } from "../lib/jobMileage";
 
 const router = Router();
@@ -469,6 +470,7 @@ router.post("/:id/status", async (req, res) => {
 
     res.json({ booking, emailSent: emailResult?.success ?? false });
   } catch (e: any) {
+    if (respondJobLimit(e, res)) return;
     console.error("POST /bookings/:id/status", e);
     res.status(500).json({ error: e.message });
   }

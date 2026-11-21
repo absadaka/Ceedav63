@@ -11,6 +11,7 @@ import { getSession } from "@/hooks/useAuth";
 import TechnicianWorkspace from "@/components/TechnicianWorkspace";
 import { canAccess, type ModuleKey } from "@/lib/permissions";
 import { recordPublicWebsiteVisit } from "@/lib/websiteVisitor";
+import JobLimitDialog from "@/components/JobLimitDialog";
 
 /* ─── Lazy page imports ───────────────────────────────────────────────────────
    Every page is its own dynamic chunk. The browser only downloads what the
@@ -341,6 +342,7 @@ function App() {
       <TooltipProvider>
         <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
           <AppRouter />
+          <JobLimitDialog />
         </WouterRouter>
         <Toaster position="bottom-right" richColors />
       </TooltipProvider>

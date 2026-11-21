@@ -8,6 +8,27 @@
 import * as zod from 'zod';
 
 
+export const GetMonthlyJobUsageResponse = zod.object({
+  "plan": zod.string(),
+  "limit": zod.int().nullable(),
+  "used": zod.int(),
+  "remaining": zod.int().nullable(),
+  "resets_at": zod.date(),
+  "timezone": zod.string(),
+  "can_create": zod.boolean()
+})
+
+
+export const StartProfessionalUpgradeBody = zod.object({
+  "plan_key": zod.enum(['professional']),
+  "interval": zod.enum(['monthly', 'annual'])
+})
+
+export const StartProfessionalUpgradeResponse = zod.object({
+  "url": zod.string()
+})
+
+
 export const getPublicPricingContentResponseSharedFeaturesItemTextMax = 200;
 
 export const getPublicPricingContentResponseSharedFeaturesMax = 100;

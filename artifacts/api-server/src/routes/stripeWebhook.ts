@@ -6,8 +6,6 @@ import {
   jobsTable,
   quotationsTable,
   quoteAdvancePaymentsTable,
-  tenantsTable,
-  planCatalogTable,
 } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import {
@@ -16,6 +14,7 @@ import {
 } from "../services/stripeClient.js";
 import { queueStripeAlerts } from "../services/slackStripeAlerts.js";
 import { drainSlackAlerts } from "../services/slackAlerts.js";
+import { syncSubscriptionEntitlement } from "../services/subscriptionEntitlement";
 
 export async function handleStripeWebhook(req: Request, res: Response) {
   try {
@@ -50,26 +49,8 @@ export async function handleStripeWebhook(req: Request, res: Response) {
         const subscriptionId = typeof session.subscription === "string"
           ? session.subscription
           : session.subscription?.id;
-        const planKey = session.metadata.plan_key;
         if (subscriptionId) {
-          const [plan] = planKey
-            ? await db.select({ plan_key: planCatalogTable.plan_key })
-              .from(planCatalogTable)
-              .where(eq(planCatalogTable.plan_key, planKey))
-              .limit(1)
-            : [null];
-
-          await db.update(tenantsTable).set({
-            ...(plan ? { plan: plan.plan_key } : {}),
-            stripe_customer_id: typeof session.customer === "string" ? session.customer : undefined,
-            stripe_subscription_id: subscriptionId,
-            stripe_subscription_status: "active",
-            stripe_cancel_at_period_end: false,
-            stripe_current_period_end: null,
-            status: "active",
-            trial_ends_at: null,
-            updated_at: new Date(),
-          }).where(eq(tenantsTable.id, tenantId));
+          await syncSubscriptionEntitlement(stripe, subscriptionId, tenantId);
           console.log(`[stripe-webhook] Tenant ${tenantId} subscription checkout completed`);
         }
       } else if (metaType === "advance_payment" && session.payment_status === "paid") {
@@ -162,51 +143,12 @@ export async function handleStripeWebhook(req: Request, res: Response) {
       || event.type === "customer.subscription.deleted"
     ) {
       const subscription: any = event.data.object;
-      const tenantId = subscription.metadata?.tenant_id;
-      const subscriptionId = subscription.id;
-      const [tenant] = tenantId
-        ? await db.select({ id: tenantsTable.id }).from(tenantsTable)
-          .where(eq(tenantsTable.id, tenantId)).limit(1)
-        : await db.select({ id: tenantsTable.id }).from(tenantsTable)
-          .where(eq(tenantsTable.stripe_subscription_id, subscriptionId)).limit(1);
-
-      if (tenant) {
-        const stripeStatus = event.type === "customer.subscription.deleted"
-          ? "canceled"
-          : subscription.status;
-        const status = tenantStatusForSubscription(stripeStatus);
-        const planKey = subscription.metadata?.plan_key;
-        const [plan] = planKey
-          ? await db.select({ plan_key: planCatalogTable.plan_key })
-            .from(planCatalogTable)
-            .where(eq(planCatalogTable.plan_key, planKey))
-            .limit(1)
-          : [null];
-
-        await db.update(tenantsTable).set({
-          ...(plan ? { plan: plan.plan_key } : {}),
-          stripe_customer_id: typeof subscription.customer === "string"
-            ? subscription.customer
-            : undefined,
-          stripe_subscription_id: subscriptionId,
-          stripe_subscription_status: stripeStatus,
-          stripe_cancel_at_period_end: Boolean(subscription.cancel_at_period_end),
-          stripe_current_period_end: subscription.current_period_end
-            ? new Date(subscription.current_period_end * 1000)
-            : null,
-          status,
-          updated_at: new Date(),
-        }).where(eq(tenantsTable.id, tenant.id));
-      }
+      await syncSubscriptionEntitlement(stripe, subscription.id, subscription.metadata?.tenant_id);
     } else if (event.type === "invoice.paid" || event.type === "invoice.payment_failed") {
       const invoice: any = event.data.object;
       const subscriptionId = invoiceSubscriptionId(invoice);
       if (subscriptionId) {
-        await db.update(tenantsTable).set({
-          status: event.type === "invoice.paid" ? "active" : "past_due",
-          stripe_subscription_status: event.type === "invoice.paid" ? "active" : "past_due",
-          updated_at: new Date(),
-        }).where(eq(tenantsTable.stripe_subscription_id, subscriptionId));
+        await syncSubscriptionEntitlement(stripe, subscriptionId);
       }
     }
 
@@ -224,12 +166,4 @@ function invoiceSubscriptionId(invoice: any): string | null {
   return invoice.parent?.subscription_details?.subscription
     ?? invoice.parent?.subscription_details?.subscription_item
     ?? null;
-}
-
-function tenantStatusForSubscription(status: string): "trial" | "active" | "past_due" | "suspended" | "cancelled" {
-  if (status === "trialing") return "trial";
-  if (status === "active") return "active";
-  if (status === "paused") return "suspended";
-  if (status === "canceled" || status === "incomplete_expired") return "cancelled";
-  return "past_due";
 }

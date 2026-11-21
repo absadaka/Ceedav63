@@ -5,6 +5,7 @@ import { CreateJobComebackBody } from "@workspace/api-zod";
 import type { AuthRequest } from "../middleware/requireTenant.js";
 import { retryOnSeqConflict, withTenantSeqLock } from "../lib/seqInsert.js";
 import { JobTransitionBlocked, parseComebackLink, requireComeback } from "../lib/jobTransitionPolicy.js";
+import { reserveJobAllowance, respondJobLimit } from "../lib/jobAllowance";
 
 const router = Router();
 router.post("/:id/comeback", async (req: AuthRequest, res) => {
@@ -32,6 +33,7 @@ router.post("/:id/comeback", async (req: AuthRequest, res) => {
       }
       const [{ seq }] = await tx.select({ seq: sql<number>`cast(coalesce(max(seq), 0) + 1 as int)` })
         .from(jobsTable).where(eq(jobsTable.tenant_id, tenantId));
+      await reserveJobAllowance(tx, tenantId);
       const [created] = await tx.insert(jobsTable).values({
         tenant_id: tenantId, seq, ref: `JC-${new Date().getFullYear()}-${String(seq).padStart(4, "0")}`,
         type: "service_job", status: "new", priority: "normal",
@@ -54,6 +56,7 @@ router.post("/:id/comeback", async (req: AuthRequest, res) => {
     }));
     res.status(201).json({ job });
   } catch (error) {
+    if (respondJobLimit(error, res)) return;
     if (error instanceof JobTransitionBlocked) { res.status(error.status).json({ error: error.message, code: error.code }); return; }
     req.log.error({ err: error }, "Could not create comeback");
     res.status(500).json({ error: "Could not create comeback. Please retry." });

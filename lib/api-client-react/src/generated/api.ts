@@ -59,11 +59,13 @@ import type {
   JobStageInput,
   ListWorkspaceJobs200,
   ListWorkspaceJobsParams,
+  MonthlyJobUsage,
   PrepareCheckInUpload200,
   PrepareCheckInUploadParams,
   PreviewCompletionReportBody,
   PreviewCompletionReportParams,
   PricingContent,
+  ProfessionalUpgradeInput,
   ReadReportEvidenceParams,
   ReserveReportEvidence200,
   ReserveReportEvidenceBody,
@@ -74,6 +76,7 @@ import type {
   ShareCompletionReport200,
   ShareCompletionReportBody,
   ShareCompletionReportParams,
+  StartProfessionalUpgrade200,
   UpdateJobDetailsParams,
   UpdateJobStageParams,
   WebsiteVisitorInput
@@ -105,6 +108,159 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getGetMonthlyJobUsageUrl = () => {
+
+
+
+
+  return `/api/billing/usage`
+}
+
+export const getMonthlyJobUsage = async ( options?: Parameters<typeof customFetch>[1]): Promise<MonthlyJobUsage> => {
+
+  return customFetch<MonthlyJobUsage>(getGetMonthlyJobUsageUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMonthlyJobUsageQueryKey = () => {
+    return [
+    `/api/billing/usage`
+    ] as const;
+    }
+
+
+export const getGetMonthlyJobUsageQueryOptions = <TData = Awaited<ReturnType<typeof getMonthlyJobUsage>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getMonthlyJobUsage>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMonthlyJobUsageQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMonthlyJobUsage>>> = ({ signal }) => getMonthlyJobUsage({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMonthlyJobUsage>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetMonthlyJobUsageQueryResult = NonNullable<Awaited<ReturnType<typeof getMonthlyJobUsage>>>
+export type GetMonthlyJobUsageQueryError = ErrorType<unknown>
+
+
+
+export function useGetMonthlyJobUsage<TData = Awaited<ReturnType<typeof getMonthlyJobUsage>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getMonthlyJobUsage>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetMonthlyJobUsageQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getStartProfessionalUpgradeUrl = () => {
+
+
+
+
+  return `/api/billing/upgrade`
+}
+
+export const startProfessionalUpgrade = async (professionalUpgradeInput: ProfessionalUpgradeInput, options?: Parameters<typeof customFetch>[1]): Promise<StartProfessionalUpgrade200> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<StartProfessionalUpgrade200>(getStartProfessionalUpgradeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(professionalUpgradeInput)
+  }
+);}
+
+
+
+
+
+export const getStartProfessionalUpgradeMutationKey = () => ['startProfessionalUpgrade'] as const;
+
+export const getStartProfessionalUpgradeMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startProfessionalUpgrade>>, TError,StartProfessionalUpgradeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startProfessionalUpgrade>>, TError,StartProfessionalUpgradeMutationVariables, TContext> => {
+
+const mutationKey = getStartProfessionalUpgradeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startProfessionalUpgrade>>, StartProfessionalUpgradeMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  startProfessionalUpgrade(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartProfessionalUpgradeMutationResult = NonNullable<Awaited<ReturnType<typeof startProfessionalUpgrade>>>
+    export type StartProfessionalUpgradeMutationBody = BodyType<ProfessionalUpgradeInput>
+    export type StartProfessionalUpgradeMutationError = ErrorType<void>
+    export type StartProfessionalUpgradeMutationVariables = {data: BodyType<ProfessionalUpgradeInput>}
+
+    export const useStartProfessionalUpgrade = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startProfessionalUpgrade>>, TError,StartProfessionalUpgradeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof startProfessionalUpgrade>>,
+        TError,
+        StartProfessionalUpgradeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getStartProfessionalUpgradeMutationOptions(options));
+    }
 
 export const getGetPublicPricingContentUrl = () => {
 

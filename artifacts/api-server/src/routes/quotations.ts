@@ -10,6 +10,7 @@ import {
 } from "@workspace/db";
 import { getCachedTenantBySlug } from "../lib/authCache.js";
 import { retryOnSeqConflict, withTenantSeqLock } from "../lib/seqInsert.js";
+import { reserveJobAllowance, respondJobLimit } from "../lib/jobAllowance";
 import { quoteAdvancePaymentsTable } from "@workspace/db";
 import { syncDraftInvoicesForQuotation } from "./invoices.js";
 import { sendEmail, quotationEmailHtml, generateQuoteActionToken, verifyQuoteActionToken, quoteActionResultHtml, absoluteAssetUrl } from "../services/email.js";
@@ -1452,21 +1453,23 @@ router.post("/:id/convert", async (req, res) => {
     const tenant = await resolveTenant(slug);
     if (!tenant) return res.status(404).json({ error: "Tenant not found" });
 
-    const [qt] = await db
+    const result = await withTenantSeqLock(tenant.id, async tx => {
+    const [qt] = await tx
       .select().from(quotationsTable)
       .where(and(eq(quotationsTable.id, req.params.id), eq(quotationsTable.tenant_id, tenant.id)))
       .limit(1);
-    if (!qt) return res.status(404).json({ error: "Quotation not found" });
-    if (qt.status !== "approved") return res.status(400).json({ error: "Only approved quotations can be converted to jobs" });
-    if (qt.converted_job_id) return res.status(400).json({ error: "Already converted", job_id: qt.converted_job_id });
+    if (!qt) return { error: "Quotation not found", status: 404 };
+    if (qt.status !== "approved") return { error: "Only approved quotations can be converted to jobs", status: 400 };
+    if (qt.converted_job_id) return { error: "Already converted", status: 400, job_id: qt.converted_job_id };
+    await reserveJobAllowance(tx, tenant.id);
 
     // Fetch line items to copy as job parts
-    const lines = await db
+    const lines = await tx
       .select().from(quoteLineItemsTable)
       .where(eq(quoteLineItemsTable.quotation_id, qt.id));
 
     // Generate job ref
-    const [{ seq }] = await db
+    const [{ seq }] = await tx
       .select({ seq: sql<number>`cast(coalesce(max(seq), 0) + 1 as int)` })
       .from(jobsTable)
       .where(eq(jobsTable.tenant_id, tenant.id));
@@ -1476,7 +1479,7 @@ router.post("/:id/convert", async (req, res) => {
 
     const { priority = "normal", bay, customer_concern, technician_id } = req.body;
 
-    const [job] = await db
+    const [job] = await tx
       .insert(jobsTable)
       .values({
         tenant_id:        tenant.id,
@@ -1497,13 +1500,17 @@ router.post("/:id/convert", async (req, res) => {
       .returning();
 
     // Mark quotation as converted
-    await db
+    await tx
       .update(quotationsTable)
       .set({ converted_job_id: job.id, updated_at: new Date() })
       .where(eq(quotationsTable.id, qt.id));
 
-    res.status(201).json({ job, quotation_ref: qt.ref });
+    return { job, quotation_ref: qt.ref };
+    });
+    if ("error" in result) return res.status(result.status!).json({ error: result.error, job_id: result.job_id });
+    res.status(201).json(result);
   } catch (e: any) {
+    if (respondJobLimit(e, res)) return;
     console.error("POST /quotations/:id/convert", e);
     res.status(500).json({ error: e.message });
   }
