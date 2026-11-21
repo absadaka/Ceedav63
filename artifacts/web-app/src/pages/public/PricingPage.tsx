@@ -60,8 +60,8 @@ async function fetchContent(): Promise<PricingContent> {
 }
 
 export default function PricingPage() {
-  const plansQ = useQuery({ queryKey: ["public-plans"], queryFn: fetchPlans, staleTime: 0, refetchInterval: 30_000 });
-  const contentQ = useQuery({ queryKey: ["public-pricing-content"], queryFn: fetchContent, staleTime: 0, refetchInterval: 30_000 });
+  const plansQ = useQuery({ queryKey: ["public-plans"], queryFn: fetchPlans, staleTime: 30_000, refetchInterval: 30_000 });
+  const contentQ = useQuery({ queryKey: ["public-pricing-content"], queryFn: fetchContent, staleTime: 30_000, refetchInterval: 30_000 });
   const data = plansQ.data;
   const isLoading = plansQ.isLoading || contentQ.isLoading;
   const isError = plansQ.isError || contentQ.isError;

@@ -13,6 +13,7 @@ import { sendPlatformEmail, adminInviteEmailHtml } from "../services/email";
 import { listApolloContactStages, syncApolloDemoRequest, updateApolloContactStage } from "../services/apolloDemo";
 import { readPricingContent, savePricingContent } from "../lib/pricingContent";
 import { UpdatePricingContentBody } from "@workspace/api-zod";
+import { pricingReadCache } from "../lib/pricingReadCache";
 
 const router = Router();
 
@@ -146,7 +147,12 @@ function resolveAdminUser(req: any) {
   return req.headers["x-admin-user"] ?? "platform-admin";
 }
 
+const verifiedAdminRequests = new WeakSet<object>();
+
 async function requirePlatformAdmin(req: any, res: any, next: any) {
+  // The router guard and individual routes both invoke this middleware.
+  // Reuse verification only within this exact request, never across sessions.
+  if (verifiedAdminRequests.has(req)) return next();
   const sessionToken = req.cookies?.[ADMIN_SESSION_COOKIE] as string | undefined;
   if (!sessionToken) return res.status(401).json({ error: "Not authenticated." });
 
@@ -173,6 +179,7 @@ async function requirePlatformAdmin(req: any, res: any, next: any) {
   }
 
   req.adminUser = user;
+  verifiedAdminRequests.add(req);
   next();
 }
 
@@ -1253,21 +1260,20 @@ router.post("/admin/plans", requirePlatformAdmin, async (req: any, res) => {
     sort_order:    Number(maxOrder) + 1,
   }).returning();
 
+  pricingReadCache.clear();
   return res.status(201).json({ plan: { ...plan, features: plan.features as string[] } });
 });
 
 /* ─── GET /admin/plans — list all plans ─────────────────────────────── */
 router.get("/admin/plans", requirePlatformAdmin, async (_req, res) => {
-  const plans = await db
+  const [plans, tenantCounts] = await Promise.all([db
     .select()
     .from(planCatalogTable)
-    .orderBy(asc(planCatalogTable.sort_order));
-
-  const tenantCounts = await db
+    .orderBy(asc(planCatalogTable.sort_order)), db
     .select({ plan: tenantsTable.plan, cnt: count() })
     .from(tenantsTable)
     .where(isNull(tenantsTable.deleted_at))
-    .groupBy(tenantsTable.plan);
+    .groupBy(tenantsTable.plan)]);
 
   const countMap: Record<string, number> = {};
   for (const r of tenantCounts) countMap[r.plan] = Number(r.cnt);
@@ -1305,6 +1311,7 @@ router.post("/admin/plans/reorder", requirePlatformAdmin, async (req: any, res) 
     }
   });
 
+  pricingReadCache.clear();
   return res.json({ ok: true });
 });
 
@@ -1334,6 +1341,7 @@ router.put("/admin/plans/:id", requirePlatformAdmin, async (req: any, res) => {
     .returning();
 
   if (!updated) return res.status(404).json({ error: "Plan not found" });
+  pricingReadCache.clear();
   return res.json({ plan: { ...updated, features: updated.features as string[] } });
 });
 
