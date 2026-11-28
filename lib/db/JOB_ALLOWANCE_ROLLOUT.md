@@ -1,9 +1,11 @@
 # Starter job allowance
 
-Review and apply `migrations/0016_job_usage_calendar_month.sql` in ONE transaction
-to the external production Supabase database with authorization before publishing
-the calendar-month fix. Production read-only inspection confirmed that the usage
-table is missing. No production changes have been made for this fix.
+The user-authorized `migrations/0016_job_usage_calendar_month.sql` repair has been
+applied in ONE transaction to the external production Supabase database. Before
+the write, isolation from development and the missing usage table were confirmed.
+After commit, the DATE month key, composite primary key, tenant foreign key and
+nonnegative count constraint were verified. No customer records or subscriptions
+were changed. The corrected application code still needs to be published.
 Publishing does not migrate external Supabase databases.
 
 This migration creates a missing table or converts the original timestamptz key
