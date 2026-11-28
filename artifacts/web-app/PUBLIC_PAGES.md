@@ -1,5 +1,19 @@
 # Public pages: shared header and footer
 
+## Search discovery sources
+
+`mountBlog()` in `blogServer.ts` handles `/robots.txt` and `/sitemap.xml`
+before marketing static files or the SPA catch-all. The active robots source
+is `blog/pages/robots.txt.ts`. The sitemap starts with
+`blog/pages/sitemap.xml.ts` and its authoritative indexable public page list,
+`STATIC_PAGES` in `blog/lib/site.ts`; `blogRuntime.ts` refreshes the blog entries
+from the published catalog. Copies in `public/` are fallback assets, not the
+served policy. Test the mounted routes, not just those copies.
+
+`/register` is indexable and included in the sitemap. `/auth` and its subroutes
+must remain crawlable to expose the server-rendered `noindex, follow` metadata,
+but must not appear in the sitemap.
+
 Every public surface (home, features, pricing, demo, legal, blog index, blog
 categories, blog articles, blog About, dev draft previews) uses ONE header/footer:
 

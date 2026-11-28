@@ -9,7 +9,7 @@
     "chrome:build": "CHROME_SSR=1 vite build --config vite.chrome.config.ts && vite build --config vite.chrome.config.ts",
     "blog:build": "pnpm run chrome:build && BLOG_INCLUDE_DRAFTS=0 astro build --config astro.config.mjs",
     "blog:build:preview": "pnpm run chrome:build && BLOG_INCLUDE_DRAFTS=1 astro build --config astro.config.mjs",
-    "test:blog": "tsx --test tests/blog-static.test.ts tests/blog-runtime.test.ts tests/public-chrome.test.ts",
+    "test:blog": "tsx --test tests/blog-static.test.ts tests/blog-runtime.test.ts tests/public-chrome.test.ts tests/discovery-policy.test.ts",
     "start": "NODE_ENV=production tsx server.ts",
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "typecheck": "tsc -p tsconfig.json --noEmit"
