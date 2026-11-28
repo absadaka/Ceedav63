@@ -530,25 +530,6 @@ const PAGE_BODY: Record<string, string> = {
     </main>`,
 };
 
-const PRICING_FAQ_SCHEMA = JSON.stringify({
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  mainEntity: [
-    ["Can I switch plans anytime?", "Yes. Upgrade or downgrade from billing settings. Changes take effect at the next billing cycle."],
-    ["Is there a setup fee?", "No. Get started in under 5 minutes. No setup fee, no contracts."],
-    ["What payment methods do you accept?", "All major cards via Stripe. Bank transfer available on Enterprise."],
-    ["Can I export my data?", "Anytime. Export clients, bookings, and invoices as CSV."],
-    ["Is my data secure?", "Encrypted in transit and at rest. ISO 27001-certified infrastructure."],
-    ["Do you support multiple locations?", "Yes, on Enterprise. Contact us for multi-location pricing."],
-    ["What's included in the free trial?", "Full access to your chosen plan for 14 days. No credit card needed."],
-    ["Can I use ceeda in Arabic?", "Arabic (RTL) support is on the roadmap. Contact us if you need it sooner."],
-  ].map(([name, text]) => ({
-    "@type": "Question",
-    name,
-    acceptedAnswer: { "@type": "Answer", text },
-  })),
-});
-
 function publicRoutePath(routePath: string): string {
   if (routePath === "/auth" || routePath.startsWith("/auth/")) return "/auth";
   if (routePath === "/register/") return "/register";
@@ -579,9 +560,6 @@ function injectMeta(html: string, routePath: string): string {
     `<meta name="twitter:title" content="${esc(meta.title)}" />`,
     `<meta name="twitter:description" content="${esc(meta.description)}" />`,
     `<meta name="twitter:image" content="${esc(meta.ogImage ?? DEFAULT_OG_IMAGE)}" />`,
-    ...(routePath === "/pricing"
-      ? [`<script type="application/ld+json" id="ld-faq-page">${PRICING_FAQ_SCHEMA}</script>`]
-      : []),
   ].join("\n    ");
 
   // Strip all hardcoded tags from index.html that we are replacing,
