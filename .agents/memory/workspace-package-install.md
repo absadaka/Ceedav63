@@ -9,8 +9,8 @@ For a pnpm monorepo artifact, the language-package helper invokes a root-level a
 
 **How to apply:** When adding a package to a workspace member, try the managed helper first, then use pnpm's filter targeting that package if the helper returns the workspace-root guard. Avoid pinning dependencies only at the root.
 
-Running pnpm installs while the technician Expo preview is active can interrupt Metro's file watcher when temporary dependency directories disappear.
+Running pnpm installs or rebuilding sibling web artifacts while the technician Expo preview is active can interrupt Metro's file watcher when watched directories disappear.
 
-**Why:** Metro scans the shared workspace node_modules tree, including transient installer directories, even when the new dependency belongs only to the API artifact.
+**Why:** Metro scans the shared workspace, including transient installer directories and generated sibling web output. Removing and recreating those directories can terminate Metro with ENOENT even when no mobile code changed.
 
-**How to apply:** After the complete install batch, if Metro reports ENOENT for a temporary dependency directory, restart its existing managed workflow once. Do not change Expo code or upgrade packages to repair this transient watcher failure.
+**How to apply:** Treat watcher failures during sibling installs/builds as environment interruptions, not evidence of a mobile regression. Finish the batch before restoring the existing mobile workflow; do not upgrade Expo packages to address this race.

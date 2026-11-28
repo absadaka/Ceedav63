@@ -37,3 +37,22 @@ Counts can be reconstructed from retained jobs after an outage, but jobs deleted
 before tracking recovers cannot be reconstructed from retained rows alone.
 
 The pricing editor separately requires `0014_pricing_content.sql`.
+
+## Production release hold
+
+The authorized `0014` and `0015` statements have been run against the confirmed
+external production target. Both tables already existed at execution, so their
+existing rows were preserved. Catalog and tenant billing records were verified
+unchanged by the migration transaction; no Stripe subscriptions were modified.
+
+The earlier timestamp/date mismatch was superseded by the calendar-month repair
+described above. Do not undo that repair or reapply timestamp semantics.
+Professional has since been activated against its verified live Stripe prices.
+The user has explicitly excluded job-limit changes from the current paid-upgrade
+work and requires a real owner upgrade test before any publishing.
+
+Isolated development API and browser verification passed the concurrent 30th/31st
+job boundary, all creation routes, existing-job access, deletion resistance,
+monthly reset, owner-only upgrade controls, failed upgrade messaging, and
+unpaid/replayed/paid entitlement handling. These results do not verify a real
+Stripe payment or authorize publishing.
