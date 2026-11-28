@@ -1,5 +1,6 @@
 import { Router } from "express";
-import { and, eq } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { and, eq, sql } from "drizzle-orm";
 import { db, planCatalogTable, tenantsTable } from "@workspace/db";
 import { getUncachableStripeClient } from "../services/stripeClient.js";
 import type { AuthRequest } from "../middleware/requireTenant.js";
@@ -132,45 +133,101 @@ router.post(["/billing/checkout", "/billing/upgrade"], async (req: AuthRequest, 
       return res.json({ url: session.url });
     }
 
-    if (!customerId) {
-      const customer = await stripe.customers.create({
-        name: tenant.name,
-        email: req.user!.email,
-        metadata: { tenant_id: tenant.id, tenant_slug: tenant.slug },
-      }, { idempotencyKey: `ceeda-billing-customer-${tenant.id}` });
-      customerId = customer.id;
-      await db.update(tenantsTable)
-        .set({ stripe_customer_id: customerId, updated_at: new Date() })
-        .where(eq(tenantsTable.id, tenant.id));
-    }
+    // A database lock, rather than a process-local mutex, also covers autoscale
+    // instances. Re-read billing state after waiting for a competing checkout.
+    const result = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"billing-checkout:" + tenant.id}))`);
+      const [current] = await tx.select().from(tenantsTable)
+        .where(eq(tenantsTable.id, tenant.id)).limit(1);
+      if (!current) return { status: 404, body: { error: "Tenant not found." } };
+      if (subscriptionIsOpen(current.stripe_subscription_status)) {
+        return { status: 409, body: { error: "This workspace already has a subscription. Use Manage billing to change it." } };
+      }
+      customerId = current.stripe_customer_id;
+      if (!customerId) {
+        const customer = await stripe.customers.create({
+          name: current.name,
+          email: req.user!.email,
+          metadata: { tenant_id: tenant.id, tenant_slug: tenant.slug },
+        }, { idempotencyKey: `ceeda-billing-customer-${tenant.id}` });
+        customerId = customer.id;
+        await tx.update(tenantsTable)
+          .set({ stripe_customer_id: customerId, updated_at: new Date() })
+          .where(eq(tenantsTable.id, tenant.id));
+      }
 
-    const returnUrl = `${siteUrl()}/settings/billing?tenant=${encodeURIComponent(tenant.slug)}`;
-    const session = await stripe.checkout.sessions.create({
-      customer: customerId,
-      mode: "subscription",
-      line_items: [{ price: priceId, quantity: 1 }],
-      allow_promotion_codes: true,
-      client_reference_id: tenant.id,
-      metadata: {
-        tenant_id: tenant.id,
-        tenant_slug: tenant.slug,
-        plan_key: plan.plan_key,
-        billing_interval: interval,
-      },
-      subscription_data: {
-        ...(subscriptionTrialEnd(tenant) ? { trial_end: subscriptionTrialEnd(tenant) } : {}),
+      const sessions = [];
+      for await (const session of stripe.checkout.sessions.list({
+        customer: customerId, limit: 100, expand: ["data.line_items"],
+      })) {
+        if (session.mode === "subscription" && session.metadata?.tenant_id === tenant.id
+          && session.client_reference_id === tenant.id) sessions.push(session);
+      }
+      // Read subscriptions AFTER sessions: a Checkout may complete while we
+      // are listing it. Expiration below fails closed if an open link completes
+      // after this check. Do not rely on the later webhook reaching our DB.
+      for await (const subscription of stripe.subscriptions.list({ customer: customerId, status: "all", limit: 100 })) {
+        if (subscriptionIsOpen(subscription.status)) {
+          return { status: 409, body: { error: "This workspace already has a subscription. Use Manage billing to change it." } };
+        }
+      }
+      if (sessions.some(session => session.status === "complete" && !session.subscription)) {
+        return { status: 409, body: { error: "A previous checkout is still processing. Please try again shortly." } };
+      }
+      const openSessions = sessions.filter(session => session.status === "open");
+      const matching = openSessions.find(session =>
+        session.metadata?.plan_key === plan.plan_key
+        && session.metadata?.billing_interval === interval
+        && session.line_items?.data.length === 1
+        && session.line_items.data[0].price?.id === priceId
+        && session.url
+        && session.expires_at > Math.floor(Date.now() / 1000));
+      // Only one payable link may remain, even when switching price or interval.
+      for (const session of openSessions) {
+        if (session.id !== matching?.id) await stripe.checkout.sessions.expire(session.id);
+      }
+      if (matching) return { status: 200, body: { url: matching.url } };
+
+      // The previous session is a durable attempt generation, not a time bucket.
+      // This stays stable across retries/restarts, but rotates after expiration.
+      // Stripe credentials isolate live/test; customer identity also scopes keys
+      // when a tenant's billing account is replaced.
+      const idempotencyKey = "ceeda-checkout-" + createHash("sha256").update(JSON.stringify([
+        tenant.id, customerId, priceId, interval, sessions[0]?.id ?? "initial",
+      ])).digest("hex");
+      const trialEnd = subscriptionTrialEnd(current);
+      const returnUrl = `${siteUrl()}/settings/billing?tenant=${encodeURIComponent(tenant.slug)}`;
+      const session = await stripe.checkout.sessions.create({
+        customer: customerId,
+        mode: "subscription",
+        line_items: [{ price: priceId, quantity: 1 }],
+        allow_promotion_codes: true,
+        client_reference_id: tenant.id,
         metadata: {
           tenant_id: tenant.id,
           tenant_slug: tenant.slug,
           plan_key: plan.plan_key,
           billing_interval: interval,
         },
-      },
-      success_url: `${returnUrl}&checkout=success`,
-      cancel_url: `${returnUrl}&checkout=cancelled`,
-    });
+        subscription_data: {
+          ...(trialEnd ? { trial_end: trialEnd } : {}),
+          metadata: {
+            tenant_id: tenant.id,
+            tenant_slug: tenant.slug,
+            plan_key: plan.plan_key,
+            billing_interval: interval,
+          },
+        },
+        success_url: `${returnUrl}&checkout=success`,
+        cancel_url: `${returnUrl}&checkout=cancelled`,
+      }, { idempotencyKey });
+      if (!session.url || session.status !== "open") {
+        throw new Error("Stripe did not return an open checkout session.");
+      }
 
-    return res.json({ url: session.url });
+      return { status: 200, body: { url: session.url } };
+    });
+    return res.status(result.status).json(result.body);
   } catch (err: any) {
     console.error("[billing] Failed to create subscription checkout:", err.message);
     return res.status(502).json({ error: "Unable to start Stripe checkout right now." });

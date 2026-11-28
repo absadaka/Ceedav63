@@ -7,14 +7,20 @@ const state = vi.hoisted(() => ({
   tenant: {} as any, plan: {} as any, subscription: {} as any, invoice: {} as any,
   lines: [] as any[], role: "owner", stripe: {} as any, values: [] as any[],
   invalidate: vi.fn(), alerts: vi.fn(), drain: vi.fn(),
+  sessions: [] as any[], tail: Promise.resolve(), lock: vi.fn(),
 }));
 vi.mock("@workspace/db", () => {
   const tenantsTable = { id: "tenant_id", stripe_subscription_id: "subscription_id" };
   const planCatalogTable = { plan_key: "plan_key", is_active: "is_active", stripe_monthly_price_id: "monthly", stripe_annual_price_id: "annual" };
-  return {
-    tenantsTable, planCatalogTable, invoicesTable: {}, paymentsTable: {}, jobsTable: {},
-    quotationsTable: {}, quoteAdvancePaymentsTable: {},
-    db: {
+  const db = {
+      transaction: async (fn: any) => {
+        const previous = state.tail;
+        let release!: () => void;
+        state.tail = new Promise<void>(resolve => { release = resolve; });
+        await previous;
+        try { return await fn(db); } finally { release(); }
+      },
+      execute: state.lock,
       select: () => {
         let table: any;
         const chain: any = {
@@ -28,7 +34,10 @@ vi.mock("@workspace/db", () => {
           where: async () => { state.values.push(values); Object.assign(state.tenant, values); },
         }),
       }),
-    },
+  };
+  return {
+    tenantsTable, planCatalogTable, invoicesTable: {}, paymentsTable: {}, jobsTable: {},
+    quotationsTable: {}, quoteAdvancePaymentsTable: {}, db,
   };
 });
 vi.mock("../services/stripeClient.js", () => ({
@@ -50,7 +59,7 @@ app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), handl
 app.use(express.json());
 app.use((req: any, _res, next) => {
   req.user = { role: state.role, email: "owner@example.invalid" };
-  req.tenant = { id: "tenant_fixture" };
+  req.tenant = { id: state.tenant.id };
   next();
 });
 app.use("/api", billingRouter);
@@ -64,7 +73,7 @@ function webhook(type: string, object: any) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  state.role = "owner"; state.values = [];
+  state.role = "owner"; state.values = []; state.sessions = []; state.tail = Promise.resolve();
   state.tenant = {
     id: "tenant_fixture", slug: "billing-fixture", name: "Fixture workshop", plan: "starter",
     status: "trial", trial_ends_at: new Date("2026-03-29"), stripe_customer_id: "cus_fixture",
@@ -80,8 +89,33 @@ beforeEach(() => {
     latest_invoice: state.invoice,
   };
   state.stripe = {
-    checkout: { sessions: { create: vi.fn().mockResolvedValue({ url: "https://checkout.stripe.com/c/pay/fixture" }) } },
-    subscriptions: { retrieve: vi.fn(async () => state.subscription) },
+    customers: { create: vi.fn(async () => ({ id: "cus_created" })) },
+    checkout: { sessions: {
+      list: vi.fn(() => (async function* () { yield* state.sessions; })()),
+      expire: vi.fn(async (id: string) => {
+        const session = state.sessions.find(s => s.id === id);
+        session.status = "expired"; return session;
+      }),
+      create: vi.fn(async (params: any) => {
+        const session = {
+          ...params, id: `cs_fixture_${state.sessions.length}`, status: "open",
+          url: `https://checkout.stripe.com/c/pay/fixture_${state.sessions.length}`,
+          expires_at: Math.floor(Date.now() / 1000) + 86400,
+          line_items: { data: [{ price: { id: params.line_items[0].price } }] },
+        };
+        state.sessions.unshift(session);
+        return session;
+      }),
+    } },
+    subscriptions: {
+      retrieve: vi.fn(async () => state.subscription),
+      list: vi.fn(() => (async function* () {})()),
+    },
+    prices: { retrieve: vi.fn(async () => ({ product: "prod_fixture" })) },
+    billingPortal: {
+      configurations: { create: vi.fn(async () => ({ id: "bpc_fixture" })) },
+      sessions: { create: vi.fn(async () => ({ url: "https://billing.stripe.com/fixture" })) },
+    },
     invoices: { retrieve: vi.fn(async () => state.invoice), listLineItems: vi.fn(async () => ({ data: state.lines })) },
     webhooks: signing.webhooks,
   };
@@ -96,7 +130,7 @@ describe("owner checkout and signed payment webhook", () => {
       mode: "subscription", customer: "cus_fixture", line_items: [{ price: "price_monthly", quantity: 1 }],
       success_url: expect.stringContaining("/settings/billing?tenant=billing-fixture&checkout=success"),
       subscription_data: { metadata: expect.objectContaining({ tenant_id: "tenant_fixture", plan_key: "professional" }) },
-    }));
+    }), { idempotencyKey: expect.stringMatching(/^ceeda-checkout-/) });
     expect(state.tenant.plan).toBe("starter");
     const paid = await webhook("checkout.session.completed", {
       mode: "subscription", subscription: "sub_fixture", metadata: { tenant_id: "tenant_fixture" },
@@ -113,7 +147,183 @@ describe("owner checkout and signed payment webhook", () => {
     expect((await request(app).post("/api/billing/upgrade").send({ plan_key: "professional", interval: "annual" })).status).toBe(200);
     expect(state.stripe.checkout.sessions.create).toHaveBeenCalledWith(expect.objectContaining({
       line_items: [{ price: "price_annual", quantity: 1 }],
+    }), { idempotencyKey: expect.stringMatching(/^ceeda-checkout-/) });
+  });
+  it("reuses one unpaid session across retries and both checkout routes", async () => {
+    const first = await request(app).post("/api/billing/checkout").send({ plan_key: "professional" }).expect(200);
+    const retry = await request(app).post("/api/billing/upgrade").send({ plan_key: "professional" }).expect(200);
+    expect(retry.body).toEqual(first.body);
+    expect(state.stripe.checkout.sessions.create).toHaveBeenCalledOnce();
+    expect(state.tenant.stripe_subscription_id).toBeNull();
+    expect(state.lock).toHaveBeenCalledTimes(2);
+    expect(state.stripe.checkout.sessions.list).toHaveBeenCalledWith({
+      customer: "cus_fixture", limit: 100, expand: ["data.line_items"],
+    });
+  });
+  it("serializes concurrent checkout requests, including first-time customer creation", async () => {
+    state.tenant.stripe_customer_id = null;
+    const responses = await Promise.all(Array.from({ length: 8 }, (_, i) =>
+      request(app).post(i % 2 ? "/api/billing/checkout" : "/api/billing/upgrade")
+        .send({ plan_key: "professional" })));
+    expect(responses.map(r => r.status)).toEqual(Array(8).fill(200));
+    expect(new Set(responses.map(r => r.body.url)).size).toBe(1);
+    expect(state.stripe.checkout.sessions.create).toHaveBeenCalledOnce();
+    expect(state.stripe.customers.create).toHaveBeenCalledOnce();
+    // The lock is an actual PostgreSQL advisory lock, not just in-memory state.
+    const { PgDialect } = await import("drizzle-orm/pg-core");
+    const lockQuery = new PgDialect().sqlToQuery(state.lock.mock.calls[0][0]);
+    expect(lockQuery.sql).toContain("pg_advisory_xact_lock");
+    expect(lockQuery.params).toEqual(["billing-checkout:tenant_fixture"]);
+  });
+  it("expires a previous interval before creating a different payable session", async () => {
+    await request(app).post("/api/billing/upgrade").send({ plan_key: "professional" }).expect(200);
+    const first = state.sessions[0];
+    const annual = await request(app).post("/api/billing/upgrade")
+      .send({ plan_key: "professional", interval: "annual" }).expect(200);
+    expect(first.status).toBe("expired");
+    expect(state.stripe.checkout.sessions.expire).toHaveBeenCalledWith(first.id);
+    expect(annual.body.url).not.toBe(first.url);
+    expect(state.sessions.filter(s => s.status === "open")).toHaveLength(1);
+    expect(state.stripe.checkout.sessions.expire.mock.invocationCallOrder[0])
+      .toBeLessThan(state.stripe.checkout.sessions.create.mock.invocationCallOrder[1]);
+  });
+  it("allows a fresh attempt after expiration with a new idempotency key", async () => {
+    await request(app).post("/api/billing/checkout").send({ plan_key: "professional" }).expect(200);
+    state.sessions[0].status = "expired";
+    await request(app).post("/api/billing/checkout").send({ plan_key: "professional" }).expect(200);
+    const calls = state.stripe.checkout.sessions.create.mock.calls;
+    expect(calls).toHaveLength(2);
+    expect(calls[0][1].idempotencyKey).not.toBe(calls[1][1].idempotencyKey);
+  });
+  it("keeps only one payable session when different intervals arrive concurrently", async () => {
+    const responses = await Promise.all(["monthly", "annual"].map(interval =>
+      request(app).post("/api/billing/upgrade").send({ plan_key: "professional", interval })));
+    expect(responses.map(r => r.status)).toEqual([200, 200]);
+    expect(state.sessions.filter(s => s.status === "open")).toHaveLength(1);
+    expect(state.stripe.checkout.sessions.expire).toHaveBeenCalledOnce();
+  });
+  it("replaces an open session if the configured Stripe price changed", async () => {
+    await request(app).post("/api/billing/checkout").send({ plan_key: "professional" }).expect(200);
+    const first = state.sessions[0];
+    state.plan.stripe_monthly_price_id = "price_revised_fixture";
+    await request(app).post("/api/billing/checkout").send({ plan_key: "professional" }).expect(200);
+    expect(first.status).toBe("expired");
+    expect(state.sessions[0].line_items.data[0].price.id).toBe("price_revised_fixture");
+  });
+  it("closes duplicate legacy links before returning the matching open session", async () => {
+    await request(app).post("/api/billing/checkout").send({ plan_key: "professional" }).expect(200);
+    const original = state.sessions[0];
+    state.sessions.push({ ...original, id: "cs_legacy_duplicate" });
+    const retry = await request(app).post("/api/billing/checkout").send({ plan_key: "professional" }).expect(200);
+    expect(retry.body.url).toBe(original.url);
+    expect(state.stripe.checkout.sessions.create).toHaveBeenCalledOnce();
+    expect(state.stripe.checkout.sessions.expire).toHaveBeenCalledWith("cs_legacy_duplicate");
+  });
+  it("recovers a session when Stripe created it but the response was lost", async () => {
+    const create = state.stripe.checkout.sessions.create.getMockImplementation()!;
+    state.stripe.checkout.sessions.create.mockImplementationOnce(async (...args: any[]) => {
+      await create(...args);
+      throw new Error("Isolated fixture: response lost");
+    });
+    await request(app).post("/api/billing/upgrade").send({ plan_key: "professional" }).expect(502);
+    const retry = await request(app).post("/api/billing/upgrade").send({ plan_key: "professional" }).expect(200);
+    expect(retry.body.url).toBe(state.sessions[0].url);
+    expect(state.stripe.checkout.sessions.create).toHaveBeenCalledOnce();
+  });
+  it("keeps idempotency stable when a failed attempt created no session", async () => {
+    state.stripe.checkout.sessions.create.mockRejectedValueOnce(new Error("Isolated fixture: unavailable"));
+    await request(app).post("/api/billing/upgrade").send({ plan_key: "professional" }).expect(502);
+    await request(app).post("/api/billing/upgrade").send({ plan_key: "professional" }).expect(200);
+    const calls = state.stripe.checkout.sessions.create.mock.calls;
+    expect(calls[0][1]).toEqual(calls[1][1]);
+  });
+  it("does not reuse another tenant's session or idempotency key", async () => {
+    await request(app).post("/api/billing/checkout").send({ plan_key: "professional" }).expect(200);
+    const first = state.sessions[0];
+    const key = state.stripe.checkout.sessions.create.mock.calls[0][1].idempotencyKey;
+    state.tenant = { ...state.tenant, id: "tenant_other", slug: "other-fixture", stripe_customer_id: "cus_other" };
+    const other = await request(app).post("/api/billing/checkout").send({ plan_key: "professional" }).expect(200);
+    expect(other.body.url).not.toBe(first.url);
+    expect(state.stripe.checkout.sessions.create.mock.calls[1][1].idempotencyKey).not.toBe(key);
+    expect(state.stripe.checkout.sessions.expire).not.toHaveBeenCalled();
+    expect(state.stripe.checkout.sessions.list).toHaveBeenLastCalledWith(expect.objectContaining({ customer: "cus_other" }));
+  });
+  it("does not share pending checkout state between isolated Stripe accounts", async () => {
+    await request(app).post("/api/billing/checkout").send({ plan_key: "professional" }).expect(200);
+    const firstAccountSession = state.sessions[0];
+    // A second client/account has a separate session store, as live/test do.
+    state.sessions = [];
+    const create = state.stripe.checkout.sessions.create.getMockImplementation()!;
+    state.stripe.checkout.sessions.create.mockImplementationOnce(async (...args: any[]) => {
+      const session = await create(...args);
+      session.url = "https://checkout.stripe.com/c/pay/other_account";
+      return session;
+    });
+    const other = await request(app).post("/api/billing/checkout").send({ plan_key: "professional" }).expect(200);
+    expect(other.body.url).not.toBe(firstAccountSession.url);
+    expect(state.stripe.checkout.sessions.create).toHaveBeenCalledTimes(2);
+  });
+  it("blocks another checkout while a completed subscription awaits its webhook", async () => {
+    state.stripe.subscriptions.list.mockImplementation(() => (async function* () {
+      yield { ...state.subscription, status: "incomplete" };
+    })());
+    await request(app).post("/api/billing/upgrade").send({ plan_key: "professional" }).expect(409);
+    expect(state.stripe.checkout.sessions.create).not.toHaveBeenCalled();
+  });
+  it("checks subscriptions after listing sessions to catch checkout completion during the request", async () => {
+    state.stripe.checkout.sessions.list.mockImplementationOnce(() => (async function* () {
+      state.stripe.subscriptions.list.mockImplementationOnce(() => (async function* () {
+        yield { ...state.subscription, status: "trialing" };
+      })());
+      yield {
+        id: "cs_completed_fixture", mode: "subscription", status: "complete",
+        metadata: { tenant_id: state.tenant.id }, client_reference_id: state.tenant.id,
+        subscription: "sub_fixture",
+      };
+    })());
+    await request(app).post("/api/billing/upgrade").send({ plan_key: "professional" }).expect(409);
+    expect(state.stripe.checkout.sessions.create).not.toHaveBeenCalled();
+  });
+  it("does not replace a completed checkout still waiting for its subscription", async () => {
+    state.sessions.push({
+      id: "cs_processing_fixture", mode: "subscription", status: "complete",
+      metadata: { tenant_id: state.tenant.id }, client_reference_id: state.tenant.id,
+      subscription: null,
+    });
+    await request(app).post("/api/billing/upgrade").send({ plan_key: "professional" }).expect(409);
+    expect(state.stripe.checkout.sessions.create).not.toHaveBeenCalled();
+  });
+  it("rechecks subscription state after acquiring the lock", async () => {
+    state.lock.mockImplementationOnce(async () => { state.tenant.stripe_subscription_status = "active"; });
+    await request(app).post("/api/billing/upgrade").send({ plan_key: "professional" }).expect(409);
+    expect(state.stripe.checkout.sessions.create).not.toHaveBeenCalled();
+  });
+  it("fails closed if listing or expiring existing sessions fails", async () => {
+    state.stripe.checkout.sessions.list.mockImplementationOnce(() => (async function* () {
+      throw new Error("Isolated fixture: list failed");
+    })());
+    await request(app).post("/api/billing/checkout").send({ plan_key: "professional" }).expect(502);
+    expect(state.stripe.checkout.sessions.create).not.toHaveBeenCalled();
+    await request(app).post("/api/billing/checkout").send({ plan_key: "professional" }).expect(200);
+    state.stripe.checkout.sessions.expire.mockRejectedValueOnce(new Error("Isolated fixture: expire failed"));
+    await request(app).post("/api/billing/checkout").send({ plan_key: "professional", interval: "annual" }).expect(502);
+    expect(state.stripe.checkout.sessions.create).toHaveBeenCalledOnce();
+  });
+  it("uses the existing subscription's portal confirmation for an upgrade", async () => {
+    state.tenant.stripe_subscription_status = "active";
+    state.tenant.stripe_subscription_id = "sub_fixture";
+    await request(app).post("/api/billing/upgrade").send({ plan_key: "professional" }).expect(200);
+    expect(state.stripe.billingPortal.sessions.create).toHaveBeenCalledWith(expect.objectContaining({
+      customer: "cus_fixture",
+      flow_data: expect.objectContaining({
+        type: "subscription_update_confirm",
+        subscription_update_confirm: {
+          subscription: "sub_fixture", items: [{ id: "si_fixture", price: "price_monthly", quantity: 1 }],
+        },
+      }),
     }));
+    expect(state.stripe.checkout.sessions.create).not.toHaveBeenCalled();
+    expect(state.stripe.subscriptions.list).not.toHaveBeenCalled();
   });
   it.each(["admin", "technician", "service_advisor"])("rejects %s before creating Checkout", async role => {
     state.role = role;

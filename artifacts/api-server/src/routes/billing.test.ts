@@ -13,21 +13,27 @@ const fixture = vi.hoisted(() => ({
   checkout: vi.fn(),
   portal: vi.fn(),
 }));
-vi.mock("@workspace/db", () => ({
-  tenantsTable: fixture.tenantTable, planCatalogTable: fixture.planTable,
-  db: {
+vi.mock("@workspace/db", () => {
+  const db = {
+    transaction: async (fn: any) => fn(db),
+    execute: vi.fn(),
     select: () => ({ from: (table: unknown) => ({
       where: () => ({ limit: async () => table === fixture.tenantTable
         ? [fixture.tenant] : fixture.plans.filter(p => p.plan_key === fixture.selectedPlan) }),
     }) }),
     update: () => ({ set: () => ({ where: async () => {} }) }),
-  },
-}));
+  };
+  return { tenantsTable: fixture.tenantTable, planCatalogTable: fixture.planTable, db };
+});
 vi.mock("../lib/jobAllowance", () => ({ getJobUsage: fixture.usage }));
 vi.mock("../services/stripeClient.js", () => ({
   getUncachableStripeClient: async () => ({
     customers: { create: fixture.customer },
-    checkout: { sessions: { create: fixture.checkout } },
+    checkout: { sessions: {
+      create: fixture.checkout,
+      list: () => (async function* () {})(),
+    } },
+    subscriptions: { list: () => (async function* () {})() },
     billingPortal: { sessions: { create: fixture.portal } },
   }),
 }));
@@ -55,7 +61,7 @@ beforeEach(() => {
   ];
   fixture.selectedPlan = "starter";
   fixture.customer.mockResolvedValue({ id: "cus_fixture" });
-  fixture.checkout.mockResolvedValue({ url: "https://checkout.stripe.com/fixture" });
+  fixture.checkout.mockResolvedValue({ status: "open", url: "https://checkout.stripe.com/fixture" });
   fixture.portal.mockResolvedValue({ url: "https://billing.stripe.com/fixture" });
 });
 
