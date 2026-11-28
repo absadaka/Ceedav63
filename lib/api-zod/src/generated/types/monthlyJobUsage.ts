@@ -16,4 +16,8 @@ export interface MonthlyJobUsage {
   resets_at: Date;
   timezone: string;
   can_create: boolean;
+  periodStart: Date;
+  periodEnd: Date;
+  /** @nullable */
+  trialEndsAt: Date | null;
 }

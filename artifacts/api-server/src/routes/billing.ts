@@ -4,6 +4,7 @@ import { db, planCatalogTable, tenantsTable } from "@workspace/db";
 import { getUncachableStripeClient } from "../services/stripeClient.js";
 import type { AuthRequest } from "../middleware/requireTenant.js";
 import { getJobUsage } from "../lib/jobAllowance";
+import { subscriptionTrialEnd } from "../lib/subscriptionTrial";
 
 const router = Router();
 const BILLING_ROLES = new Set(["owner"]);
@@ -47,7 +48,12 @@ function invoiceSubscriptionId(invoice: any): string | null {
 /* POST /billing/checkout — start a recurring SaaS subscription */
 router.get("/billing/usage", async (req: AuthRequest, res) => {
   if (!req.tenant?.id) return res.status(401).json({ error: "Sign in required." });
-  return res.json(await getJobUsage(req.tenant.id));
+  try {
+    return res.json(await getJobUsage(req.tenant.id));
+  } catch (error) {
+    req.log.error({ err: error }, "Unable to read monthly job usage");
+    return res.status(503).json({ error: "Usage unavailable. You can still manage your subscription and payment method.", code: "job_usage_unavailable" });
+  }
 });
 
 router.post(["/billing/checkout", "/billing/upgrade"], async (req: AuthRequest, res) => {
@@ -130,7 +136,7 @@ router.post(["/billing/checkout", "/billing/upgrade"], async (req: AuthRequest, 
         name: tenant.name,
         email: req.user!.email,
         metadata: { tenant_id: tenant.id, tenant_slug: tenant.slug },
-      });
+      }, { idempotencyKey: `ceeda-billing-customer-${tenant.id}` });
       customerId = customer.id;
       await db.update(tenantsTable)
         .set({ stripe_customer_id: customerId, updated_at: new Date() })
@@ -151,6 +157,7 @@ router.post(["/billing/checkout", "/billing/upgrade"], async (req: AuthRequest, 
         billing_interval: interval,
       },
       subscription_data: {
+        ...(subscriptionTrialEnd(tenant) ? { trial_end: subscriptionTrialEnd(tenant) } : {}),
         metadata: {
           tenant_id: tenant.id,
           tenant_slug: tenant.slug,
@@ -175,16 +182,25 @@ router.post("/billing/portal", async (req: AuthRequest, res) => {
 
   const tenant = await getTenantForRequest(req);
   if (!tenant) return res.status(404).json({ error: "Tenant not found." });
-  if (!tenant.stripe_customer_id) {
-    return res.status(409).json({ error: "No Stripe customer exists for this workspace yet." });
-  }
-
   try {
     const stripe = await getUncachableStripeClient();
+    let customerId = tenant.stripe_customer_id;
+    if (!customerId) {
+      const customer = await stripe.customers.create({
+        name: tenant.name, email: req.user!.email,
+        metadata: { tenant_id: tenant.id, tenant_slug: tenant.slug },
+      }, { idempotencyKey: `ceeda-billing-customer-${tenant.id}` });
+      customerId = customer.id;
+      await db.update(tenantsTable).set({ stripe_customer_id: customerId, updated_at: new Date() })
+        .where(eq(tenantsTable.id, tenant.id));
+    }
     const returnUrl = `${siteUrl()}/settings/billing?tenant=${encodeURIComponent(tenant.slug)}`;
     const session = await stripe.billingPortal.sessions.create({
-      customer: tenant.stripe_customer_id,
+      customer: customerId,
       return_url: returnUrl,
+      ...(req.body?.action === "payment_method_update" ? {
+        flow_data: { type: "payment_method_update" as const },
+      } : {}),
     });
     return res.json({ url: session.url });
   } catch (err: any) {

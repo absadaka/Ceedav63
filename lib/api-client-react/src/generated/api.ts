@@ -139,7 +139,7 @@ export const getGetMonthlyJobUsageQueryKey = () => {
     }
 
 
-export const getGetMonthlyJobUsageQueryOptions = <TData = Awaited<ReturnType<typeof getMonthlyJobUsage>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getMonthlyJobUsage>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getGetMonthlyJobUsageQueryOptions = <TData = Awaited<ReturnType<typeof getMonthlyJobUsage>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getMonthlyJobUsage>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -158,11 +158,11 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetMonthlyJobUsageQueryResult = NonNullable<Awaited<ReturnType<typeof getMonthlyJobUsage>>>
-export type GetMonthlyJobUsageQueryError = ErrorType<unknown>
+export type GetMonthlyJobUsageQueryError = ErrorType<void>
 
 
 
-export function useGetMonthlyJobUsage<TData = Awaited<ReturnType<typeof getMonthlyJobUsage>>, TError = ErrorType<unknown>>(
+export function useGetMonthlyJobUsage<TData = Awaited<ReturnType<typeof getMonthlyJobUsage>>, TError = ErrorType<void>>(
   options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getMonthlyJobUsage>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
