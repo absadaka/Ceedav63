@@ -5,7 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "pnpm run blog:build:preview && tsx server.ts",
-    "build": "vite build --config vite.config.ts && pnpm run blog:build",
+    "build": "vite build --config vite.config.ts && pnpm run public:build && pnpm run blog:build",
+    "public:build": "vite build --config vite.public.config.ts",
+    "test:public-rendering": "pnpm run typecheck:public && pnpm run public:build && tsx --test tests/public-rendering.test.ts",
+    "typecheck:public": "tsc -p tsconfig.public.json --noEmit",
     "chrome:build": "CHROME_SSR=1 vite build --config vite.chrome.config.ts && vite build --config vite.chrome.config.ts",
     "blog:build": "pnpm run chrome:build && BLOG_INCLUDE_DRAFTS=0 astro build --config astro.config.mjs",
     "blog:build:preview": "pnpm run chrome:build && BLOG_INCLUDE_DRAFTS=1 astro build --config astro.config.mjs",

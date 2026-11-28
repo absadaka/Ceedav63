@@ -25,7 +25,7 @@ Do not copy, approximate or restyle this markup anywhere else.
 
 | Surface | How |
 |---|---|
-| React SPA pages | Wrap in `PublicLayout` (`src/layouts/PublicLayout.tsx`), which renders `PublicNav` / `PublicFooter` from PublicChrome. |
+| React public pages | `src/public-render.tsx` renders the same page components and `PublicLayout` as the SPA, for every user agent. The client mounts the SPA for interactions. |
 | Runtime blog (index, categories, live CMS articles) | `blogRuntime.ts` calls `renderPublicChrome()` (`publicChrome.ts`). Full article HTML + chrome are in the first response. |
 | Static Astro blog pages (About, dev drafts) | `blog/layouts/Base.astro` emits `<!--public-chrome:head|header|footer-->` markers; `blogServer.ts` fills them with `applyPublicChrome()`. |
 
@@ -52,8 +52,18 @@ the SPA nav uses a plain `<a href="/blog">`).
 
 ## Adding a new public page
 
-- SPA page: route it inside `PublicLayout` in `App.tsx`. Nothing else.
+- Public SPA page: route it inside `PublicLayout` in `App.tsx`, add it to
+  `src/public-render.tsx` and `PUBLIC_META` in `publicRoutes.ts`. Private deep
+  links must be listed in `routeKind`; unknown paths return a server-rendered 404,
+  `noindex`, and no canonical instead of inheriting home metadata.
+- Public SSR: development loads the renderer through Vite (including live
+  edits); production builds it with `public:build` as part of `build`.
+  Pricing reads `/api/plans` and `/api/pricing-content` through the existing API
+  service on each request, then seeds the browser's pricing queries with the
+  same data. API outages return a retryable 503, never an old catalog.
 - Server-rendered/non-SPA page: include `chrome.head` in `<head>`, `chrome.header` before
   `<main id="main">`, `chrome.footer` after, using `renderPublicChrome(root, route)`;
   or emit the three markers and pass the HTML through `applyPublicChrome()`.
 - Run `pnpm run test:blog` (includes `tests/public-chrome.test.ts`).
+- Run `pnpm run test:public-rendering` for content completeness, retrieval-agent
+  parity, live pricing, fragment destinations, and app/404 route coverage.
