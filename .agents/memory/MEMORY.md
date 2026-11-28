@@ -9,6 +9,7 @@
 - [PostgreSQL introspection arrays](postgres-introspection-arrays.md) — catalog name[] may decode as a string; normalize to text[] before consuming foreign-key metadata.
 - [Per-tenant seq assignment](tenant-seq-assignment.md) — seq inserts need advisory lock + 23505 retry via seqInsert.ts; retry alone fails with a remote DB
 - [PostHog is EU cloud](posthog-eu-region.md) — query via eu.posthog.com, ingest via eu.i.posthog.com; US hosts give misleading 403s and lost events
+- [Visitor reporting scope](visitor-reporting-scope.md) — exclude previews and positively identified QA sessions from headline visitor reports; show testing separately.
 - [Tenant plan column is text](tenant-plan-column.md) — tenants.plan is free-form text validated against plan_catalog; never reintroduce a hard-coded plan enum/union
 - [Unpatched image-size advisories](image-size-security-fork.md) — upstream has no fixed release for its infinite-loop CVEs; keep the compatible security fork
 - [Bird regional messaging API](bird-regional-messaging.md) — use regional Platform API endpoints for bk_* keys; legacy workspace/channel routes are incompatible
