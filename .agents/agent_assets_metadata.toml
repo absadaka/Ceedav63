@@ -98,3 +98,17 @@ mtime_ms = 1794705168210
 storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:e0b9571e-a75a-4104-92f5-081307545847/219f6b2d-2c04-4a4a-a42c-34bf80c20dbf/3f901d46-01b8-4d64-9f90-e34f1ee231f0"
 storage_version_token = "1794705236067472"
 content_type = "application/pdf"
+
+[[outputs]]
+id = "Z98gkPEr4YrzPrvY079WI"
+uri = "file://.local/outputs/ceeda-website-traffic-2026-11-14-to-27.html"
+type = "html"
+title = "Ceeda website visitors — November 14–27"
+description = "Two-week report with visitor counts, locations, referral sources, popular pages and a cautious bot-versus-human assessment."
+logical_id = "b21b639b-d663-4d88-bc17-7c741156869e"
+content_hash = "sha256:abf43a9f5e520085321032ed9ec886c721204f09a125403dcb7661ee952bce37"
+size = 15923
+mtime_ms = 1795870237874
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:e0b9571e-a75a-4104-92f5-081307545847/b21b639b-d663-4d88-bc17-7c741156869e/bdffa97f-846f-4ccc-985b-ddbd05c2ef78"
+storage_version_token = "1795870264570655"
+content_type = "text/html"
