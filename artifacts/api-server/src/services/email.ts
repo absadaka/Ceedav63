@@ -242,7 +242,7 @@ export function emailVerificationEmailHtml(opts: {
     <h2 style="margin:0 0 8px;font-size:20px;color:#0a0a0a;">Verify your email</h2>
     <p style="margin:0 0 20px;font-size:15px;color:#71717a;line-height:1.6;">Hi ${opts.userName},</p>
     <p style="margin:0 0 24px;font-size:15px;color:#3f3f46;line-height:1.6;">
-      Please verify your email address to activate your account.
+      Please confirm your email address for your workshop account.
     </p>
     <table cellpadding="0" cellspacing="0" style="margin:0 0 32px;">
       <tr><td style="background:#0a0a0a;border-radius:8px;">
@@ -332,10 +332,10 @@ export function teamInviteEmailHtml(opts: {
   shopName: string;
   userName: string;
   role: string;
-  loginUrl: string;
+  inviteUrl: string;
   email: string;
-  tempPassword?: string;
 }): string {
+  opts = Object.fromEntries(Object.entries(opts).map(([key, value]) => [key, escapeReportHtml(value)])) as typeof opts;
   const roleLabels: Record<string, string> = {
     owner: "Owner",
     admin: "Admin",
@@ -347,31 +347,7 @@ export function teamInviteEmailHtml(opts: {
   };
   const roleLabel = roleLabels[opts.role] ?? opts.role;
 
-  const credentialsBlock = opts.tempPassword
-    ? `
-      <table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;">
-        <tr><td style="padding:16px;background:#f4f4f5;border-radius:8px;">
-          <p style="margin:0 0 8px;font-size:12px;color:#71717a;text-transform:uppercase;letter-spacing:0.5px;font-weight:600;">Your sign-in details</p>
-          <table width="100%" cellpadding="0" cellspacing="0">
-            <tr>
-              <td style="font-size:13px;color:#71717a;padding:4px 0;">Email</td>
-              <td align="right" style="font-size:13px;font-weight:600;color:#0a0a0a;padding:4px 0;">${opts.email}</td>
-            </tr>
-            <tr>
-              <td style="font-size:13px;color:#71717a;padding:4px 0;">Temporary password</td>
-              <td align="right" style="font-size:13px;font-weight:700;color:#0a0a0a;padding:4px 0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">${opts.tempPassword}</td>
-            </tr>
-            <tr>
-              <td style="font-size:13px;color:#71717a;padding:4px 0;">Role</td>
-              <td align="right" style="font-size:13px;font-weight:600;color:#0a0a0a;padding:4px 0;">${roleLabel}</td>
-            </tr>
-          </table>
-        </td></tr>
-      </table>
-      <p style="margin:0 0 24px;font-size:13px;color:#71717a;line-height:1.6;">
-        Please change your password after signing in for the first time.
-      </p>`
-    : `
+  const credentialsBlock = `
       <table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;">
         <tr><td style="padding:16px;background:#f4f4f5;border-radius:8px;">
           <table width="100%" cellpadding="0" cellspacing="0">
@@ -385,7 +361,7 @@ export function teamInviteEmailHtml(opts: {
             </tr>
           </table>
         </td></tr>
-      </table>`;
+      </table><p style="font-size:14px;color:#71717a;">Set your own password using this one-time link. It expires in 7 days. No password is included in this email.</p>`;
 
   return `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
@@ -408,14 +384,14 @@ export function teamInviteEmailHtml(opts: {
   ${credentialsBlock}
   <table cellpadding="0" cellspacing="0" style="margin:0 0 32px;">
     <tr><td style="background:#161aff;border-radius:8px;">
-      <a href="${opts.loginUrl}" style="display:inline-block;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;padding:14px 36px;">
-        Sign in &rarr;
+      <a href="${opts.inviteUrl}" style="display:inline-block;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;padding:14px 36px;">
+        Accept invitation &amp; set password &rarr;
       </a>
     </td></tr>
   </table>
   <p style="margin:0;font-size:13px;color:#a1a1aa;line-height:1.6;">
     If the button doesn't work, copy and paste this link into your browser:<br>
-    <a href="${opts.loginUrl}" style="color:#71717a;word-break:break-all;">${opts.loginUrl}</a>
+    <a href="${opts.inviteUrl}" style="color:#71717a;word-break:break-all;">${opts.inviteUrl}</a>
   </p>
 </td></tr>
 <tr><td style="padding:20px 32px;background:#fafafa;border-top:1px solid #e4e4e7;">

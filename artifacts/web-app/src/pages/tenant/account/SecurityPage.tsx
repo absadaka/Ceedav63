@@ -3,6 +3,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { ShieldCheck, Key, Link as LinkIcon } from "lucide-react";
+import EmailVerificationStatus from "@/components/EmailVerificationStatus";
 
 export default function AccountSecurityPage() {
   return (
@@ -12,6 +13,7 @@ export default function AccountSecurityPage() {
         <p className="text-sm text-muted-foreground mt-0.5">Manage your password and account security settings.</p>
       </div>
 
+      <EmailVerificationStatus />
       <div className="bg-background border border-border rounded-lg divide-y divide-border">
         <div className="p-6 space-y-4">
           <div className="flex items-center gap-2.5">

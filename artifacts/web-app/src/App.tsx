@@ -106,6 +106,7 @@ function PageLoader() {
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
 });
+window.addEventListener("ceeda:auth-changed", () => queryClient.clear());
 
 /* ─── Route zone detection ───────────────────────────────────────────────── */
 
@@ -117,7 +118,7 @@ const LEGACY_APP_PREFIXES = [
 ];
 
 const TENANT_AUTH_ACTIONS = [
-  "login", "logout", "forgot-password", "reset-password", "verify-email", "re-auth",
+  "login", "logout", "forgot-password", "reset-password", "verify-email", "accept-invite", "re-auth",
 ];
 
 const TENANT_SLUG_PREFIXES = ["account", "admin"];
@@ -209,6 +210,7 @@ function AppRouter() {
           <Route path="/:tenant/logout" component={LogoutPage} />
           <Route path="/:tenant/forgot-password" component={ForgotPasswordPage} />
           <Route path="/:tenant/reset-password" component={ResetPasswordPage} />
+          <Route path="/:tenant/accept-invite" component={ResetPasswordPage} />
           <Route path="/:tenant/verify-email" component={VerifyEmailPage} />
           <Route path="/:tenant/re-auth" component={ReAuthPage} />
         </Switch>

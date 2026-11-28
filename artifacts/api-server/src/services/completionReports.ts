@@ -22,11 +22,11 @@ export async function reportTransaction<T>(actor:Actor, run:(tx:any)=>Promise<T>
 export async function authorizedJob(tx:any,actor:Actor,jobId:string) {
   const {rows:[job]}=await tx.query(`SELECT j.*,
     EXISTS(SELECT 1 FROM job_assignments a WHERE a.tenant_id=j.tenant_id AND a.job_id=j.id AND a.technician_id=$3 AND a.released_at IS NULL) AS extra_assigned,
-    EXISTS(SELECT 1 FROM job_reports r WHERE r.tenant_id=j.tenant_id AND r.job_id=j.id AND r.technician_id=$3) AS owns_report
+    EXISTS(SELECT 1 FROM job_status_history h WHERE h.tenant_id=j.tenant_id AND h.job_id=j.id AND h.changed_by=$3 AND h.to_status='completed') AS completed_by_actor
     FROM jobs j WHERE j.tenant_id=$1 AND j.id=$2 FOR UPDATE OF j`,[actor.tenantId,jobId,actor.id]);
   if(!job) deny("Job not found.",404);
   job.assigned=job.technician_id===actor.id || job.extra_assigned;
-  if(actor.role==="technician" && !job.assigned && !job.owns_report) deny("Job not found.",404);
+  if(actor.role==="technician" && !job.assigned && !job.completed_by_actor) deny("This job is not assigned to you or in your completed history.",403);
   return job;
 }
 export async function loadReport(tx:any,actor:Actor,reportId:string) {
@@ -37,9 +37,17 @@ export async function loadReport(tx:any,actor:Actor,reportId:string) {
   if(actor.role==="technician" && report.technician_id!==actor.id) deny("This report belongs to another technician.",403);
   return {job,report};
 }
-export function requireEdit(actor:Actor,report:any) {
+function technicianReportStageEditable(report:any,job:any) {
+  // A manager's explicit correction request authorizes the assigned report
+  // technician to correct their submission without rewinding the job/timer.
+  return ["waiting","on_hold","qc","in_progress"].includes(job.status)
+    || job.status==="completed" && report.status==="rejected";
+}
+export function requireEdit(actor:Actor,report:any,job?:any) {
+  if(actor.role==="technician" && job && !job.assigned) deny("This report is read-only. The job is no longer assigned to you.");
   if(!["draft","rejected"].includes(report.status)) deny("This report is locked. Request corrections or create an amendment.",409);
   if(actor.role==="technician" && report.technician_id!==actor.id) deny("Only the report's technician can edit this draft.");
+  if(actor.role==="technician" && job && !technicianReportStageEditable(report,job)) deny("This report is read-only. The job must be in an actionable stage or have requested corrections.");
 }
 export function revisionMatches(report:any,revision:number) {
   if(report.revision!==revision) deny("This report changed in another session. Reload before saving.",409);
@@ -113,15 +121,15 @@ export async function envelope(tx:any,actor:Actor,job:any,report:any) {
   if(!report) return {...base,report:null,can_create:canCreate};
   const {rows:events}=await tx.query("SELECT id,action,actor_name,reason,created_at,version FROM job_report_history WHERE tenant_id=$1 AND report_id=$2 ORDER BY created_at DESC",[actor.tenantId,report.id]);
   return {...base,context:{...report.context,job_status:job.status},report,history:events,can_create:false,
-    can_edit:["draft","rejected"].includes(report.status)&&(manager||report.technician_id===actor.id),
-    can_submit:["draft","rejected"].includes(report.status)&&(manager||report.technician_id===actor.id)&&["in_progress","completed","invoiced","paid","delivered"].includes(job.status),
+    can_edit:["draft","rejected"].includes(report.status)&&(manager||report.technician_id===actor.id && job.assigned && technicianReportStageEditable(report,job)),
+    can_submit:["draft","rejected"].includes(report.status)&&(manager||report.technician_id===actor.id && job.assigned && technicianReportStageEditable(report,job))&&["in_progress","completed","invoiced","paid","delivered"].includes(job.status),
     can_review:manager&&report.status==="submitted",can_amend:manager&&report.status==="approved",can_share:manager&&report.status==="approved"};
 }
 export async function reportAction(tx:any,actor:Actor,report:any,job:any,input:{revision:number;action:string;reason:string}) {
   revisionMatches(report,input.revision);
   const {action,reason}=input,manager=managerRoles.includes(actor.role);
   if(action==="submit") {
-    requireEdit(actor,report);
+    requireEdit(actor,report,job);
     const errors=submissionErrors(report.body);
     if(errors.length) deny(errors.join(" "),400);
     await validateReferences(tx,actor,report,report.body);

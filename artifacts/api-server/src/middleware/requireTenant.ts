@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { createHash } from "crypto";
+import { recordAccountActivity } from "../lib/accountActivity.js";
 import {
   getCachedSessionUserId,
   getCachedTenantBySlug,
@@ -116,7 +117,7 @@ export async function requireTenant(
       return;
     }
 
-    if (!tenant) {
+    if (!tenant || tenant.deleted_at) {
       res.status(404).json({ error: "Tenant not found." });
       return;
     }
@@ -142,6 +143,11 @@ export async function requireTenant(
       });
       return;
     }
+    if (user.password_change_required) {
+      res.status(403).json({ error: "Set your own password before accessing your workshop.", code: "password_setup_required" });
+      return;
+    }
+    await recordAccountActivity(user.id, tokenHash);
 
     // 5. Attach to request for downstream handlers
     req.tenant = {
@@ -178,7 +184,9 @@ export function tenantMiddleware(
   res: Response,
   next: NextFunction
 ): void | Promise<void> {
-  if (isPublicPath(req.path)) {
+  // An authenticated caller must not bypass role checks on public signed PDF
+  // routes by also supplying a bearer document token.
+  if (isPublicPath(req.path) && !(req.path.endsWith("/pdf") && req.headers["x-session-token"])) {
     return next();
   }
   return requireTenant(req, res, next);

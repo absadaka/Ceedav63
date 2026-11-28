@@ -3,6 +3,7 @@ import { randomBytes, createHash } from "crypto";
 import { db, usersTable, tenantsTable, sessionsTable } from "@workspace/db";
 import { eq, and, isNull } from "drizzle-orm";
 import { issueAdminSessionCookie } from "./admin.js";
+import { invalidateUser } from "../lib/authCache.js";
 
 const router = Router();
 
@@ -61,6 +62,8 @@ async function createSession(userId: string, req: any): Promise<string> {
     expires_at: expiresAt,
     last_active_at: new Date(),
   });
+  await db.update(usersTable).set({ last_login_at: new Date(), last_active_at: new Date() }).where(eq(usersTable.id, userId));
+  invalidateUser(userId);
 
   return rawToken;
 }
@@ -172,6 +175,7 @@ router.get("/auth/google/callback", async (req, res) => {
         name:        usersTable.name,
         role:        usersTable.role,
         is_active:   usersTable.is_active,
+        password_change_required: usersTable.password_change_required,
         avatar_url:  usersTable.avatar_url,
         google_id:   usersTable.google_id,
         tenant_id:   usersTable.tenant_id,
@@ -189,6 +193,7 @@ router.get("/auth/google/callback", async (req, res) => {
           name:        usersTable.name,
           role:        usersTable.role,
           is_active:   usersTable.is_active,
+          password_change_required: usersTable.password_change_required,
           avatar_url:  usersTable.avatar_url,
           google_id:   usersTable.google_id,
           tenant_id:   usersTable.tenant_id,
@@ -224,6 +229,10 @@ router.get("/auth/google/callback", async (req, res) => {
     if (!user.is_active) {
       const loginPath = tenant ? `/${tenant}/login` : "/auth";
       return res.redirect(`${getAppBaseUrl()}${loginPath}?error=account_deactivated`);
+    }
+    if (user.password_change_required) {
+      const loginPath = tenant ? `/${encodeURIComponent(tenant)}/login` : "/auth";
+      return res.redirect(`${getAppBaseUrl()}${loginPath}?error=password_setup_required`);
     }
 
     // 4. Verify tenant membership if tenant slug provided

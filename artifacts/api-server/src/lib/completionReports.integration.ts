@@ -38,7 +38,7 @@ try {
   const call=(method:"get"|"post"|"put",path:string,person=tech)=>request(app)[method](`${path}?tenant=${slug}`).set("x-session-token",tokens.get(person.id)!);
   const root="/job-reports";
   await call("get",`${root}/job/${foreignJob.id}`).expect(404);
-  await call("get",`${root}/job/${job.id}`,other).expect(404);
+  await call("get",`${root}/job/${job.id}`,other).expect(403);
   const created=await call("post",`${root}/job/${job.id}`).send({}).expect(201);
   let report=created.body.report;
   assert.equal(report.status,"draft");assert.equal(created.body.defaults.inspections.length,8);
@@ -54,7 +54,7 @@ try {
   assert.equal(put.ok,true,"Direct private upload");
   const asset=upload.body.asset_id;
   await call("post",`${rootReport}/assets/${asset}/confirm`).send({}).expect(200);
-  await call("get",`${rootReport}/assets/${asset}`,other).expect(404);
+  await call("get",`${rootReport}/assets/${asset}`,other).expect(403);
   await call("get",`${rootReport}/assets/${asset}`).expect(200).expect("Content-Type",/image\/jpeg/);
   const body=report.body;
   body.tasks=[{id:randomUUID(),source_id:null,description:"Engine oil and filter replacement",status:"completed",reason:""}];

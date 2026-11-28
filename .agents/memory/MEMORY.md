@@ -3,7 +3,7 @@
 - [Fetch interceptor relative URLs](fetch-interceptor-relative-urls.md) — interceptor must accept url.startsWith("/") not just window.location.origin
 - [Canonical production domain](prod-domain-www-only.md) — user wants ceeda.me redirected to getceeda.com; keep preview local and preserve integration callbacks.
 - [Admin cookie vs tenant token auth](admin-cookie-vs-tenant-token-auth.md) — admin console only trusts the HttpOnly admin_session cookie; new login methods must issue it server-side
-- [API auth cache](api-auth-cache.md) — DB is in eu-west-1 (~165ms/round-trip); tenant/session/user lookups go through 30s TTL caches; mutations must invalidate
+- [API auth cache](api-auth-cache.md) — cache remote tenant/user lookups safely; session revocation must use shared storage across autoscale instances.
 - [Shared database connection budget](shared-database-connections.md) — Supabase session slots are shared across processes; autoscale pool limits must account for preview and other clients
 - [Supabase development isolation](database-isolation.md) — separate Supabase projects; real-data test snapshot is a one-time authorized exception, not permission to refresh or reset it.
 - [PostgreSQL introspection arrays](postgres-introspection-arrays.md) — catalog name[] may decode as a string; normalize to text[] before consuming foreign-key metadata.

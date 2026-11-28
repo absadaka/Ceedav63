@@ -47,6 +47,7 @@ function invoiceSubscriptionId(invoice: any): string | null {
 
 /* POST /billing/checkout — start a recurring SaaS subscription */
 router.get("/billing/usage", async (req: AuthRequest, res) => {
+  if (!assertOwner(req, res)) return;
   if (!req.tenant?.id) return res.status(401).json({ error: "Sign in required." });
   try {
     return res.json(await getJobUsage(req.tenant.id));

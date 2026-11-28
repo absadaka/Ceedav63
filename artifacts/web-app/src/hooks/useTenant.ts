@@ -1,4 +1,6 @@
 import { useState, useCallback } from "react";
+import { authService } from "@/lib/auth";
+import { getSession } from "./useAuth";
 
 export interface Tenant {
   id: string;
@@ -53,7 +55,10 @@ export function useTenant(): TenantState & { signOut: () => void } {
   });
 
   const signOut = useCallback(() => {
-    window.location.href = "/auth";
+    const slug = getSession()?.tenantSlug;
+    void authService.signOut().finally(() => {
+      window.location.href = slug ? `/${encodeURIComponent(slug)}/login` : "/auth";
+    });
   }, []);
 
   return { ...state, signOut };
