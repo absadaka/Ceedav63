@@ -472,7 +472,7 @@ router.post("/:id/status", async (req, res) => {
   } catch (e: any) {
     if (respondJobLimit(e, res)) return;
     console.error("POST /bookings/:id/status", e);
-    res.status(500).json({ error: e.message });
+    res.status(500).json({ error: "Unable to update this booking. Please retry. If check-in was interrupted, retrying will safely reuse its job card." });
   }
 });
 

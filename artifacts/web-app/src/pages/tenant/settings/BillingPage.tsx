@@ -118,12 +118,13 @@ function BillingPageInner() {
   const customerId = data?.tenant?.stripe_customer_id;
 
   const billingMutation = useMutation({
-    mutationFn: async ({ action, planKey }: { action: "checkout" | "portal"; planKey?: string }) => {
+    mutationFn: async ({ action, planKey, paymentMethod }: { action: "checkout" | "portal"; planKey?: string; paymentMethod?: boolean }) => {
       const response = await fetchWithAuth(`${API}/api/billing/${action}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           tenant: TENANT,
+          ...(paymentMethod ? { action: "payment_method_update" } : {}),
           ...(planKey ? { plan_key: planKey, interval } : {}),
         }),
       });
@@ -175,6 +176,11 @@ function BillingPageInner() {
             Manage your subscription, payment methods and billing history.
           </p>
         </div>
+        {billingMutation.isError && (
+          <div role="alert" data-testid="error-billing-action" className="rounded-lg border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive">
+            {billingMutation.error.message}
+          </div>
+        )}
 
         {isLoading ? (
           <div className="border border-border rounded-lg p-5 space-y-3">
@@ -214,7 +220,7 @@ function BillingPageInner() {
               size="sm"
               variant="outline"
               className="gap-1.5 shrink-0"
-              disabled={!customerId || billingMutation.isPending}
+              disabled={billingMutation.isPending}
               onClick={() => billingMutation.mutate({ action: "portal" })}
               data-testid="button-manage-billing"
             >
@@ -249,7 +255,7 @@ function BillingPageInner() {
           ) : usageQuery.isError ? (
             <div className="flex items-center justify-between gap-3" data-testid="error-job-usage">
               <p className="text-xs text-destructive flex items-center gap-1.5">
-                <AlertCircle className="w-3.5 h-3.5" />{(usageQuery.error as Error).message}
+                <AlertCircle className="w-3.5 h-3.5" />Usage unavailable. You can still manage billing below.
               </p>
               <Button size="sm" variant="outline" onClick={() => usageQuery.refetch()} data-testid="button-retry-usage">Retry</Button>
             </div>
@@ -293,7 +299,7 @@ function BillingPageInner() {
             )
           ) : null}
 
-          {usage?.plan === "starter" && (
+          {plan === "starter" && (
             <div className="border-t border-border pt-4 space-y-2">
               <div className="flex items-center justify-between gap-4">
                 <div>
@@ -403,9 +409,9 @@ function BillingPageInner() {
                       size="sm"
                       variant={isCurrent ? "outline" : p.badge ? "default" : "outline"}
                       disabled={
-                        isCurrent
+                        (isCurrent && Boolean(data?.tenant?.stripe_subscription_id))
                         || p.plan_key === "enterprise"
-                        || billingMutation.isPending
+                        || billingMutation.isPending || upgradeMutation.isPending
                         || (interval === "annual" ? !p.has_annual_price : !p.has_monthly_price)
                       }
                       onClick={() =>
@@ -415,10 +421,13 @@ function BillingPageInner() {
                       data-testid={`button-subscribe-${p.plan_key}`}
                       className="w-full gap-1.5"
                     >
-                      {isCurrent ? "Current plan" : p.plan_key === "enterprise" ? "Contact sales" : (
+                      {isCurrent && data?.tenant?.stripe_subscription_id ? "Current plan" : p.plan_key === "enterprise" ? "Contact sales" : (
                         <>{billingMutation.isPending ? "Opening checkout…" : "Subscribe"}<ArrowRight className="w-3.5 h-3.5" /></>
                       )}
                     </Button>
+                    {p.plan_key !== "enterprise" && !(interval === "annual" ? p.has_annual_price : p.has_monthly_price) && (
+                      <p className="text-xs text-muted-foreground">Payments for this plan are not configured yet.</p>
+                    )}
                   </div>
                 );
               })}
@@ -439,15 +448,15 @@ function BillingPageInner() {
                 {customerId ? "Manage your payment method in Stripe" : "No payment method on file"}
               </p>
               <p className="text-xs text-muted-foreground/60">
-                {customerId ? "Stripe securely stores your card details." : "Choose a paid plan to add a card securely."}
+                Stripe securely stores your card details.
               </p>
             </div>
             <Button
               size="sm"
               variant="outline"
               className="shrink-0"
-              disabled={!customerId || billingMutation.isPending}
-              onClick={() => billingMutation.mutate({ action: "portal" })}
+              disabled={billingMutation.isPending}
+              onClick={() => billingMutation.mutate({ action: "portal", paymentMethod: true })}
             >
               {customerId ? "Update card" : "Add card"}
             </Button>

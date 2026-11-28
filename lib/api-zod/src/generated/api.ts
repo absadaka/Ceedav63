@@ -15,7 +15,10 @@ export const GetMonthlyJobUsageResponse = zod.object({
   "remaining": zod.int().nullable(),
   "resets_at": zod.date(),
   "timezone": zod.string(),
-  "can_create": zod.boolean()
+  "can_create": zod.boolean(),
+  "periodStart": zod.date(),
+  "periodEnd": zod.date(),
+  "trialEndsAt": zod.date().nullable()
 })
 
 

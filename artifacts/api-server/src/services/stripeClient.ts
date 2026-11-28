@@ -3,12 +3,11 @@ import Stripe from 'stripe';
 let connectionSettings: any;
 
 async function getCredentials() {
-  if (process.env.REPLIT_DEPLOYMENT !== '1') {
-    throw new Error('External payments are disabled in testing.');
-  }
+  const isProduction = process.env.REPLIT_DEPLOYMENT === '1';
   // Replit Secrets may temporarily override the connector when a Stripe
   // account is replaced before the connector binding reflects the change.
-  if (process.env.STRIPE_SECRET_KEY) {
+  if (process.env.STRIPE_SECRET_KEY &&
+      (isProduction || process.env.STRIPE_SECRET_KEY.startsWith('sk_test_') || process.env.STRIPE_SECRET_KEY.startsWith('rk_test_'))) {
     return {
       publishableKey: process.env.STRIPE_PUBLISHABLE_KEY,
       secretKey: process.env.STRIPE_SECRET_KEY,
@@ -28,7 +27,6 @@ async function getCredentials() {
   }
 
   const connectorName = 'stripe';
-  const isProduction = process.env.REPLIT_DEPLOYMENT === '1';
   const targetEnvironment = isProduction ? 'production' : 'development';
 
   const url = new URL(`https://${hostname}/api/v2/connection`);
@@ -58,6 +56,9 @@ async function getCredentials() {
 
   if (!connectionSettings || (!connectionSettings.settings.publishable || !connectionSettings.settings.secret)) {
     throw new Error(`Stripe ${targetEnvironment} connection not found`);
+  }
+  if (!isProduction && !/^(sk|rk)_test_/.test(connectionSettings.settings.secret)) {
+    throw new Error('Stripe test-mode credentials are required in testing. Live payments are blocked.');
   }
 
   return {

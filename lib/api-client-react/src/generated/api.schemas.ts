@@ -35,6 +35,10 @@ export interface MonthlyJobUsage {
   resets_at: string;
   timezone: string;
   can_create: boolean;
+  periodStart: string;
+  periodEnd: string;
+  /** @nullable */
+  trialEndsAt: string | null;
 }
 
 export type PricingFeatureIcon = typeof PricingFeatureIcon[keyof typeof PricingFeatureIcon];

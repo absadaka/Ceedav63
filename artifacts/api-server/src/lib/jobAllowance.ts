@@ -1,6 +1,12 @@
 import { db, tenantsTable, jobsTable } from "@workspace/db";
 import { and, eq, gte, lt, sql } from "drizzle-orm";
 import type { SeqTx } from "./seqInsert";
+import { jobUsageMonth } from "./jobUsageMonth";
+import { logger } from "./logger";
+
+export class JobUsageUnavailable extends Error {
+  constructor() { super("Monthly usage is temporarily unavailable. Please retry shortly. Billing and existing jobs remain available."); }
+}
 
 export class JobLimitError extends Error {
   readonly status = 402;
@@ -13,17 +19,23 @@ type Connection = typeof db | SeqTx;
 export type JobUsage = {
   plan: string; limit: number | null; used: number; remaining: number | null;
   resets_at: string; timezone: string; can_create: boolean;
+  periodStart: string; periodEnd: string; trialEndsAt: string | null;
 };
 
 async function monthContext(conn: Connection, tenantId: string) {
-  const [tenant] = await conn.select({ plan: tenantsTable.plan, timezone: tenantsTable.timezone })
+  const [tenant] = await conn.select({
+    plan: tenantsTable.plan, timezone: tenantsTable.timezone,
+    status: tenantsTable.status, trialEndsAt: tenantsTable.trial_ends_at,
+    subscriptionStatus: tenantsTable.stripe_subscription_status,
+  })
     .from(tenantsTable).where(eq(tenantsTable.id, tenantId)).limit(1);
   if (!tenant) throw new Error("Workshop not found.");
+  const month = jobUsageMonth(tenant.timezone);
   const result = await conn.execute(sql`SELECT
-    date_trunc('month', now() AT TIME ZONE ${tenant.timezone}) AT TIME ZONE ${tenant.timezone} AS starts,
-    (date_trunc('month', now() AT TIME ZONE ${tenant.timezone}) + interval '1 month') AT TIME ZONE ${tenant.timezone} AS ends`);
+    ${month}::date::timestamp AT TIME ZONE ${tenant.timezone} AS starts,
+    (${month}::date + interval '1 month') AT TIME ZONE ${tenant.timezone} AS ends`);
   const row = result.rows[0] as { starts: Date | string; ends: Date | string };
-  return { ...tenant, start: new Date(row.starts), end: new Date(row.ends) };
+  return { ...tenant, month, start: new Date(row.starts), end: new Date(row.ends) };
 }
 
 async function currentCount(conn: Connection, tenantId: string, start: Date, end: Date) {
@@ -32,35 +44,53 @@ async function currentCount(conn: Connection, tenantId: string, start: Date, end
   return Number(row.count);
 }
 
-function usage(plan: string, used: number, end: Date, timezone: string): JobUsage {
+function usage(ctx: Awaited<ReturnType<typeof monthContext>>, used: number): JobUsage {
+  const { plan, end, timezone, start, trialEndsAt } = ctx;
   const limit = plan === "starter" ? 30 : null;
-  return { plan, limit, used, remaining: limit === null ? null : Math.max(0, limit - used), resets_at: end.toISOString(), timezone, can_create: limit === null || used < limit };
+  return { plan, limit, used, remaining: limit === null ? null : Math.max(0, limit - used), resets_at: end.toISOString(), timezone, can_create: limit === null || used < limit,
+    periodStart: start.toISOString(), periodEnd: end.toISOString(), trialEndsAt: trialEndsAt?.toISOString() ?? null };
 }
 
 export async function getJobUsage(tenantId: string): Promise<JobUsage> {
   const ctx = await monthContext(db, tenantId);
   const current = await currentCount(db, tenantId, ctx.start, ctx.end);
-  const result = await db.execute(sql`SELECT jobs_created FROM monthly_job_usage WHERE tenant_id=${tenantId} AND month_start=${ctx.start}`);
-  return usage(ctx.plan, Math.max(current, Number(result.rows[0]?.jobs_created ?? 0)), ctx.end, ctx.timezone);
+  const result = await db.execute(sql`SELECT jobs_created FROM monthly_job_usage WHERE tenant_id=${tenantId} AND month_start=${ctx.month}::date`);
+  return usage(ctx, Math.max(current, Number(result.rows[0]?.jobs_created ?? 0)));
 }
 
 /** Call inside the same transaction as the job INSERT. Rollback refunds failed creation;
  * successful creation stays counted even if that job is deleted later. */
 export async function reserveJobAllowance(tx: SeqTx, tenantId: string): Promise<void> {
   const ctx = await monthContext(tx, tenantId);
-  const current = await currentCount(tx, tenantId, ctx.start, ctx.end);
-  await tx.execute(sql`INSERT INTO monthly_job_usage (tenant_id,month_start,jobs_created)
-    VALUES (${tenantId},${ctx.start},${current}) ON CONFLICT DO NOTHING`);
-  const rows = await tx.execute(sql`SELECT jobs_created FROM monthly_job_usage
-    WHERE tenant_id=${tenantId} AND month_start=${ctx.start} FOR UPDATE`);
-  const used = Math.max(current, Number(rows.rows[0].jobs_created));
-  const state = usage(ctx.plan, used, ctx.end, ctx.timezone);
-  if (!state.can_create) throw new JobLimitError(state);
-  await tx.execute(sql`UPDATE monthly_job_usage SET jobs_created=${used + 1}
-    WHERE tenant_id=${tenantId} AND month_start=${ctx.start}`);
+  try {
+    // A savepoint is essential: catching a PostgreSQL error without rolling it
+    // back leaves the parent job-creation transaction aborted.
+    await tx.transaction(async tracking => {
+      const current = await currentCount(tracking, tenantId, ctx.start, ctx.end);
+      const result = await tracking.execute(sql`INSERT INTO monthly_job_usage (tenant_id,month_start,jobs_created)
+        VALUES (${tenantId},${ctx.month}::date,${current + 1})
+        ON CONFLICT (tenant_id,month_start) DO UPDATE
+        SET jobs_created=GREATEST(monthly_job_usage.jobs_created,${current}) + 1
+        RETURNING jobs_created`);
+      const before = Number(result.rows[0].jobs_created) - 1;
+      const state = usage(ctx, before);
+      if (!state.can_create) throw new JobLimitError(state);
+    });
+  } catch (error) {
+    if (error instanceof JobLimitError) throw error;
+    logger.error({ err: error, tenantId, month: ctx.month }, "Monthly job usage reservation failed");
+    const trial = ctx.status === "trial" && !!ctx.trialEndsAt && ctx.trialEndsAt > new Date();
+    const paid = ctx.subscriptionStatus === "active";
+    if (ctx.plan !== "starter" || paid || trial) return;
+    throw new JobUsageUnavailable();
+  }
 }
 
 export function respondJobLimit(error: unknown, res: any): boolean {
+  if (error instanceof JobUsageUnavailable) {
+    res.status(503).json({ error: error.message, code: "job_usage_unavailable" });
+    return true;
+  }
   if (!(error instanceof JobLimitError)) return false;
   res.status(error.status).json({ error: error.message, code: error.code, usage: error.usage });
   return true;
