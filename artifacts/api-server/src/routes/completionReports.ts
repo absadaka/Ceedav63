@@ -56,7 +56,7 @@ router.get("/:id",async(req:AuthRequest,res)=>{
 router.put("/:id",async(req:AuthRequest,res)=>{
   const user=actor(req),id=uuid.parse(req.params.id),input=saveReportSchema.parse(req.body);
   res.json(await reportTransaction(user,async tx=>{
-    const {job,report}=await loadReport(tx,user,id);requireEdit(user,report);revisionMatches(report,input.revision);
+    const {job,report}=await loadReport(tx,user,id);requireEdit(user,report,job);revisionMatches(report,input.revision);
     await validateReferences(tx,user,report,input.body);
     report.body=input.body;report.revision++;
     await tx.query("UPDATE job_reports SET body=$3,revision=$4,updated_at=now() WHERE tenant_id=$1 AND id=$2",[user.tenantId,id,JSON.stringify(input.body),report.revision]);
@@ -90,7 +90,7 @@ router.post("/:id/upload",expensive,async(req:AuthRequest,res)=>{
   const input=z.object({name:z.string().max(200),size:z.number().int().positive().max(10*1024*1024),contentType:z.string()}).parse(req.body);
   if(input.contentType.startsWith("image/")&&input.size>10*1024*1024) deny("Images must be under 10 MB.",400);
   res.json(await reportTransaction(user,async tx=>{
-    const {report}=await loadReport(tx,user,id);requireEdit(user,report);
+    const {job,report}=await loadReport(tx,user,id);requireEdit(user,report,job);
     const {rows:[count]}=await tx.query("SELECT count(*)::int AS total FROM job_report_assets WHERE tenant_id=$1 AND report_id=$2",[user.tenantId,id]);
     if(count.total>=80) deny("The upload limit for this report has been reached.",400);
     const upload=await reserveEvidence(input.contentType),assetId=randomUUID();
@@ -102,7 +102,7 @@ router.post("/:id/upload",expensive,async(req:AuthRequest,res)=>{
 router.post("/:id/assets/:assetId/confirm",expensive,async(req:AuthRequest,res)=>{
   const user=actor(req),id=uuid.parse(req.params.id),assetId=uuid.parse(req.params.assetId);
   res.json(await reportTransaction(user,async tx=>{
-    const {report}=await loadReport(tx,user,id);requireEdit(user,report);
+    const {job,report}=await loadReport(tx,user,id);requireEdit(user,report,job);
     const {rows:[asset]}=await tx.query("SELECT * FROM job_report_assets WHERE tenant_id=$1 AND report_id=$2 AND id=$3 FOR UPDATE",[user.tenantId,id,assetId]);
     if(!asset||asset.uploader_id!==user.id) deny("Upload not found.",404);
     if(!asset.confirmed){

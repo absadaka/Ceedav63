@@ -1,9 +1,14 @@
 import { Router } from "express";
-import { scrypt, timingSafeEqual, createHash, randomBytes } from "crypto";
-import { db, usersTable, tenantsTable, sessionsTable, passwordResetTokensTable, emailVerificationTokensTable } from "@workspace/db";
+import { createHash, randomBytes } from "crypto";
+import { db, usersTable, tenantsTable, sessionsTable, passwordResetTokensTable, emailVerificationTokensTable, userInvitesTable } from "@workspace/db";
 import { eq, and, isNull, gt } from "drizzle-orm";
 import { sendEmail, passwordResetEmailHtml, emailVerificationEmailHtml } from "../services/email.js";
-import { invalidateSession, clearSessionCache } from "../lib/authCache.js";
+import { invalidateSession, clearSessionCache, invalidateUser } from "../lib/authCache.js";
+import { hashPassword, verifyPassword } from "../lib/passwords.js";
+import { authSiteUrl } from "../lib/authLinks.js";
+import { canFinishPasswordSetup } from "../services/workshopInvites.js";
+import secureAccountRouter from "./secureAccount.js";
+import { recordAccountActivity } from "../lib/accountActivity.js";
 import {
   loginLimiter,
   emailSendLimiter,
@@ -11,44 +16,12 @@ import {
   tokenAttemptLimiter,
 } from "../middleware/rateLimit.js";
 
-// APP_URL must be set to https://www.ceeda.me in production secrets.
-// The bare domain (ceeda.me) is not served — only www resolves — so email links must use www.
-// In dev it falls back to the Replit preview domain so reset links work locally.
-const SITE_URL = process.env.APP_URL ??
-  (process.env.REPLIT_DEV_DOMAIN ? `https://${process.env.REPLIT_DEV_DOMAIN}` : "https://www.ceeda.me");
+const SITE_URL = authSiteUrl();
 
 const router = Router();
+router.use(secureAccountRouter);
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
-
-function hashPassword(password: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const salt = randomBytes(16).toString("hex");
-    scrypt(password, salt, 64, (err, derived) => {
-      if (err) reject(err);
-      else resolve(`${salt}:${derived.toString("hex")}`);
-    });
-  });
-}
-
-function verifyPassword(password: string, stored: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    try {
-      const [salt, hash] = stored.split(":");
-      if (!salt || !hash) return resolve(false);
-      scrypt(password, salt, 64, (err, derived) => {
-        if (err) return resolve(false);
-        try {
-          resolve(timingSafeEqual(Buffer.from(hash, "hex"), derived));
-        } catch {
-          resolve(false);
-        }
-      });
-    } catch {
-      resolve(false);
-    }
-  });
-}
 
 async function createSession(userId: string, authMethod: string, req: any): Promise<string> {
   const rawToken = randomBytes(32).toString("hex");
@@ -64,7 +37,8 @@ async function createSession(userId: string, authMethod: string, req: any): Prom
     expires_at: expiresAt,
     last_active_at: new Date(),
   });
-
+  await db.update(usersTable).set({ last_login_at: new Date(), last_active_at: new Date() }).where(eq(usersTable.id, userId));
+  invalidateUser(userId);
   return rawToken;
 }
 
@@ -93,6 +67,8 @@ router.post("/auth/login", loginLimiter, async (req, res) => {
         role:          usersTable.role,
         is_active:     usersTable.is_active,
         password_hash: usersTable.password_hash,
+        password_change_required: usersTable.password_change_required,
+        email_verified: usersTable.email_verified,
         avatar_url:    usersTable.avatar_url,
         tenant_id:     tenantsTable.id,
         tenant_slug:   tenantsTable.slug,
@@ -149,6 +125,16 @@ router.post("/auth/login", loginLimiter, async (req, res) => {
       return res.status(403).json({ error: "This workshop account has been suspended." });
     }
 
+    if (row.password_change_required) {
+      if (!await canFinishPasswordSetup(db, { ...row, tenant_id: row.tenant_id })) {
+        return res.status(403).json({ error: "Your invitation has been revoked. Contact the workshop owner." });
+      }
+      const setupToken = randomBytes(32).toString("hex");
+      await db.insert(passwordResetTokensTable).values({ user_id: row.id,
+        token_hash: createHash("sha256").update(setupToken).digest("hex"), expires_at: new Date(Date.now() + 10 * 60000) });
+      return res.status(403).json({ error: "Set your own password before accessing your workshop.",
+        code: "password_setup_required", passwordSetupToken: setupToken, tenantSlug: tenant?.slug });
+    }
     const sessionToken = await createSession(row.id, "password", req);
 
     const user = row;
@@ -161,6 +147,7 @@ router.post("/auth/login", loginLimiter, async (req, res) => {
         role:      user.role,
         avatarUrl: user.avatar_url,
         tenantId:  user.tenant_id,
+        emailVerified: user.email_verified,
       },
       tenant: tenant
         ? {
@@ -237,6 +224,8 @@ router.get("/auth/me", async (req, res) => {
         is_active: usersTable.is_active,
         tenant_id: usersTable.tenant_id,
         avatar_url: usersTable.avatar_url,
+        email_verified: usersTable.email_verified,
+        password_change_required: usersTable.password_change_required,
       })
       .from(usersTable)
       .where(and(eq(usersTable.id, session.user_id), isNull(usersTable.deleted_at)))
@@ -244,6 +233,8 @@ router.get("/auth/me", async (req, res) => {
       .then((r) => r[0] ?? null);
 
     if (!user || !user.is_active) return res.status(401).json({ error: "Session expired." });
+    if (user.password_change_required) return res.status(403).json({ error: "Set your own password before accessing your workshop.", code: "password_setup_required" });
+    await recordAccountActivity(user.id, tokenHash);
 
     return res.json({ user });
   } catch (err) {
@@ -405,10 +396,10 @@ router.post("/auth/reset-password", tokenAttemptLimiter, async (req, res) => {
   try {
     const { token, newPassword } = req.body as { token?: string; newPassword?: string };
 
-    if (!token || !newPassword) {
+    if (typeof token !== "string" || typeof newPassword !== "string" || !token || !newPassword) {
       return res.status(400).json({ error: "Token and new password are required." });
     }
-    if (newPassword.length < 8) {
+    if (newPassword.length < 8 || newPassword.length > 256) {
       return res.status(400).json({ error: "Password must be at least 8 characters." });
     }
 
@@ -438,23 +429,21 @@ router.post("/auth/reset-password", tokenAttemptLimiter, async (req, res) => {
 
     const passwordHash = await hashPassword(newPassword);
 
-    // Update password
-    await db
-      .update(usersTable)
-      .set({ password_hash: passwordHash, updated_at: now })
-      .where(eq(usersTable.id, record.user_id));
-
-    // Mark token as used
-    await db
-      .update(passwordResetTokensTable)
-      .set({ used_at: now })
-      .where(eq(passwordResetTokensTable.id, record.id));
-
-    // Revoke all sessions for this user (log out all devices)
-    await db
-      .update(sessionsTable)
-      .set({ expires_at: now })
-      .where(eq(sessionsTable.user_id, record.user_id));
+    await db.transaction(async tx => {
+      const [locked] = await tx.select().from(passwordResetTokensTable).where(eq(passwordResetTokensTable.id, record.id)).for("update");
+      if (!locked || locked.used_at || locked.expires_at <= new Date()) throw Object.assign(new Error("This reset link is invalid, expired or already used."), { status: 400 });
+      const [user] = await tx.select().from(usersTable).where(and(eq(usersTable.id, record.user_id), isNull(usersTable.deleted_at))).for("update");
+      if (!user?.is_active || !await canFinishPasswordSetup(tx, user)) throw Object.assign(new Error("This account is not available."), { status: 403 });
+      if (user.password_change_required && user.password_hash && await verifyPassword(newPassword, user.password_hash)) {
+        throw Object.assign(new Error("Choose a new password, not your temporary password."), { status: 400 });
+      }
+      await tx.update(usersTable).set({ password_hash: passwordHash, password_change_required: false, updated_at: now }).where(eq(usersTable.id, user.id));
+      await tx.update(passwordResetTokensTable).set({ used_at: now }).where(eq(passwordResetTokensTable.id, record.id));
+      await tx.update(userInvitesTable).set({ status: "accepted", accepted_at: now, accepted_by: user.id }).where(and(
+        eq(userInvitesTable.tenant_id, user.tenant_id!), eq(userInvitesTable.email, user.email), eq(userInvitesTable.status, "pending")));
+      await tx.update(sessionsTable).set({ expires_at: now }).where(eq(sessionsTable.user_id, record.user_id));
+    });
+    invalidateUser(record.user_id);
 
     // Session cache is keyed by token hash and reset only knows the user id,
     // so drop the whole cache to make the revocation take effect immediately.
@@ -462,8 +451,8 @@ router.post("/auth/reset-password", tokenAttemptLimiter, async (req, res) => {
 
     return res.json({ ok: true });
   } catch (err) {
-    console.error("[auth/reset-password] error:", err);
-    return res.status(500).json({ error: "Password reset failed. Please try again." });
+    req.log?.error({ err }, "Password reset failed");
+    return res.status((err as any).status ?? 500).json({ error: (err as any).status ? (err as Error).message : "Password reset failed. Please try again." });
   }
 });
 
@@ -503,19 +492,22 @@ router.post("/auth/verify-email", tokenAttemptLimiter, async (req, res) => {
       return res.status(400).json({ error: "This verification link has expired. Please request a new one." });
     }
 
-    // Mark email as verified
-    await db
-      .update(usersTable)
-      .set({ email_verified: true, updated_at: now })
-      .where(eq(usersTable.id, record.user_id));
+    const consumed = await db.transaction(async tx => {
+      const [claimed] = await tx.update(emailVerificationTokensTable).set({ used_at: now }).where(and(
+        eq(emailVerificationTokensTable.id, record.id), isNull(emailVerificationTokensTable.used_at),
+        gt(emailVerificationTokensTable.expires_at, new Date()),
+      )).returning({ id: emailVerificationTokensTable.id });
+      if (!claimed) return false;
+      await tx.update(usersTable).set({ email_verified: true, updated_at: now })
+        .where(and(eq(usersTable.id, record.user_id), isNull(usersTable.deleted_at)));
+      return true;
+    });
+    if (!consumed) return res.status(400).json({ error: "This verification link is invalid, expired or already used." });
 
-    // Mark token as used
-    await db
-      .update(emailVerificationTokensTable)
-      .set({ used_at: now })
-      .where(eq(emailVerificationTokensTable.id, record.id));
-
-    return res.json({ ok: true });
+    invalidateUser(record.user_id);
+    const [destination] = await db.select({ slug: tenantsTable.slug }).from(usersTable)
+      .innerJoin(tenantsTable, eq(usersTable.tenant_id, tenantsTable.id)).where(eq(usersTable.id, record.user_id));
+    return res.json({ ok: true, tenantSlug: destination?.slug ?? null });
   } catch (err) {
     console.error("[auth/verify-email] error:", err);
     return res.status(500).json({ error: "Email verification failed. Please try again." });
@@ -551,7 +543,7 @@ router.post("/auth/resend-verification", emailSendLimiter, async (req, res) => {
       .limit(1)
       .then((r) => r[0] ?? null);
 
-    if (row && !row.email_verified) {
+    if (row && !row.email_verified && (!tenantSlug || row.tenant_slug === tenantSlug)) {
       const rawToken = randomBytes(32).toString("hex");
       const tokenHash = createHash("sha256").update(rawToken).digest("hex");
       const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours

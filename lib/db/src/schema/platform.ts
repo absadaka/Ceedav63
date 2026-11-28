@@ -105,6 +105,8 @@ export const usersTable = pgTable("users", {
   // 2FA / passkey placeholder
   totp_secret:     text("totp_secret"),
   last_login_at:   timestamp("last_login_at", { withTimezone: true }),
+  last_active_at:  timestamp("last_active_at", { withTimezone: true }),
+  password_change_required: boolean("password_change_required").notNull().default(false),
   // Audit
   created_at:      timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updated_at:      timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),

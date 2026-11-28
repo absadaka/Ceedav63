@@ -20,6 +20,8 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AcceptWorkshopInvitation200,
+  AcceptWorkshopInvitationBody,
   ActOnCompletionReport200,
   ActOnCompletionReportBody,
   ActOnCompletionReportParams,
@@ -52,6 +54,7 @@ import type {
   GetJobCompletionReportParams,
   GetRestrictedJobDetails200,
   GetRestrictedJobDetailsParams,
+  GetWorkshopAccountSecurity200,
   HealthStatus,
   JobCheckInInput,
   JobComebackInput,
@@ -108,6 +111,159 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getAcceptWorkshopInvitationUrl = () => {
+
+
+
+
+  return `/api/auth/accept-invite`
+}
+
+export const acceptWorkshopInvitation = async (acceptWorkshopInvitationBody: AcceptWorkshopInvitationBody, options?: Parameters<typeof customFetch>[1]): Promise<AcceptWorkshopInvitation200> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AcceptWorkshopInvitation200>(getAcceptWorkshopInvitationUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(acceptWorkshopInvitationBody)
+  }
+);}
+
+
+
+
+
+export const getAcceptWorkshopInvitationMutationKey = () => ['acceptWorkshopInvitation'] as const;
+
+export const getAcceptWorkshopInvitationMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptWorkshopInvitation>>, TError,AcceptWorkshopInvitationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof acceptWorkshopInvitation>>, TError,AcceptWorkshopInvitationMutationVariables, TContext> => {
+
+const mutationKey = getAcceptWorkshopInvitationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof acceptWorkshopInvitation>>, AcceptWorkshopInvitationMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  acceptWorkshopInvitation(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AcceptWorkshopInvitationMutationResult = NonNullable<Awaited<ReturnType<typeof acceptWorkshopInvitation>>>
+    export type AcceptWorkshopInvitationMutationBody = BodyType<AcceptWorkshopInvitationBody>
+    export type AcceptWorkshopInvitationMutationError = ErrorType<void>
+    export type AcceptWorkshopInvitationMutationVariables = {data: BodyType<AcceptWorkshopInvitationBody>}
+
+    export const useAcceptWorkshopInvitation = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptWorkshopInvitation>>, TError,AcceptWorkshopInvitationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof acceptWorkshopInvitation>>,
+        TError,
+        AcceptWorkshopInvitationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAcceptWorkshopInvitationMutationOptions(options));
+    }
+
+export const getGetWorkshopAccountSecurityUrl = () => {
+
+
+
+
+  return `/api/auth/account`
+}
+
+export const getWorkshopAccountSecurity = async ( options?: Parameters<typeof customFetch>[1]): Promise<GetWorkshopAccountSecurity200> => {
+
+  return customFetch<GetWorkshopAccountSecurity200>(getGetWorkshopAccountSecurityUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetWorkshopAccountSecurityQueryKey = () => {
+    return [
+    `/api/auth/account`
+    ] as const;
+    }
+
+
+export const getGetWorkshopAccountSecurityQueryOptions = <TData = Awaited<ReturnType<typeof getWorkshopAccountSecurity>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getWorkshopAccountSecurity>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetWorkshopAccountSecurityQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getWorkshopAccountSecurity>>> = ({ signal }) => getWorkshopAccountSecurity({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getWorkshopAccountSecurity>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetWorkshopAccountSecurityQueryResult = NonNullable<Awaited<ReturnType<typeof getWorkshopAccountSecurity>>>
+export type GetWorkshopAccountSecurityQueryError = ErrorType<void>
+
+
+
+export function useGetWorkshopAccountSecurity<TData = Awaited<ReturnType<typeof getWorkshopAccountSecurity>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getWorkshopAccountSecurity>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetWorkshopAccountSecurityQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetMonthlyJobUsageUrl = () => {
 

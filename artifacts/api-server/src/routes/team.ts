@@ -1,439 +1,128 @@
 import { Router } from "express";
-import { eq, ne, and, isNull, desc, count } from "drizzle-orm";
-import { scryptSync, randomBytes } from "crypto";
-import {
-  db, tenantsTable, usersTable, userInvitesTable,
-} from "@workspace/db";
-import { getCachedTenantBySlug, invalidateUser } from "../lib/authCache.js";
+import { and, eq, isNull, desc, sql } from "drizzle-orm";
+import { z } from "zod";
+import { db, usersTable, userInvitesTable, sessionsTable } from "@workspace/db";
+import { invalidateUser, clearSessionCache } from "../lib/authCache.js";
 import { sendEmail, teamInviteEmailHtml } from "../services/email.js";
-import { invitationPassword } from "../lib/invitationPassword.js";
+import { createWorkshopInvite, invitationError } from "../services/workshopInvites.js";
+import { authSiteUrl, workshopAuthPath } from "../lib/authLinks.js";
 import type { AuthRequest } from "../middleware/requireTenant.js";
-import type { Response } from "express";
 
 const router = Router();
-
-async function resolveTenant(slug: string) {
-  return getCachedTenantBySlug(slug);
-}
-
-// parts_manager / receptionist retired: existing members keep working, but new
-// invites/role changes can no longer use them.
-const TENANT_ROLES = [
-  "owner", "admin", "service_advisor", "technician", "cashier",
-] as const;
-
-type TenantRole = (typeof TENANT_ROLES)[number];
-
-/**
- * Asserts that the authenticated user has manager-level access (owner or admin).
- * Returns true if allowed, false if a 403 response was already sent.
- */
-function assertManager(req: AuthRequest, res: Response): boolean {
-  const role = req.user?.role;
-  if (role !== "owner" && role !== "admin") {
-    res.status(403).json({ error: "Manager access required." });
-    return false;
+const roles = z.enum(["owner", "admin", "service_advisor", "technician", "cashier"]);
+router.use((req: AuthRequest, res, next) => {
+  if (!req.user || !["owner", "admin"].includes(req.user.role)) {
+    res.status(403).json({ error: "Manager access required." }); return;
   }
-  return true;
-}
-
-/* ── GET /team ──────────────────────────────────────────────────────────── */
+  next();
+});
 router.get("/", async (req: AuthRequest, res) => {
-  if (!assertManager(req, res)) return;
-  try {
-    const slug = (req.query.tenant as string) ?? "demo-workshop";
-    const tenant = await resolveTenant(slug);
-    if (!tenant) return res.status(404).json({ error: "Tenant not found" });
-
-    const [members, invites, [stats]] = await Promise.all([
-      db
-        .select({
-          id:            usersTable.id,
-          name:          usersTable.name,
-          email:         usersTable.email,
-          role:          usersTable.role,
-          is_active:     usersTable.is_active,
-          avatar_url:    usersTable.avatar_url,
-          phone:         usersTable.phone,
-          last_login_at: usersTable.last_login_at,
-          created_at:    usersTable.created_at,
-        })
-        .from(usersTable)
-        .where(and(eq(usersTable.tenant_id, tenant.id), isNull(usersTable.deleted_at)))
-        .orderBy(desc(usersTable.created_at)),
-
-      db
-        .select({
-          id:         userInvitesTable.id,
-          email:      userInvitesTable.email,
-          role:       userInvitesTable.role,
-          status:     userInvitesTable.status,
-          expires_at: userInvitesTable.expires_at,
-          created_at: userInvitesTable.created_at,
-        })
-        .from(userInvitesTable)
-        .where(and(
-          eq(userInvitesTable.tenant_id, tenant.id),
-          eq(userInvitesTable.status, "pending"),
-        ))
-        .orderBy(desc(userInvitesTable.created_at)),
-
-      db
-        .select({ total: count() })
-        .from(usersTable)
-        .where(and(eq(usersTable.tenant_id, tenant.id), isNull(usersTable.deleted_at))),
-    ]);
-
-    const active    = members.filter((m) => m.is_active).length;
-    const suspended = members.filter((m) => !m.is_active).length;
-
-    return res.json({
-      members,
-      invites,
-      stats: {
-        total:          stats.total,
-        active,
-        suspended,
-        pending_invites: invites.length,
-      },
-    });
-  } catch (err) {
-    console.error("GET /team", err);
-    return res.status(500).json({ error: "Internal server error" });
-  }
+  const tenantId = req.tenant!.id;
+  const [members, invitations] = await Promise.all([
+    db.select({ id: usersTable.id, name: usersTable.name, email: usersTable.email, role: usersTable.role,
+      is_active: usersTable.is_active, avatar_url: usersTable.avatar_url, phone: usersTable.phone,
+      last_login_at: usersTable.last_login_at, last_active_at: usersTable.last_active_at,
+      email_verified: usersTable.email_verified, password_change_required: usersTable.password_change_required,
+      created_at: usersTable.created_at }).from(usersTable)
+      .where(and(eq(usersTable.tenant_id, tenantId), isNull(usersTable.deleted_at))).orderBy(desc(usersTable.created_at)),
+    db.select({ id: userInvitesTable.id, email: userInvitesTable.email, role: userInvitesTable.role,
+      status: userInvitesTable.status, expires_at: userInvitesTable.expires_at, created_at: userInvitesTable.created_at })
+      .from(userInvitesTable).where(and(eq(userInvitesTable.tenant_id, tenantId),
+        sql`${userInvitesTable.status} IN ('pending','accepted')`)).orderBy(desc(userInvitesTable.created_at)),
+  ]);
+  const invited = new Set(invitations.map(i => i.email.toLowerCase()));
+  const rows = members.map(({ password_change_required, ...member }) => ({
+    ...member, status: !member.is_active ? "suspended" :
+      password_change_required || (!member.last_login_at && invited.has(member.email.toLowerCase())) ? "pending" : "active",
+  }));
+  const emails = new Set(rows.map(m => m.email.toLowerCase()));
+  const invites = invitations.filter(i => i.status === "pending" && !emails.has(i.email.toLowerCase()))
+    .filter((i, n, all) => all.findIndex(other => other.email.toLowerCase() === i.email.toLowerCase()) === n);
+  res.json({ members: rows, invites, stats: {
+    total: rows.length + invites.length, active: rows.filter(m => m.status === "active").length,
+    suspended: rows.filter(m => m.status === "suspended").length,
+    pending_invites: rows.filter(m => m.status === "pending").length + invites.length,
+  } });
 });
-
-/* ── POST /team/invite ──────────────────────────────────────────────────── */
 router.post("/invite", async (req: AuthRequest, res) => {
-  if (!assertManager(req, res)) return;
-  try {
-    const slug = (req.query.tenant as string) ?? "demo-workshop";
-    const tenant = await resolveTenant(slug);
-    if (!tenant) return res.status(404).json({ error: "Tenant not found" });
-
-    const { email, role, name, invitedBy } = req.body as {
-      email?: string;
-      role?: string;
-      name?: string;
-      invitedBy?: string;
-    };
-
-    if (!email || !role) {
-      return res.status(400).json({ error: "email and role are required" });
-    }
-
-    if (!TENANT_ROLES.includes(role as TenantRole)) {
-      return res.status(400).json({ error: "Invalid role" });
-    }
-
-    // Only owners can invite other admins or owners
-    if ((role === "owner" || role === "admin") && req.user?.role !== "owner") {
-      return res.status(403).json({ error: "Only the owner can invite admins." });
-    }
-
-    const existing = await db
-      .select({ id: usersTable.id })
-      .from(usersTable)
-      .where(and(
-        eq(usersTable.email, email.toLowerCase().trim()),
-        eq(usersTable.tenant_id, tenant.id),
-        isNull(usersTable.deleted_at),
-      ))
-      .limit(1);
-
-    if (existing.length > 0) {
-      return res.status(409).json({ error: "A user with this email already exists in this workshop" });
-    }
-
-    // Emails are globally unique across the platform. If the address belongs
-    // to an account in ANOTHER tenant (active or soft-deleted), refuse the
-    // invite instead of touching that record — reassigning it would hijack
-    // the account across tenant boundaries.
-    const foreign = await db
-      .select({ id: usersTable.id })
-      .from(usersTable)
-      .where(and(
-        eq(usersTable.email, email.toLowerCase().trim()),
-        ne(usersTable.tenant_id, tenant.id),
-      ))
-      .limit(1);
-
-    if (foreign.length > 0) {
-      return res.status(409).json({ error: "This email is already associated with another account" });
-    }
-
-    const pendingInvite = await db
-      .select({ id: userInvitesTable.id })
-      .from(userInvitesTable)
-      .where(and(
-        eq(userInvitesTable.email, email.toLowerCase().trim()),
-        eq(userInvitesTable.tenant_id, tenant.id),
-        eq(userInvitesTable.status, "pending"),
-      ))
-      .limit(1);
-
-    if (pendingInvite.length > 0) {
-      return res.status(409).json({ error: "A pending invite already exists for this email" });
-    }
-
-    // Validate testing configuration before creating any invitation records.
-    const tempPw = name ? invitationPassword() : null;
-    const tokenHash = randomBytes(32).toString("hex");
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-
-    const [invite] = await db
-      .insert(userInvitesTable)
-      .values({
-        tenant_id:  tenant.id,
-        email:      email.toLowerCase().trim(),
-        role:       role as TenantRole,
-        token_hash: tokenHash,
-        invited_by: invitedBy ?? null,
-        expires_at: expiresAt,
-        status:     "pending",
-      })
-      .returning();
-
-    if (name && tempPw) {
-      const salt = randomBytes(16).toString("hex");
-      const hash = scryptSync(tempPw, salt, 64).toString("hex");
-      const normalizedEmail = email.toLowerCase().trim();
-
-      // Only reactivate soft-deleted users that belong to THIS tenant.
-      // A global lookup here would let an admin hijack accounts from other
-      // tenants by "inviting" their email address.
-      const [softDeleted] = await db
-        .select({ id: usersTable.id })
-        .from(usersTable)
-        .where(and(
-          eq(usersTable.email, normalizedEmail),
-          eq(usersTable.tenant_id, tenant.id),
-        ))
-        .limit(1);
-
-      if (softDeleted) {
-        await db
-          .update(usersTable)
-          .set({
-            tenant_id:     tenant.id,
-            name:          name.trim(),
-            role:          role as TenantRole,
-            password_hash: `${salt}:${hash}`,
-            is_active:     true,
-            deleted_at:    null,
-            created_by:    invitedBy ?? null,
-          })
-          .where(eq(usersTable.id, softDeleted.id));
-        invalidateUser(softDeleted.id);
-      } else {
-        await db.insert(usersTable).values({
-          tenant_id:     tenant.id,
-          email:         normalizedEmail,
-          name:          name.trim(),
-          role:          role as TenantRole,
-          password_hash: `${salt}:${hash}`,
-          is_active:     true,
-          created_by:    invitedBy ?? null,
-        });
-      }
-    }
-
-    const host = (req.headers["x-forwarded-host"] as string) ?? req.headers.host ?? "www.ceeda.me";
-    const proto = (req.headers["x-forwarded-proto"] as string) ?? "https";
-    const loginUrl = `${proto}://${host}/auth?tenant=${encodeURIComponent(tenant.slug)}`;
-
-    const emailResult = await sendEmail({
-      to: email.toLowerCase().trim(),
-      subject: `You've been invited to ${tenant.name}`,
-      html: teamInviteEmailHtml({
-        shopName: tenant.name,
-        userName: name?.trim() || email.split("@")[0],
-        role,
-        email: email.toLowerCase().trim(),
-        tempPassword: tempPw ?? undefined,
-        loginUrl,
-      }),
-      tenantId: tenant.id,
-      shopName: tenant.name,
-    });
-
-    return res.status(201).json({
-      invite,
-      inviteUrl: `/accept-invite?token=${tokenHash}`,
-      emailSent: emailResult.success,
-      emailReason: emailResult.success ? undefined : (emailResult as any).reason,
-    });
-  } catch (err) {
-    console.error("POST /team/invite", err);
-    return res.status(500).json({ error: "Internal server error" });
+  const input = z.object({ email: z.string().trim().toLowerCase().email().max(254),
+    name: z.string().trim().min(1).max(150), role: roles }).parse(req.body);
+  if (["owner", "admin"].includes(input.role) && req.user!.role !== "owner") {
+    res.status(403).json({ error: "Only the owner can invite admins or owners." }); return;
   }
+  const { invite, member, token } = await createWorkshopInvite({
+    id: req.user!.id, role: req.user!.role, tenantId: req.tenant!.id,
+  }, input);
+  const inviteUrl = `${authSiteUrl()}${workshopAuthPath(req.tenant!.slug, "accept-invite")}?token=${token}`;
+  const result = await sendEmail({ to: input.email, subject: `You've been invited to ${req.tenant!.name}`,
+    html: teamInviteEmailHtml({ shopName: req.tenant!.name, userName: input.name, role: input.role,
+      email: input.email, inviteUrl }), tenantId: req.tenant!.id, shopName: req.tenant!.name });
+  res.status(201).json({ invite, member, emailSent: result.success,
+    emailReason: result.success ? undefined : result.reason });
 });
 
-/* ── PATCH /team/:userId/role ───────────────────────────────────────────── */
+// Lock actor and target in a stable order: concurrent admin demotions cannot
+// bypass the role check by validating an old role before a different write.
+async function mutateMember(req: AuthRequest, action: "role" | "status" | "delete", input: any) {
+  const id = z.string().uuid().parse(req.params.userId);
+  if (id === req.user!.id) invitationError("You cannot change your own role, suspend or remove yourself.", 403);
+  await db.transaction(async tx => {
+    const rows = await tx.select().from(usersTable).where(and(eq(usersTable.tenant_id, req.tenant!.id),
+      sql`${usersTable.id} IN (${req.user!.id}::uuid, ${id}::uuid)`, isNull(usersTable.deleted_at))).orderBy(usersTable.id).for("update");
+    const actor = rows.find(u => u.id === req.user!.id), target = rows.find(u => u.id === id);
+    if (!actor?.is_active || !["owner", "admin"].includes(actor.role)) invitationError("Manager access required.", 403);
+    if (!target) invitationError("User not found.", 404);
+    if (target.role === "owner") invitationError("The account owner is protected.", 403);
+    if (actor.role !== "owner" && (target.role === "admin" || action === "role" && ["owner", "admin"].includes(input.role))) {
+      invitationError("Only the owner can manage admin roles and accounts.", 403);
+    }
+    const values = action === "role" ? { role: input.role } :
+      action === "status" ? { is_active: input.is_active } : { deleted_at: new Date() };
+    await tx.update(usersTable).set({ ...values, updated_at: new Date() })
+      .where(and(eq(usersTable.id, id), eq(usersTable.tenant_id, req.tenant!.id)));
+    if (action === "role") {
+      await tx.update(userInvitesTable).set({ role: input.role }).where(and(
+        eq(userInvitesTable.tenant_id, req.tenant!.id), eq(userInvitesTable.email, target.email), eq(userInvitesTable.status, "pending")));
+    }
+    if (action === "delete") await tx.update(userInvitesTable).set({ status: "cancelled" }).where(and(
+      eq(userInvitesTable.tenant_id, req.tenant!.id), eq(userInvitesTable.email, target.email), eq(userInvitesTable.status, "pending")));
+    // Revoke sessions for every security-relevant change, not just cache entries.
+    await tx.update(sessionsTable).set({ expires_at: new Date() }).where(eq(sessionsTable.user_id, id));
+  });
+  invalidateUser(id, req.tenant!.id); clearSessionCache();
+}
 router.patch("/:userId/role", async (req: AuthRequest, res) => {
-  if (!assertManager(req, res)) return;
-  try {
-    const slug = (req.query.tenant as string) ?? "demo-workshop";
-    const tenant = await resolveTenant(slug);
-    if (!tenant) return res.status(404).json({ error: "Tenant not found" });
-
-    const { role } = req.body as { role?: string };
-    if (!role || !TENANT_ROLES.includes(role as TenantRole)) {
-      return res.status(400).json({ error: "Invalid role" });
-    }
-
-    // Only owners can assign owner or admin roles
-    if ((role === "owner" || role === "admin") && req.user?.role !== "owner") {
-      return res.status(403).json({ error: "Only the owner can assign admin roles." });
-    }
-
-    const [user] = await db
-      .select({ id: usersTable.id, role: usersTable.role })
-      .from(usersTable)
-      .where(and(
-        eq(usersTable.id, req.params.userId),
-        eq(usersTable.tenant_id, tenant.id),
-        isNull(usersTable.deleted_at),
-      ))
-      .limit(1);
-
-    if (!user) return res.status(404).json({ error: "User not found" });
-    if (user.role === "owner") {
-      return res.status(403).json({ error: "Cannot change the owner's role" });
-    }
-
-    const [updated] = await db
-      .update(usersTable)
-      .set({ role: role as TenantRole, updated_at: new Date() })
-      .where(and(
-        eq(usersTable.id, req.params.userId),
-        eq(usersTable.tenant_id, tenant.id),
-      ))
-      .returning({ id: usersTable.id, role: usersTable.role });
-
-    invalidateUser(req.params.userId, tenant.id);
-
-    return res.json({ user: updated });
-  } catch (err) {
-    console.error("PATCH /team/:userId/role", err);
-    return res.status(500).json({ error: "Internal server error" });
-  }
+  const input = z.object({ role: roles }).parse(req.body);
+  await mutateMember(req, "role", input); res.json({ ok: true });
 });
-
-/* ── PATCH /team/:userId/status ─────────────────────────────────────────── */
 router.patch("/:userId/status", async (req: AuthRequest, res) => {
-  if (!assertManager(req, res)) return;
-  try {
-    const slug = (req.query.tenant as string) ?? "demo-workshop";
-    const tenant = await resolveTenant(slug);
-    if (!tenant) return res.status(404).json({ error: "Tenant not found" });
-
-    const { is_active } = req.body as { is_active?: boolean };
-    if (typeof is_active !== "boolean") {
-      return res.status(400).json({ error: "is_active (boolean) is required" });
-    }
-
-    const [user] = await db
-      .select({ id: usersTable.id, role: usersTable.role })
-      .from(usersTable)
-      .where(and(
-        eq(usersTable.id, req.params.userId),
-        eq(usersTable.tenant_id, tenant.id),
-        isNull(usersTable.deleted_at),
-      ))
-      .limit(1);
-
-    if (!user) return res.status(404).json({ error: "User not found" });
-    if (user.role === "owner" && !is_active) {
-      return res.status(403).json({ error: "Cannot suspend the account owner" });
-    }
-
-    // Admins cannot suspend other admins — only owners can
-    if (user.role === "admin" && req.user?.role !== "owner") {
-      return res.status(403).json({ error: "Only the owner can change an admin's status." });
-    }
-
-    const [updated] = await db
-      .update(usersTable)
-      .set({ is_active, updated_at: new Date() })
-      .where(eq(usersTable.id, req.params.userId))
-      .returning({ id: usersTable.id, is_active: usersTable.is_active });
-
-    invalidateUser(req.params.userId, tenant.id);
-
-    return res.json({ user: updated });
-  } catch (err) {
-    console.error("PATCH /team/:userId/status", err);
-    return res.status(500).json({ error: "Internal server error" });
-  }
+  const input = z.object({ is_active: z.boolean() }).parse(req.body);
+  await mutateMember(req, "status", input); res.json({ ok: true });
 });
-
-/* ── DELETE /team/:userId ────────────────────────────────────────────────── */
 router.delete("/:userId", async (req: AuthRequest, res) => {
-  if (!assertManager(req, res)) return;
-  try {
-    const slug = (req.query.tenant as string) ?? "demo-workshop";
-    const tenant = await resolveTenant(slug);
-    if (!tenant) return res.status(404).json({ error: "Tenant not found" });
-
-    const [user] = await db
-      .select({ id: usersTable.id, role: usersTable.role })
-      .from(usersTable)
-      .where(and(
-        eq(usersTable.id, req.params.userId),
-        eq(usersTable.tenant_id, tenant.id),
-        isNull(usersTable.deleted_at),
-      ))
-      .limit(1);
-
-    if (!user) return res.status(404).json({ error: "User not found" });
-    if (user.role === "owner") {
-      return res.status(403).json({ error: "Cannot remove the account owner" });
-    }
-
-    // Admins cannot remove other admins — only owners can
-    if (user.role === "admin" && req.user?.role !== "owner") {
-      return res.status(403).json({ error: "Only the owner can remove an admin." });
-    }
-
-    await db
-      .update(usersTable)
-      .set({ deleted_at: new Date(), updated_at: new Date() })
-      .where(and(
-        eq(usersTable.id, req.params.userId),
-        eq(usersTable.tenant_id, tenant.id),
-      ));
-
-    invalidateUser(req.params.userId, tenant.id);
-
-    return res.json({ ok: true });
-  } catch (err) {
-    console.error("DELETE /team/:userId", err);
-    return res.status(500).json({ error: "Internal server error" });
-  }
+  await mutateMember(req, "delete", {}); res.json({ ok: true });
 });
-
-/* ── DELETE /team/invites/:inviteId ──────────────────────────────────────── */
 router.delete("/invites/:inviteId", async (req: AuthRequest, res) => {
-  if (!assertManager(req, res)) return;
-  try {
-    const slug = (req.query.tenant as string) ?? "demo-workshop";
-    const tenant = await resolveTenant(slug);
-    if (!tenant) return res.status(404).json({ error: "Tenant not found" });
-
-    await db
-      .update(userInvitesTable)
-      .set({ status: "cancelled" })
-      .where(and(
-        eq(userInvitesTable.id, req.params.inviteId),
-        eq(userInvitesTable.tenant_id, tenant.id),
-      ));
-
-    return res.json({ ok: true });
-  } catch (err) {
-    console.error("DELETE /team/invites/:inviteId", err);
-    return res.status(500).json({ error: "Internal server error" });
-  }
+  const id = z.string().uuid().parse(req.params.inviteId);
+  await db.transaction(async tx => {
+    const [invite] = await tx.select().from(userInvitesTable).where(and(eq(userInvitesTable.id, id),
+      eq(userInvitesTable.tenant_id, req.tenant!.id))).for("update");
+    if (!invite) invitationError("Invitation not found.", 404);
+    if (req.user!.role !== "owner" && ["owner", "admin"].includes(invite.role)) invitationError("Only the owner can revoke this invitation.", 403);
+    if (invite.status !== "pending") invitationError("This invitation is no longer pending.", 409);
+    await tx.update(userInvitesTable).set({ status: "cancelled" }).where(eq(userInvitesTable.id, id));
+    const [user] = await tx.select().from(usersTable).where(and(eq(usersTable.tenant_id, req.tenant!.id), eq(usersTable.email, invite.email))).for("update");
+    if (user?.password_change_required) {
+      await tx.update(usersTable).set({ is_active: false }).where(eq(usersTable.id, user.id));
+      await tx.update(sessionsTable).set({ expires_at: new Date() }).where(eq(sessionsTable.user_id, user.id));
+      invalidateUser(user.id, req.tenant!.id);
+    }
+  });
+  clearSessionCache(); res.json({ ok: true });
 });
-
+router.use((error: any, req: AuthRequest, res: any, _next: any) => {
+  if (error instanceof z.ZodError) { res.status(400).json({ error: "Check the invitation or member details." }); return; }
+  req.log?.error({ err: error }, "Team action failed");
+  res.status(error.status ?? 500).json({ error: error.status ? error.message : "Unable to update the team. Please retry." });
+});
 export default router;

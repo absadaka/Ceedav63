@@ -8,6 +8,40 @@
 import * as zod from 'zod';
 
 
+export const acceptWorkshopInvitationBodyTokenRegExp = new RegExp('^[a-f0-9]{64}$');
+export const acceptWorkshopInvitationBodyNewPasswordMin = 8;
+export const acceptWorkshopInvitationBodyNewPasswordMax = 256;
+
+export const acceptWorkshopInvitationBodyTenantSlugMax = 150;
+
+
+
+export const AcceptWorkshopInvitationBody = zod.object({
+  "token": zod.string().regex(acceptWorkshopInvitationBodyTokenRegExp),
+  "newPassword": zod.string().min(acceptWorkshopInvitationBodyNewPasswordMin).max(acceptWorkshopInvitationBodyNewPasswordMax),
+  "tenantSlug": zod.string().min(1).max(acceptWorkshopInvitationBodyTenantSlugMax)
+})
+
+export const AcceptWorkshopInvitationResponse = zod.object({
+  "ok": zod.boolean(),
+  "tenantSlug": zod.string()
+})
+
+
+export const GetWorkshopAccountSecurityHeader = zod.object({
+  "x-session-token": zod.string()
+})
+
+export const GetWorkshopAccountSecurityResponse = zod.object({
+  "user": zod.object({
+  "id": zod.uuid(),
+  "email": zod.email(),
+  "emailVerified": zod.boolean(),
+  "passwordChangeRequired": zod.boolean()
+})
+})
+
+
 export const GetMonthlyJobUsageResponse = zod.object({
   "plan": zod.string(),
   "limit": zod.int().nullable(),

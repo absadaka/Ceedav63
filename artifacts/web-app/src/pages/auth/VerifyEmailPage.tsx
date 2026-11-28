@@ -1,10 +1,12 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams, useLocation } from "wouter";
 import { Mail, CheckCircle2, Loader2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import TenantAuthShell from "./TenantAuthShell";
 import { resolveTenant, type TenantInfo } from "@/lib/tenant";
 import { authService } from "@/lib/auth";
+import { getSession } from "@/hooks/useAuth";
+import { Input } from "@/components/ui/input";
 
 type Status = "verifying" | "success" | "error" | "resent";
 
@@ -14,15 +16,19 @@ export default function VerifyEmailPage() {
 
   const [tenant, setTenant] = useState<TenantInfo | null>(null);
   const [status, setStatus] = useState<Status>("verifying");
-  const [email, setEmail] = useState("demo@ceeda.me");
+  const [email, setEmail] = useState(getSession()?.email ?? "");
+  const [destination, setDestination] = useState(`/${encodeURIComponent(tenantSlug)}/login`);
+  const [error, setError] = useState("");
+  const verification = useRef<ReturnType<typeof authService.verifyEmail> | null>(null);
 
   useEffect(() => {
     resolveTenant(tenantSlug).then(setTenant);
     // Auto-verify from token in URL
     const token = new URLSearchParams(window.location.search).get("token");
     if (token) {
-      authService.verifyEmail(token)
-        .then(() => setStatus("success"))
+      verification.current ??= authService.verifyEmail(token);
+      verification.current
+        .then(result => { setDestination(result.redirectTo ?? "/auth"); setStatus("success"); window.history.replaceState(null, "", window.location.pathname); })
         .catch(() => setStatus("error"));
     } else {
       // No token — show "check your email" state
@@ -31,11 +37,14 @@ export default function VerifyEmailPage() {
   }, [tenantSlug]);
 
   const resend = async () => {
-    await fetch("/api/auth/resend-verification", {
+    if (!email) { setError("Enter your account email first."); return; }
+    const response = await fetch("/api/auth/resend-verification", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, tenantSlug }),
     });
+    if (!response.ok) { setError("Please wait a moment and try again."); return; }
+    setError("");
     setStatus("resent");
   };
 
@@ -56,8 +65,8 @@ export default function VerifyEmailPage() {
             </div>
             <p className="text-base font-semibold text-foreground mb-2">Email verified</p>
             <p className="text-sm text-muted-foreground mb-5">Your email has been confirmed. You can now sign in.</p>
-            <Button onClick={() => window.location.href = `/${tenantSlug}/login`} className="gap-2">
-              Go to sign in
+            <Button onClick={() => window.location.href = destination} className="gap-2">
+              Continue to your workshop
             </Button>
           </>
         )}
@@ -82,7 +91,7 @@ export default function VerifyEmailPage() {
             </div>
             <p className="text-base font-semibold text-foreground mb-2">Check your inbox</p>
             <p className="text-sm text-muted-foreground leading-relaxed mb-1">
-              We sent a verification link to{" "}
+              Request a verification link for{" "}
               <span className="font-medium text-foreground">{email}</span>.
             </p>
             <p className="text-xs text-muted-foreground mt-4">
@@ -93,6 +102,8 @@ export default function VerifyEmailPage() {
             </p>
           </>
         )}
+        {(status === "error" || status === "resent") && <Input aria-label="Account email" type="email" className="mt-4" value={email} onChange={event => setEmail(event.target.value)} placeholder="Your account email" />}
+        {error && <p role="alert" className="text-sm text-destructive mt-3">{error}</p>}
       </div>
     </TenantAuthShell>
   );

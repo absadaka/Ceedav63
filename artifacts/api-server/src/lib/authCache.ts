@@ -8,12 +8,11 @@ import { eq, and, isNull, gt } from "drizzle-orm";
  * (session -> tenant -> user -> route-level tenant re-resolve). With the
  * database in a remote region (~165ms/round-trip) this added ~500-700ms
  * of latency to every request. These caches cut warm requests to zero
- * auth round-trips.
+ * tenant/user round-trips. Sessions are now checked in shared storage for
+ * immediate revocation across autoscale instances.
  *
- * TTL is deliberately short (30s) so security-relevant changes
- * (logout, suspension, deactivation) propagate quickly even without
- * explicit invalidation. Explicit invalidation hooks exist for logout
- * and tenant updates on the same process.
+ * Security-relevant team changes revoke sessions in the database as well as
+ * invalidating user lookups. Tenant/user TTLs remain short (30s).
  */
 
 const TTL_MS = 30_000;
@@ -110,12 +109,8 @@ export function invalidateAllTenants(): void {
  * exists and has not expired, otherwise null. Misses are NOT cached.
  */
 export async function getCachedSessionUserId(tokenHash: string): Promise<string | null> {
-  const hit = sessionCache.get(tokenHash);
-  if (hit) {
-    if (hit.sessionExpiresAt.getTime() > Date.now()) return hit.userId;
-    sessionCache.delete(tokenHash);
-    return null;
-  }
+  // Always validate revocation against shared storage. A process-local TTL lets
+  // removed/demoted users keep privileges on another autoscale instance.
 
   const now = new Date();
   const [session] = await db

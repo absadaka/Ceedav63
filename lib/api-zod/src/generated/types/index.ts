@@ -6,6 +6,8 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './acceptWorkshopInvitation200';
+export * from './acceptWorkshopInvitationBody';
 export * from './actOnCompletionReport200';
 export * from './actOnCompletionReportBody';
 export * from './actOnCompletionReportBodyAction';
@@ -49,6 +51,8 @@ export * from './getJobCompletionReport200';
 export * from './getJobCompletionReportParams';
 export * from './getRestrictedJobDetails200';
 export * from './getRestrictedJobDetailsParams';
+export * from './getWorkshopAccountSecurity200';
+export * from './getWorkshopAccountSecurity200User';
 export * from './healthStatus';
 export * from './jobCheckInInput';
 export * from './jobCheckInInputSignature';

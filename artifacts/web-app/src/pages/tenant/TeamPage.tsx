@@ -22,6 +22,7 @@ import { toast } from "sonner";
 import { ROLE_LABELS } from "@/lib/auth";
 import { ROLE_COLORS, TENANT_ROLES_FOR_INVITE } from "@/lib/permissions";
 import { useAuth } from "@/hooks/useAuth";
+import { showInvitedMember } from "@/lib/teamCache";
 
 import { getTenantSlug } from "@/lib/tenant";
 const TENANT = getTenantSlug();
@@ -32,6 +33,7 @@ interface Member {
   id: string; name: string; email: string; role: string;
   is_active: boolean; avatar_url?: string; phone?: string;
   last_login_at?: string; created_at: string;
+  last_active_at?: string; status?: "pending" | "active" | "suspended";
 }
 interface Invite {
   id: string; email: string; role: string; status: string;
@@ -79,9 +81,10 @@ function InviteDialog({ open, onClose }: { open: boolean; onClose: () => void })
       if (!r.ok) throw new Error(d.error ?? "Failed to send invite");
       return d;
     }),
-    onSuccess: () => {
+    onSuccess: (response) => {
+      showInvitedMember(qc, TENANT, response);
       qc.invalidateQueries({ queryKey: ["team", TENANT] });
-      toast.success(`Invite sent to ${email}`);
+      response.emailSent ? toast.success(`Invite sent to ${email}`) : toast.error("Invitation saved, but email delivery failed. Remove the pending member and invite again to retry.");
       setEmail(""); setName(""); setRole("service_advisor");
       onClose();
     },
@@ -189,6 +192,9 @@ function ChangeRoleDialog({
 
 /* ─── Member row ─────────────────────────────────────────────────────────── */
 function MemberRow({ member, isManager }: { member: Member; isManager: boolean }) {
+  const { user } = useAuth();
+  const canManage = isManager && member.role !== "owner" && member.email.toLowerCase() !== user?.email?.toLowerCase()
+    && (user?.role === "owner" || member.role !== "admin");
   const qc = useQueryClient();
   const [changeRoleOpen, setChangeRoleOpen] = useState(false);
 
@@ -250,20 +256,20 @@ function MemberRow({ member, isManager }: { member: Member; isManager: boolean }
               "w-1.5 h-1.5 rounded-full",
               member.is_active ? "bg-emerald-500" : "bg-muted-foreground/40",
             )} />
-            {member.is_active ? "Active" : "Suspended"}
+            {member.status === "pending" ? "Pending" : member.is_active ? "Active" : "Suspended"}
           </span>
         </td>
         <td className="px-4 py-3 hidden lg:table-cell">
           <span className="flex items-center gap-1 text-xs text-muted-foreground">
             <Clock className="w-3 h-3" />
-            {fmtRelative(member.last_login_at)}
+            {fmtRelative(member.last_active_at ?? member.last_login_at)}
           </span>
         </td>
         <td className="px-4 py-3 hidden xl:table-cell text-xs text-muted-foreground">
           {fmtDate(member.created_at)}
         </td>
         <td className="px-4 py-3 w-10">
-          {member.role !== "owner" && isManager && (
+          {canManage && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon" className="w-8 h-8">
@@ -398,6 +404,7 @@ export default function TeamPage() {
     queryKey: ["team", TENANT],
     queryFn: () => fetch(`${API}/api/team?tenant=${TENANT}`).then((r) => r.json()),
     staleTime: 30_000,
+    refetchInterval: 15_000,
   });
 
   const members = data?.members ?? [];

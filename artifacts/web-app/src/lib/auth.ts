@@ -146,6 +146,7 @@ const MOCK_SESSIONS: AuthSession[] = [
 const SESSION_KEY = "ceeda_session";
 
 interface StoredSession {
+  userId?: string;
   sessionToken:  string;
   tenantSlug:    string;
   tenantId:      string;
@@ -179,7 +180,7 @@ function clearSession() {
 
 function storedToUser(s: StoredSession): AuthUser {
   return {
-    id:          "",
+    id:          s.userId ?? "",
     email:       s.email,
     name:        s.name,
     avatarUrl:   s.avatarUrl,
@@ -209,6 +210,10 @@ class StubAuthService implements IAuthService {
       body: JSON.stringify({ email, password, tenantSlug }),
     });
     const data = await res.json();
+    if (data.code === "password_setup_required" && data.passwordSetupToken && data.tenantSlug) {
+      window.location.assign(`/${encodeURIComponent(data.tenantSlug)}/reset-password?token=${encodeURIComponent(data.passwordSetupToken)}`);
+      throw new Error("Set your own password to continue.");
+    }
     if (!res.ok) throw new Error(data.error ?? "Login failed.");
 
     const user: AuthUser = {
@@ -222,6 +227,7 @@ class StubAuthService implements IAuthService {
     };
 
     writeSession({
+      userId: user.id,
       sessionToken:  data.sessionToken,
       tenantSlug:    user.tenantSlug,
       tenantId:      user.tenantId,
@@ -232,6 +238,7 @@ class StubAuthService implements IAuthService {
       tenantName:    data.tenant?.name,
       tenantLogoUrl: data.tenant?.logoUrl,
     });
+    window.dispatchEvent(new Event("ceeda:auth-changed"));
 
     identifyUser(user.email, {
       name: user.name,
@@ -267,6 +274,7 @@ class StubAuthService implements IAuthService {
       } catch { /* ignore network errors on logout */ }
     }
     clearSession();
+    window.dispatchEvent(new Event("ceeda:auth-changed"));
     resetAnalytics();
   }
 
@@ -302,7 +310,11 @@ class StubAuthService implements IAuthService {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error ?? "Email verification failed.");
     const stored = readStoredSession();
-    return { user: stored ? storedToUser(stored) : ({} as AuthUser), session: { ...MOCK_SESSION } };
+    const slug = data.tenantSlug;
+    const redirectTo = slug ? stored?.tenantSlug === slug
+      ? `${stored?.role === "technician" ? "/jobs" : "/dashboard"}?tenant=${encodeURIComponent(slug)}`
+      : `/${encodeURIComponent(slug)}/login` : "/auth";
+    return { user: stored ? storedToUser(stored) : ({} as AuthUser), session: { ...MOCK_SESSION }, redirectTo };
   }
 
   async reAuth() { await delay(); }

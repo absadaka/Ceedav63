@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { showInvitedMember } from "@/lib/teamCache";
 import {
   Users, Search, MoreHorizontal, Mail, Shield,
   UserCheck, UserX, UserPlus, Trash2, RefreshCw,
@@ -32,6 +33,7 @@ const API = import.meta.env.BASE_URL.replace(/\/$/, "");
 interface Member {
   id: string; name: string; email: string; role: string;
   is_active: boolean; last_login_at?: string; created_at: string;
+  last_active_at?: string; status?: "pending" | "active" | "suspended";
 }
 interface Invite {
   id: string; email: string; role: string; status: string;
@@ -67,9 +69,10 @@ function InviteDialog({ open, onClose, tenantSlug }: { open: boolean; onClose: (
       if (!r.ok) throw new Error(d.error ?? "Failed");
       return d;
     }),
-    onSuccess: () => {
+    onSuccess: (response) => {
+      showInvitedMember(qc, tenantSlug, response);
       qc.invalidateQueries({ queryKey: ["team", tenantSlug] });
-      toast.success("Invite sent");
+      response.emailSent ? toast.success("Invite sent") : toast.error("Invitation saved, but email delivery failed. Remove the pending member and invite again to retry.");
       setEmail(""); setName(""); setRole("service_advisor");
       onClose();
     },
@@ -166,6 +169,7 @@ function ChangeRoleDialog({ open, onClose, member, tenantSlug }: {
 
 /* ─── Page ───────────────────────────────────────────────────────────────── */
 export default function AdminUsersPage() {
+  const { user: currentUser } = useAuth();
   const { tenant: tenantSlug } = useParams<{ tenant: string }>();
   const slug = tenantSlug ?? "demo-workshop";
   const [search,         setSearch]         = useState("");
@@ -177,6 +181,7 @@ export default function AdminUsersPage() {
     queryKey: ["team", slug],
     queryFn: () => fetch(`${API}/api/team?tenant=${slug}`).then((r) => r.json()),
     staleTime: 30_000,
+    refetchInterval: 15_000,
   });
 
   const statusMutation = useMutation({
@@ -346,17 +351,18 @@ export default function AdminUsersPage() {
                           "w-1.5 h-1.5 rounded-full",
                           member.is_active ? "bg-emerald-500" : "bg-muted-foreground/40",
                         )} />
-                        {member.is_active ? "Active" : "Suspended"}
+                        {member.status === "pending" ? "Pending" : member.is_active ? "Active" : "Suspended"}
                       </span>
                     </td>
                     <td className="px-4 py-3 hidden lg:table-cell text-xs text-muted-foreground">
-                      {fmtDate(member.last_login_at)}
+                      {fmtDate(member.last_active_at ?? member.last_login_at)}
                     </td>
                     <td className="px-4 py-3 hidden xl:table-cell text-xs text-muted-foreground">
                       {fmtDate(member.created_at)}
                     </td>
                     <td className="px-4 py-3 w-12">
-                      {member.role !== "owner" && (
+                      {member.role !== "owner" && member.email.toLowerCase() !== currentUser?.email?.toLowerCase()
+                        && (currentUser?.role === "owner" || member.role !== "admin") && (
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button variant="ghost" size="icon" className="w-8 h-8">

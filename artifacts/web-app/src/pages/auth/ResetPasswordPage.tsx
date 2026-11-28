@@ -41,6 +41,7 @@ export default function ResetPasswordPage() {
   }, [tenantSlug]);
 
   const token = new URLSearchParams(window.location.search).get("token") ?? "";
+  const isInvite = window.location.pathname.endsWith("/accept-invite");
 
   const handle = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,7 +51,17 @@ export default function ResetPasswordPage() {
     setError("");
     setLoading(true);
     try {
-      await authService.confirmPasswordReset(token, password);
+      if (isInvite) {
+        const response = await fetch(`${import.meta.env.BASE_URL.replace(/\/$/, "")}/api/auth/accept-invite`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token, newPassword: password, tenantSlug }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error ?? "Unable to accept this invitation.");
+      } else {
+        await authService.confirmPasswordReset(token, password);
+      }
+      window.history.replaceState(null, "", window.location.pathname);
       setDone(true);
     } catch (err: any) {
       setError(err.message ?? "Password reset failed. Please try again.");
@@ -66,7 +77,7 @@ export default function ResetPasswordPage() {
           <div className="w-12 h-12 rounded-full bg-green-50 border border-green-200 flex items-center justify-center mx-auto mb-4">
             <CheckCircle2 className="w-5 h-5 text-green-600" />
           </div>
-          <p className="text-base font-semibold text-foreground mb-2">Password updated</p>
+          <p className="text-base font-semibold text-foreground mb-2">{isInvite ? "Invitation accepted" : "Password updated"}</p>
           <p className="text-sm text-muted-foreground mb-5">You can now sign in with your new password.</p>
           <Button className="gap-2" onClick={() => window.location.href = `/${tenantSlug}/login`}>
             Go to sign in <ArrowRight className="w-4 h-4" />
@@ -75,7 +86,7 @@ export default function ResetPasswordPage() {
       ) : (
         <div>
           <div className="mb-6">
-            <h1 className="text-xl font-bold text-foreground">Set a new password</h1>
+            <h1 className="text-xl font-bold text-foreground">{isInvite ? "Accept your invitation" : "Set a new password"}</h1>
             <p className="text-sm text-muted-foreground mt-1.5">Choose a strong password for your account.</p>
           </div>
           <form onSubmit={handle} className="space-y-4">
@@ -113,7 +124,7 @@ export default function ResetPasswordPage() {
             </div>
             {error && <p className="text-xs text-destructive">{error}</p>}
             <Button type="submit" className="w-full gap-2 shadow-sm" disabled={loading}>
-              {loading ? "Updating…" : "Set new password"} {!loading && <ArrowRight className="w-4 h-4" />}
+              {loading ? "Updating…" : isInvite ? "Accept & set password" : "Set new password"} {!loading && <ArrowRight className="w-4 h-4" />}
             </Button>
           </form>
         </div>

@@ -22,12 +22,13 @@ const itemBody = z.object({
 function fail(message: string, status = 403): never { throw Object.assign(new Error(message), {status}); }
 async function lockedJob(tx: any, tenantId: string, id: string, userId: string) {
   const [job] = await tx.select().from(jobsTable).where(and(eq(jobsTable.id,id),eq(jobsTable.tenant_id,tenantId))).for("update");
-  if (!job || !(TECHNICIAN_STATUSES.includes(job.status as any) || job.type==="quick_repair" && ["new","waiting"].includes(job.status))) fail("This job is no longer available for technician changes.",404);
+  if (!job) fail("This job is not assigned to you.",403);
   const assignments = await tx.select({id:jobAssignmentsTable.id}).from(jobAssignmentsTable).where(and(
     eq(jobAssignmentsTable.job_id,id),eq(jobAssignmentsTable.tenant_id,tenantId),
     eq(jobAssignmentsTable.technician_id,userId),isNull(jobAssignmentsTable.released_at),
   )).for("update");
-  if(job.technician_id!==userId && !assignments.length) fail("This job is not assigned to you.",404);
+  if(job.technician_id!==userId && !assignments.length) fail("This job is not assigned to you.",403);
+  if (!(TECHNICIAN_STATUSES.includes(job.status as any) || job.type==="quick_repair" && ["new","waiting"].includes(job.status))) fail("This job is read-only and is not available for technician changes.",403);
   const [quote] = job.quotation_id ? await tx.select().from(quotationsTable).where(and(eq(quotationsTable.id,job.quotation_id),eq(quotationsTable.tenant_id,tenantId))).for("update") : [];
   return {job,quote};
 }
@@ -70,7 +71,7 @@ router.get("/jobs/:id", async (req: AuthRequest,res) => {
     .leftJoin(vehiclesTable,and(eq(jobsTable.vehicle_id,vehiclesTable.id),eq(vehiclesTable.tenant_id,tenantId)))
     .where(and(eq(jobsTable.id,id),eq(jobsTable.tenant_id,tenantId),
       or(and(activeTechnicianStage(),assignedTo(tenantId,req.user!.id)),completedBy(tenantId,req.user!.id))));
-  if(!job) fail("This job is not assigned to you or in your completed history.",404);
+  if(!job) fail("This job is not assigned to you or in your completed history.",403);
   const [active]=await db.select({id:jobsTable.id}).from(jobsTable).where(and(eq(jobsTable.id,id),eq(jobsTable.tenant_id,tenantId),activeTechnicianStage(),assignedTo(tenantId,req.user!.id)));
   const [link]=await db.select({quotation_id:jobsTable.quotation_id}).from(jobsTable).where(and(eq(jobsTable.id,id),eq(jobsTable.tenant_id,tenantId)));
   const [quote]=link.quotation_id ? await db.select({status:quotationsTable.status,approved_at:quotationsTable.approved_at}).from(quotationsTable)
@@ -106,7 +107,7 @@ router.post("/jobs/:id/notes",async(req:AuthRequest,res)=>{
 router.post("/jobs/:id/parts",async(req:AuthRequest,res)=>{
   const id=idSchema.parse(req.params.id), input=itemBody.parse(req.body), tenantId=req.user!.tenantId;
   const [accessible]=await db.select({id:jobsTable.id}).from(jobsTable).where(and(eq(jobsTable.id,id),eq(jobsTable.tenant_id,tenantId),assignedTo(tenantId,req.user!.id),activeTechnicianStage()));
-  if(!accessible) fail("This job is not assigned to you.",404);
+  if(!accessible) fail("This job is not assigned to you.",403);
   const part=await withJobQuoteRevision(id,tenantId,req.user!.id,async tx=>{
     const {job,quote}=await lockedJob(tx,tenantId,id,req.user!.id);editable(job,quote);
     let price="0", description=input.description, partNumber=input.part_number;

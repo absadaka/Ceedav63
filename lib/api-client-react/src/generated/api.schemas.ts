@@ -445,6 +445,37 @@ export interface HealthStatus {
   status: string;
 }
 
+export type AcceptWorkshopInvitationBody = {
+  /** @pattern ^[a-f0-9]{64}$ */
+  token: string;
+  /**
+     * @minLength 8
+     * @maxLength 256
+     */
+  newPassword: string;
+  /**
+     * @minLength 1
+     * @maxLength 150
+     */
+  tenantSlug: string;
+};
+
+export type AcceptWorkshopInvitation200 = {
+  ok: boolean;
+  tenantSlug: string;
+};
+
+export type GetWorkshopAccountSecurity200User = {
+  id: string;
+  email: string;
+  emailVerified: boolean;
+  passwordChangeRequired: boolean;
+};
+
+export type GetWorkshopAccountSecurity200 = {
+  user: GetWorkshopAccountSecurity200User;
+};
+
 export type StartProfessionalUpgrade200 = {
   url: string;
 };

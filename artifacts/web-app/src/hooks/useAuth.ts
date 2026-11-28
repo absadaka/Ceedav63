@@ -3,6 +3,7 @@ import type { UserRole } from "@/lib/auth";
 import { canAccess, type ModuleKey } from "@/lib/permissions";
 
 export interface SessionData {
+  userId?: string;
   sessionToken:  string;
   tenantId:      string;
   tenantSlug:    string;
