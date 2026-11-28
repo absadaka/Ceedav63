@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/compone
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { getSession } from "@/hooks/useAuth";
 import {
   useJobReport, reportKey, reportRequest, reportBlob, submissionErrors, ReportApiError,
   type Envelope, type ReportBody, type ReportStatus,
@@ -28,6 +29,16 @@ function localErrors(b: ReportBody) {
   return e;
 }
 
+function readDraft(key: string): { reportId: string; revision: number; body: ReportBody } | null {
+  try {
+    const draft = JSON.parse(sessionStorage.getItem(key) || "null");
+    if (typeof draft?.reportId !== "string" || !Number.isInteger(draft?.revision) ||
+      typeof draft?.body?.comments !== "string" ||
+      !["tasks", "parts", "inspections", "findings", "photos"].every(k => Array.isArray(draft.body[k]))) return null;
+    return draft;
+  } catch { return null; }
+}
+
 export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSubmitted, embedded = false }: CompletionReportDialogProps) {
   const qc = useQueryClient();
   const q = useJobReport(jobId, tenant, open);
@@ -46,27 +57,71 @@ export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSu
   const init = useRef<string | null>(null);
   const revision = useRef(0);
   const bodyRef = useRef<ReportBody | null>(null); bodyRef.current = body;
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const draftKey = JSON.stringify(["completion-report-draft", getSession()?.tenantId, getSession()?.email, tenant, jobId]);
+  const discardDraft = () => {
+    try { sessionStorage.removeItem(draftKey); }
+    catch { toast.error("Could not clear browser draft recovery."); }
+  };
   const closeReport = () => {
     if (busy) return;
     if (dirty && !window.confirm("There are unsaved changes. Close without saving them?")) return;
+    discardDraft();
     setDirty(false); init.current = null; setBody(null); setConflict(false);
     onOpenChange(false);
   };
 
   useEffect(() => {
+    // A save started by a previous mount may have acknowledged while this
+    // editor was already reopened. Only adopt its explicitly rebased draft.
+    if (report && dirty && init.current === report.id) {
+      const draft = readDraft(draftKey);
+      if (draft?.reportId === report.id && draft.revision === report.revision &&
+        draft.revision > revision.current) {
+        revision.current = draft.revision;
+        setConflict(false);
+        if (JSON.stringify(bodyRef.current) === JSON.stringify(report.body)) {
+          setDirty(false);
+          discardDraft();
+        }
+      }
+    }
     if (report && (init.current !== report.id || revision.current !== report.revision && !dirty)) {
+      if (init.current !== report.id) {
+        const draft = readDraft(draftKey);
+        if (draft?.reportId === report.id) {
+          init.current = report.id; revision.current = draft.revision;
+          setBody(draft.body); setDirty(true); setConflict(draft.revision !== report.revision);
+          return;
+        }
+      }
       init.current = report.id; revision.current = report.revision; setBody(report.body); setDirty(false);
     }
-  }, [report, dirty]);
+  }, [report, dirty, draftKey]);
+  useEffect(() => {
+    if (dirty && body && report) {
+      if (revision.current === report.revision && JSON.stringify(body) === JSON.stringify(report.body)) {
+        discardDraft();
+        return;
+      }
+      try {
+        sessionStorage.setItem(draftKey, JSON.stringify({ reportId: report.id, revision: revision.current, body }));
+      } catch { toast.error("Browser draft recovery is unavailable. Save before leaving this report."); }
+    }
+  }, [body, dirty, report, draftKey]);
   useEffect(() => () => { if (pdfUrl) URL.revokeObjectURL(pdfUrl); }, [pdfUrl]);
   useEffect(() => () => { if (snapshot) URL.revokeObjectURL(snapshot.url); }, [snapshot]);
   useEffect(() => { if (!open) { setConfirmed(false); setPdfUrl(null); setPdfBlob(null); setShareResult(null); setSnapshot(null); } }, [open]);
   useEffect(() => {
-    if (!embedded || !dirty) return;
+    if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [embedded, dirty]);
+  }, [dirty]);
 
   const canEdit = !!env?.can_edit;
   const ro = !canEdit;
@@ -75,7 +130,13 @@ export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSu
     setPdfBlob(null); setPdfUrl(null);
   }, []);
 
-  const apply = (next: Envelope) => {
+  const apply = (next: Envelope, savedBody?: ReportBody) => {
+    // An unmounted editor's response must not delete edits made after remount.
+    const cachedDraft = readDraft(draftKey);
+    // A reopened editor consumes this acknowledgement through the query
+    // update below. Do not remove its revision handoff from an old mount.
+    if (mounted.current && (!savedBody || !cachedDraft ||
+      JSON.stringify(cachedDraft.body) === JSON.stringify(savedBody))) discardDraft();
     qc.setQueryData(reportKey(tenant, jobId), next);
     if (next.report) { revision.current = next.report.revision; init.current = next.report.id; setBody(next.report.body); }
     setDirty(false);
@@ -87,10 +148,19 @@ export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSu
 
   const save = async (quiet = false) => {
     const b = bodyRef.current; if (!report || !b) return false;
+    const baseRevision = revision.current;
     const le = localErrors(b); if (le.length) { toast.error(le[0]); return false; }
     setBusy("save");
     try {
-      const next = await reportRequest(report.id, tenant, "PUT", { revision: revision.current, body: b });
+      const next = await reportRequest(report.id, tenant, "PUT", { revision: baseRevision, body: b });
+      // Rebase only onto our own acknowledged write, never onto an arbitrary
+      // server refresh. This also runs after unmount, preserving newer edits.
+      const draft = readDraft(draftKey);
+      if (draft?.reportId === report.id && draft.revision === baseRevision && next.report) {
+        try {
+          sessionStorage.setItem(draftKey, JSON.stringify({ ...draft, revision: next.report.revision }));
+        } catch { toast.error("Browser draft recovery is unavailable. Save before leaving this report."); }
+      }
       if (bodyRef.current !== b) {
         qc.setQueryData(reportKey(tenant, jobId), next);
         revision.current = next.report!.revision;
@@ -98,7 +168,7 @@ export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSu
         if (!quiet) toast.info("Saved. Your latest edits are still being saved.");
         return false;
       }
-      apply(next); if (!quiet) toast.success("Draft saved"); return true;
+      apply(next, b); if (!quiet) toast.success("Draft saved"); return true;
     }
     catch (e) { fail(e); return false; } finally { setBusy(null); }
   };
@@ -214,7 +284,12 @@ export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSu
             {q.error && <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-5 flex items-center justify-between gap-3"><p className="text-sm text-red-700">{(q.error as Error).message}</p><Button variant="outline" onClick={() => q.refetch()}>Retry</Button></div>}
             {conflict && <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm text-amber-900 flex gap-2"><AlertCircle className="w-4 h-4 mt-0.5" />Someone else changed this report. Reload to get the latest version — your unsaved changes here will be replaced.</p>
-              <Button size="sm" variant="outline" onClick={async () => { setConflict(false); setDirty(false); init.current = null; await q.refetch(); }} data-testid="button-reload-conflict"><RefreshCw className="w-4 h-4 mr-1" />Reload latest</Button>
+              <Button size="sm" variant="outline" onClick={async () => {
+                if (!window.confirm("Replace your unsaved changes with the latest saved report?")) return;
+                // Keep the recoverable draft if the refresh itself fails.
+                const latest = await q.refetch();
+                if (latest.isSuccess) { apply(latest.data); setConflict(false); }
+              }} data-testid="button-reload-conflict"><RefreshCw className="w-4 h-4 mr-1" />Reload latest</Button>
             </div>}
 
             {ctx && <section className="rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 grid gap-4 sm:grid-cols-[1.4fr_1fr_1fr] items-center" data-testid="card-vehicle">

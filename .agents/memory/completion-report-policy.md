@@ -9,6 +9,12 @@ Admin and Owner use the structured form directly in the Job Card's Job Report ta
 
 **How to apply:** Reuse the same report and approval history rather than creating a separate manager report. Admin/Owner can author a report even when no technician is assigned.
 
+Recovery of unsaved web report drafts is intentionally browser-session-local, not a cross-device draft store. A recovered draft must retain the revision it was edited against, except when its own in-flight save is acknowledged.
+
+**Why:** Workshop browsers can be shared; long-lived local copies increase exposure. Rebasing a recovered draft onto the current revision without review could silently overwrite another manager's changes.
+
+**How to apply:** Scope recovery to the signed-in identity, tenant and job; require explicit consent to replace a conflicting draft with the server version. Advance a persisted draft's revision after its own successful save only if it still matches that request's base revision, even when the original editor unmounted.
+
 Invoice emails keep invoice details and only a short one-line report summary in the body. Attach one PDF with the invoice on page 1 and the approved completion report on page 2.
 
 **Why:** The user replaced the earlier inline-report requirement with a combined two-page PDF.
