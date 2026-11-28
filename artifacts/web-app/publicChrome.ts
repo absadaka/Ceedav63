@@ -38,7 +38,8 @@ async function loadRenderer(root: string): Promise<Renderer> {
 }
 
 export function publicChromeHead() {
-  return `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${PUBLIC_FONTS_HREF}"><link rel="stylesheet" href="/public-chrome/public-chrome.css"><script type="module" src="/public-chrome/public-chrome.js"></script>`;
+  // Match the SPA shell: preload the font CSS, apply asynchronously, and retain a no-JS fallback.
+  return `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="preload" as="style" href="${PUBLIC_FONTS_HREF}"><link rel="stylesheet" href="${PUBLIC_FONTS_HREF}" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="${PUBLIC_FONTS_HREF}"></noscript><link rel="stylesheet" href="/public-chrome/public-chrome.css"><script type="module" src="/public-chrome/public-chrome.js"></script>`;
 }
 
 export async function renderPublicChrome(root: string, route: string) {

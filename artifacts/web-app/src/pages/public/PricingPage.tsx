@@ -2,22 +2,12 @@ import { useMemo } from "react";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Infinity as InfinityIcon, RotateCw, ArrowRight } from "lucide-react";
-import { iconFor, isPaid, resolveContent, type PricingContent } from "@/lib/pricing-content";
+import { iconFor, isPaid, resolveContent } from "@/lib/pricing-content";
+import { fetchPublicPlans, fetchPublicPricingContent, readInitialPricing, type Plan } from "@/lib/public-pricing";
 import { cn } from "@/lib/utils";
 import { trackEvent } from "@/lib/analytics";
 
 const API = import.meta.env.BASE_URL.replace(/\/$/, "");
-
-type Plan = {
-  plan_key: string;
-  name: string;
-  monthly_price: number | null;
-  annual_price: number | null;
-  description: string;
-  features: string[];
-  badge: string | null;
-  stripe_currency?: string | null;
-};
 
 const BLUE = "#161aff";
 
@@ -42,26 +32,10 @@ function allowanceFigure(text: string) {
   return n ? <span>{n[0]}</span> : <Check className="w-4 h-4" />;
 }
 
-async function fetchPlans(): Promise<{ plans: Plan[] }> {
-  const r = await fetch(`${API}/api/plans`, { credentials: "include" });
-  if (!r.ok) throw new Error(`Request failed (${r.status})`);
-  const j = await r.json();
-  return { plans: Array.isArray(j?.plans) ? j.plans : [] };
-}
-
-async function fetchContent(): Promise<PricingContent> {
-  const r = await fetch(`${API}/api/pricing-content`, { credentials: "include" });
-  if (!r.ok) throw new Error(`Request failed (${r.status})`);
-  const j = await r.json();
-  return {
-    shared_features: Array.isArray(j?.shared_features) ? j.shared_features : null,
-    plan_features: j?.plan_features && typeof j.plan_features === "object" ? j.plan_features : {},
-  };
-}
-
 export default function PricingPage() {
-  const plansQ = useQuery({ queryKey: ["public-plans"], queryFn: fetchPlans, staleTime: 30_000, refetchInterval: 30_000 });
-  const contentQ = useQuery({ queryKey: ["public-pricing-content"], queryFn: fetchContent, staleTime: 30_000, refetchInterval: 30_000 });
+  const initial = useMemo(readInitialPricing, []);
+  const plansQ = useQuery({ queryKey: ["public-plans"], queryFn: () => fetchPublicPlans(`${API}/api/plans`), initialData: initial?.plans, staleTime: 30_000, refetchInterval: 30_000 });
+  const contentQ = useQuery({ queryKey: ["public-pricing-content"], queryFn: () => fetchPublicPricingContent(`${API}/api/pricing-content`), initialData: initial?.content, staleTime: 30_000, refetchInterval: 30_000 });
   const data = plansQ.data;
   const isLoading = plansQ.isLoading || contentQ.isLoading;
   const isError = plansQ.isError || contentQ.isError;

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "re
 import { Link } from "wouter";
 import { ArrowRight, ArrowUpRight, CalendarDays, Check, CheckCircle2, Clock3, ShieldCheck } from "lucide-react";
 import { useRequestDemo } from "@workspace/api-client-react";
+import { loadDemoFonts } from "@/lib/demo-fonts";
+import { trackEvent } from "@/lib/analytics";
 const TIME_ZONE = "Asia/Dubai";
 const HOURS = [10, 11, 14, 15] as const;
 const DUBAI_OFFSET = 4 * 60 * 60 * 1000;
@@ -67,6 +69,7 @@ const initialFields: Fields = {
 };
 
 export default function DemoPage() {
+  useEffect(() => loadDemoFonts(), []);
   const days = useMemo(() => getDays(), []);
   const [selectedDay, setSelectedDay] = useState(days[0]?.key ?? "");
   const [preferredAt, setPreferredAt] = useState("");
@@ -124,6 +127,10 @@ export default function DemoPage() {
       },
     }, {
       onSuccess: (data: { preferredAt: string; id: string }) => {
+        trackEvent("demo_requested", {
+          request_id: data.id,
+          team_size: fields.teamSize || "not_specified",
+        });
         setReceipt({ preferredAt: data.preferredAt, id: data.id });
         window.scrollTo({ top: 0, behavior: "smooth" });
       },

@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "src/public-render.tsx",
+    "publicRendering.ts",
+    "publicRoutes.ts",
+    "server.ts",
+    "vite.public.config.ts"
+  ]
+}

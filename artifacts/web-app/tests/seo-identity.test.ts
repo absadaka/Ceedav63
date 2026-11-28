@@ -21,3 +21,12 @@ test("fallback discovery files never advertise the retired domain", () => {
     assert.match(text, /https:\/\/getceeda\.com/);
   }
 });
+
+test("public SPA metadata does not advertise FAQs absent from the visible pricing page", () => {
+  // The crawler-only PAGE_BODY snapshot is not visitor-visible FAQ content.
+  // Keep FAQ schema out of the SPA shell and metadata injector.
+  for (const filename of ["server.ts", "index.html"]) {
+    const source = readFileSync(new URL(`../${filename}`, import.meta.url), "utf8");
+    assert.doesNotMatch(source, /FAQPage|PRICING_FAQ_SCHEMA|ld-faq-page/);
+  }
+});

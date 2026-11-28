@@ -20,3 +20,9 @@ When typing into app fields instead enters Replit chat, check Preview's visual-e
 **Why:** The user confirmed this behavior affected both ordinary fields and pop-ups while standalone browser tests accepted input. Replit's Visual Editor documentation confirms selecting elements returns focus to chat.
 
 **How to apply:** Explain how to leave the Edit/select tool or open Preview in a new tab. A standalone browser cannot reproduce the parent editor's interception; do not treat passing standalone tests as evidence that the user's report is false.
+
+Browser checks on server-rendered public pages must wait for React hydration, not just visible form elements, before typing or clicking.
+
+**Why:** Server HTML can satisfy a DOM selector before event handlers are attached. Interactions then disappear during hydration, falsely suggesting that form submission is broken.
+
+**How to apply:** Wait for a reliable client-ready signal before interacting. In direct CDP checks, attached React props on the target input can distinguish hydrated controls from server-only markup.

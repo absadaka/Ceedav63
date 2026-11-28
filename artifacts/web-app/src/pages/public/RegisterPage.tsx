@@ -191,7 +191,15 @@ function Confetti() {
 
 function ProgressBars({ current }: { current: number }) {
   return (
-    <div className="flex gap-1 w-full px-5 pt-4 pb-0">
+    <div
+      role="progressbar"
+      aria-label="Registration progress"
+      aria-valuemin={1}
+      aria-valuemax={TOTAL_STEPS}
+      aria-valuenow={current}
+      aria-valuetext={`Step ${current} of ${TOTAL_STEPS}: ${STEP_LABELS[current - 1]}`}
+      className="flex gap-1 w-full px-5 pt-4 pb-0"
+    >
       {Array.from({ length: TOTAL_STEPS }, (_, i) => (
         <div key={i} className="flex-1 h-[3px] rounded-full overflow-hidden bg-gray-200">
           <div
@@ -407,18 +415,22 @@ function Step1Account({
         <WizardField id="signup-email" label="Email address">
           <Input
             id="signup-email"
+            aria-invalid={!!emailError}
+            aria-describedby={emailError ? "signup-email-error" : undefined}
             type="email" placeholder="you@workshop.com" value={email}
             onChange={(e) => handleEmailChange(e.target.value)}
             className={cn("h-12 rounded-xl text-base", emailError ? "border-red-400 focus-visible:ring-red-300" : "border-gray-200")}
             autoComplete="email" required
           />
-          {emailError && (
-            <p className="text-sm text-red-500 mt-1 flex items-center gap-1.5">
-              <span className="inline-block w-4 h-4 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center shrink-0">!</span>
-              {emailError}{" "}
-              <Link href="/auth" className="underline font-medium text-red-600 hover:text-red-700">Sign in</Link>
-            </p>
-          )}
+          <p id="signup-email-error" role="alert" aria-atomic="true" className={emailError ? "text-sm text-red-500 mt-1 flex items-center gap-1.5" : undefined}>
+            {emailError && (
+              <>
+                <span className="inline-block w-4 h-4 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center shrink-0">!</span>
+                {emailError}{" "}
+                <Link href="/auth" className="underline font-medium text-red-600 hover:text-red-700">Sign in</Link>
+              </>
+            )}
+          </p>
         </WizardField>
 
         <WizardField id="signup-password" label="Password">
@@ -699,7 +711,7 @@ function Step5Services({
                     type="text" value={svc.name}
                     onChange={(e) => update(svc.key, "name", e.target.value)}
                     aria-label="Service name"
-                    className="text-sm font-medium text-gray-800 bg-transparent border-none outline-none w-full"
+                    className="text-sm font-medium text-gray-800 bg-transparent border-none outline-none w-full rounded focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                     disabled={!svc.enabled}
                   />
                   <div className="flex items-center gap-3 mt-1.5">

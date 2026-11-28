@@ -19,7 +19,7 @@ const tenantId=randomUUID(),foreignId=randomUUID(),slug=`report-test-${tenantId}
 const storage=new ObjectStorageService();
 try {
   await db.insert(tenantsTable).values([{id:tenantId,slug,name:"Report test workshop"},{id:foreignId,slug:`foreign-${foreignId}`,name:"Other workshop"}]);
-  const [tech,admin,advisor,other]=await db.insert(usersTable).values(["technician","admin","service_advisor","technician"].map(role=>({
+  const [tech,admin,advisor,other,manager]=await db.insert(usersTable).values(["technician","admin","service_advisor","technician","owner"].map(role=>({
     tenant_id:tenantId,role:role as any,name:`Fixture ${role}`,email:`${randomUUID()}@example.invalid`,is_active:true,
   }))).returning();
   const [customer]=await db.insert(clientsTable).values({tenant_id:tenantId,name:"Fixture customer",email:"never-send@example.invalid",phone:"PRIVATE-CONTACT"}).returning();
@@ -30,7 +30,7 @@ try {
   await pool.query("INSERT INTO job_time_logs(tenant_id,job_id,technician_id,started_at) VALUES($1,$2,$3,now()-interval '5 minutes')",[tenantId,job.id,tech.id]);
   const [foreignJob]=await db.insert(jobsTable).values({tenant_id:foreignId,seq:1,ref:"EX-FOREIGN",status:"in_progress",type:"quick_repair"}).returning();
   const tokens=new Map<string,string>();
-  for(const person of [tech,admin,advisor,other]){
+  for(const person of [tech,admin,advisor,other,manager]){
     const token=randomUUID();tokens.set(person.id,token);
     await db.insert(sessionsTable).values({user_id:person.id,token_hash:createHash("sha256").update(token).digest("hex"),expires_at:new Date(Date.now()+3600000)});
   }
@@ -67,6 +67,21 @@ try {
   const bad=structuredClone(body);bad.photos[0].asset_id=randomUUID();
   await call("put",rootReport).send({revision:report.revision,body:bad}).expect(400);
   const saved=await call("put",rootReport).send({revision:report.revision,body}).expect(200);report=saved.body.report;
+  // Both managers start from the same revision. Exactly one writer may win.
+  const baseRevision=report.revision;
+  const competing=await Promise.all([admin,manager].map((person,index)=>
+    call("put",rootReport,person).send({revision:baseRevision,body:{...body,comments:`Manager ${index} saved final checks.`}})));
+  assert.deepEqual(competing.map(r=>r.status).sort(),[200,409]);
+  const winner=competing.find(r=>r.status===200)!.body.report;
+  report=(await call("get",rootReport,admin).expect(200)).body.report;
+  assert.equal(report.revision,baseRevision+1);
+  assert.deepEqual(report.body,winner.body,"Losing manager cannot overwrite winner");
+  // A lost acknowledgement is retried with the old revision, never replayed
+  // over a later writer. All report content must remain unchanged.
+  await call("put",rootReport,manager).send({revision:baseRevision,body}).expect(409);
+  await call("post",`${rootReport}/action`,admin).send({revision:baseRevision,action:"submit"}).expect(409);
+  assert.deepEqual((await call("get",rootReport,admin).expect(200)).body.report,report);
+  report=(await call("put",rootReport,admin).send({revision:report.revision,body}).expect(200)).body.report;
   const pdf=await call("post",`${rootReport}/preview`).send({revision:report.revision}).buffer(true).parse((res,done)=>{
     const chunks:Buffer[]=[];res.on("data",c=>chunks.push(c));res.on("end",()=>done(null,Buffer.concat(chunks)));
   }).expect(200);
@@ -105,8 +120,8 @@ try {
     await call("post",`/job-reports/${review.id}/action`).send({revision:review.revision,action:"submit"}).expect(200);
     const session=(person:any)=>({sessionToken:tokens.get(person.id),tenantId,tenantSlug:slug,name:person.name,email:person.email,role:person.role});
     const output=execFileSync(process.execPath,["../web-app/tests/completion-report.browser.test.mjs"],{
-      cwd:process.cwd(),env:{...process.env,REPORT_BROWSER_FIXTURE:JSON.stringify({tech:session(tech),admin:session(admin),jobId:job.id,reviewJobId:reviewJob.id,emptyJobId:emptyJob.id})},
-      timeout:120000,encoding:"utf8",
+      cwd:process.cwd(),env:{...process.env,REPORT_BROWSER_FIXTURE:JSON.stringify({tech:session(tech),admin:session(admin),manager:session(manager),jobId:job.id,reviewJobId:reviewJob.id,emptyJobId:emptyJob.id})},
+      timeout:240000,encoding:"utf8",
     });console.log(output.trim());
   }
   const {rows:policies}=await pool.query("SELECT tablename FROM pg_policies WHERE policyname='report_tenant_isolation'");

@@ -49,9 +49,9 @@ function PasswordInput({
 type Mode = "signin" | "magic" | "reset" | "confirm";
 
 export default function AuthPage() {
-  const resetToken = new URLSearchParams(window.location.search).get("token") ?? "";
+  const resetToken = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search).get("token") ?? "";
   const [mode, setMode] = useState<Mode>(() => {
-    if (window.location.pathname.endsWith("/reset-password")) {
+    if (typeof window !== "undefined" && window.location.pathname.endsWith("/reset-password")) {
       return resetToken ? "confirm" : "reset";
     }
     return "signin";
@@ -65,7 +65,7 @@ export default function AuthPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [resetDone, setResetDone] = useState(false);
 
-  const googleError = new URLSearchParams(window.location.search).get("google_error");
+  const googleError = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search).get("google_error");
   const [error, setError] = useState<string | null>(googleError);
 
   const handleSignIn = async (e: React.FormEvent) => {

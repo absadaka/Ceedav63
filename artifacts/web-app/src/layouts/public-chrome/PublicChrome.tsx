@@ -249,6 +249,8 @@ export function PublicNav() {
             className="p-2 text-muted-foreground hover:text-foreground transition-colors rounded-md"
             onClick={() => setMenuOpen((v) => !v)}
             aria-label="Toggle menu"
+            aria-expanded={menuOpen}
+            aria-controls="public-mobile-navigation"
           >
             {menuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -256,17 +258,19 @@ export function PublicNav() {
       </div>
 
       {menuOpen && (
-        <div className="md:hidden border-t border-border bg-white px-6 py-4 space-y-1 shadow-lg">
+        <div id="public-mobile-navigation" className="md:hidden border-t border-border bg-white px-6 py-4 space-y-1 shadow-lg">
           <div>
             <button
               className="flex items-center justify-between w-full px-3 py-2.5 text-sm rounded-md text-foreground/80 hover:text-foreground hover:bg-muted"
               onClick={() => setFeaturesOpen((v) => !v)}
+              aria-expanded={featuresOpen}
+              aria-controls="public-mobile-features"
             >
               Features
               <ChevronDown className={cn("w-3.5 h-3.5 transition-transform", featuresOpen && "rotate-180")} />
             </button>
             {featuresOpen && (
-              <div className="pl-4 space-y-0.5 py-1">
+              <div id="public-mobile-features" className="pl-4 space-y-0.5 py-1">
                 {[...featuresCol1, ...featuresCol2].map((link) => {
                   const Icon = link.icon;
                   return (

@@ -11,9 +11,10 @@ import { useAuth } from "@/hooks/useAuth";
 import { fetchWithAuth } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 import type { BillingUsage } from "@/components/JobLimitDialog";
+import { billingStatus } from "@/lib/billingStatus";
 
-const PENDING_KEY = "ceeda_upgrade_pending";
 const TENANT = getTenantSlug();
+const PENDING_KEY = `ceeda_upgrade_pending:${TENANT}`;
 const API = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 type PlanData = {
@@ -61,11 +62,17 @@ function BillingPageInner() {
       || sessionStorage.getItem(PENDING_KEY) === "1";
   });
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ["settings", TENANT],
-    queryFn: () => fetch(`${API}/api/settings?tenant=${TENANT}`).then((r) => r.json()),
-    staleTime: 60_000,
-    refetchInterval: pending ? 5_000 : false,
+    queryFn: async () => {
+      const response = await fetchWithAuth(`${API}/api/settings?tenant=${TENANT}`);
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.tenant) throw new Error(payload.error ?? "Unable to load your billing status.");
+      return payload;
+    },
+    staleTime: 0,
+    refetchInterval: pending ? 2_000 : 15_000,
+    refetchOnWindowFocus: "always",
   });
 
   const usageQuery = useQuery<BillingUsage>({
@@ -81,11 +88,17 @@ function BillingPageInner() {
   const usage = usageQuery.data;
 
   useEffect(() => {
-    if (pending && usage && usage.plan !== "starter" && data?.tenant?.plan && data.tenant.plan !== "starter") {
+    if (pending && data?.tenant?.plan === "professional" && data.tenant.stripe_subscription_status === "active") {
       sessionStorage.removeItem(PENDING_KEY);
       setPending(false);
+      // Remove the untrusted redirect flag so a reload does not restart polling.
+      const url = new URL(window.location.href);
+      for (const key of ["checkout", "session_id", "upgrade"]) url.searchParams.delete(key);
+      window.history.replaceState(null, "", url);
+      queryClient.invalidateQueries({ queryKey: ["billing-invoices", TENANT] });
+      queryClient.invalidateQueries({ queryKey: ["billing-usage", TENANT] });
     }
-  }, [pending, usage, data?.tenant?.plan]);
+  }, [pending, data?.tenant?.plan, data?.tenant?.stripe_subscription_status, queryClient]);
 
   const upgradeMutation = useMutation({
     mutationFn: async () => {
@@ -111,9 +124,10 @@ function BillingPageInner() {
     staleTime: 300_000,
   });
 
-  const plan     = data?.tenant?.plan    ?? "starter";
-  const status   = data?.tenant?.status  ?? "trial";
-  const trialEnd = data?.tenant?.trial_ends_at;
+  const plan     = data?.tenant?.plan;
+  const billing = billingStatus(data?.tenant ?? {});
+  const status = billing.status;
+  const trialEnd = billing.trialEnd;
   const plans    = plansData?.plans ?? [];
   const customerId = data?.tenant?.stripe_customer_id;
 
@@ -132,8 +146,11 @@ function BillingPageInner() {
       if (!response.ok) throw new Error(payload.error ?? "Billing request failed.");
       return payload as { url?: string };
     },
-    onSuccess: (payload) => {
-      if (payload.url) window.location.assign(payload.url);
+    onSuccess: (payload, { action }) => {
+      if (payload.url) {
+        if (action === "checkout") sessionStorage.setItem(PENDING_KEY, "1");
+        window.location.assign(payload.url);
+      }
       else queryClient.invalidateQueries({ queryKey: ["settings", TENANT] });
     },
     onError: (error: Error) => {
@@ -188,12 +205,17 @@ function BillingPageInner() {
             <Skeleton className="h-4 w-56" />
             <Skeleton className="h-8 w-28" />
           </div>
+        ) : isError ? (
+          <p role="alert" className="text-sm text-destructive" data-testid="error-billing-status">
+            Unable to load your billing status. Please refresh to try again.
+          </p>
         ) : (
           <div className="bg-background border border-border rounded-lg p-5 flex items-start justify-between gap-4">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <p className="text-sm font-semibold text-foreground capitalize">{plan} plan</p>
+                <p className="text-sm font-semibold text-foreground capitalize" data-testid="text-current-plan">{plans.find(p => p.plan_key === plan)?.name ?? plan} plan</p>
                 <Badge
+                  data-testid="text-billing-status"
                   variant="outline"
                   className={cn(
                     "text-[10px] font-medium capitalize",
@@ -203,13 +225,18 @@ function BillingPageInner() {
                     status === "suspended"&& "text-destructive border-destructive/20 bg-destructive/5",
                   )}
                 >
-                  {status.replace("_", " ")}
+                  {billing.label}
                 </Badge>
               </div>
               {status === "trial" && trialEnd && (
                 <p className="text-xs text-muted-foreground flex items-center gap-1">
                   <CalendarClock className="w-3.5 h-3.5" />
-                  Trial ends {fmtDate(trialEnd)}
+                  Trial ends {fmtDate(trialEnd, data?.tenant?.timezone)}
+                </p>
+              )}
+              {billing.periodEnd && (
+                <p className="text-xs text-muted-foreground" data-testid="text-billing-renewal">
+                  {billing.periodLabel} {fmtDate(billing.periodEnd, data?.tenant?.timezone)}
                 </p>
               )}
               {status === "past_due" && (
@@ -243,6 +270,12 @@ function BillingPageInner() {
               Dismiss
             </Button>
           </div>
+        )}
+
+        {upgradeMutation.isError && (
+          <p className="text-xs text-destructive flex items-center gap-1.5" role="alert" data-testid="error-upgrade">
+            <AlertCircle className="w-3.5 h-3.5" />{(upgradeMutation.error as Error).message}
+          </p>
         )}
 
         <div className="bg-background border border-border rounded-lg p-5 space-y-4" data-testid="card-job-usage">
@@ -299,7 +332,7 @@ function BillingPageInner() {
             )
           ) : null}
 
-          {plan === "starter" && (
+          {plan && plan !== "professional" && (plan === "starter" || status === "trial" || status === "trial_expired") && (
             <div className="border-t border-border pt-4 space-y-2">
               <div className="flex items-center justify-between gap-4">
                 <div>
@@ -315,11 +348,6 @@ function BillingPageInner() {
                   {upgradeMutation.isPending ? <><Loader2 className="w-3.5 h-3.5 animate-spin" />Opening…</> : <>Upgrade<ArrowRight className="w-3.5 h-3.5" /></>}
                 </Button>
               </div>
-              {upgradeMutation.isError && (
-                <p className="text-xs text-destructive flex items-center gap-1.5" role="alert" data-testid="error-upgrade">
-                  <AlertCircle className="w-3.5 h-3.5" />{(upgradeMutation.error as Error).message}
-                </p>
-              )}
             </div>
           )}
         </div>
@@ -411,18 +439,18 @@ function BillingPageInner() {
                       disabled={
                         (isCurrent && Boolean(data?.tenant?.stripe_subscription_id))
                         || p.plan_key === "enterprise"
-                        || billingMutation.isPending || upgradeMutation.isPending
+                        || billingMutation.isPending || upgradeMutation.isPending || pending || !plan || isError
                         || (interval === "annual" ? !p.has_annual_price : !p.has_monthly_price)
                       }
                       onClick={() =>
-                        plan === "starter" && p.plan_key === "professional"
+                        p.plan_key === "professional"
                           ? upgradeMutation.mutate()
                           : billingMutation.mutate({ action: "checkout", planKey: p.plan_key })}
                       data-testid={`button-subscribe-${p.plan_key}`}
                       className="w-full gap-1.5"
                     >
                       {isCurrent && data?.tenant?.stripe_subscription_id ? "Current plan" : p.plan_key === "enterprise" ? "Contact sales" : (
-                        <>{billingMutation.isPending ? "Opening checkout…" : "Subscribe"}<ArrowRight className="w-3.5 h-3.5" /></>
+                        <>{billingMutation.isPending || upgradeMutation.isPending ? "Opening checkout…" : p.plan_key === "professional" ? "Upgrade" : "Subscribe"}<ArrowRight className="w-3.5 h-3.5" /></>
                       )}
                     </Button>
                     {p.plan_key !== "enterprise" && !(interval === "annual" ? p.has_annual_price : p.has_monthly_price) && (
