@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "re
 import { Link } from "wouter";
 import { ArrowRight, ArrowUpRight, CalendarDays, Check, CheckCircle2, Clock3, ShieldCheck } from "lucide-react";
 import { useRequestDemo } from "@workspace/api-client-react";
+import { loadDemoFonts } from "@/lib/demo-fonts";
 const TIME_ZONE = "Asia/Dubai";
 const HOURS = [10, 11, 14, 15] as const;
 const DUBAI_OFFSET = 4 * 60 * 60 * 1000;
@@ -67,6 +68,7 @@ const initialFields: Fields = {
 };
 
 export default function DemoPage() {
+  useEffect(() => loadDemoFonts(), []);
   const days = useMemo(() => getDays(), []);
   const [selectedDay, setSelectedDay] = useState(days[0]?.key ?? "");
   const [preferredAt, setPreferredAt] = useState("");
