@@ -112,3 +112,17 @@ mtime_ms = 1795870237874
 storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:e0b9571e-a75a-4104-92f5-081307545847/b21b639b-d663-4d88-bc17-7c741156869e/bdffa97f-846f-4ccc-985b-ddbd05c2ef78"
 storage_version_token = "1795870264570655"
 content_type = "text/html"
+
+[[outputs]]
+id = "ZvFkV3YPieGVa5mnIGkID"
+uri = "file://.local/outputs/ceeda-website-traffic-separated-2026-11-14-to-27.html"
+type = "html"
+title = "Ceeda visitor report — testing separated"
+description = "Updated November 14–27 report with live production, production QA and preview traffic reported separately."
+logical_id = "3c20c8e8-1c7b-400f-a83f-66fdb3cd7b8f"
+content_hash = "sha256:bcd5200a4133e455aae0f7dacef4f4bbe4e1627d4285828563257e987d43e564"
+size = 17601
+mtime_ms = 1795870938647
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:e0b9571e-a75a-4104-92f5-081307545847/3c20c8e8-1c7b-400f-a83f-66fdb3cd7b8f/2ad221c8-a9aa-4154-9f81-a90fa00eb883"
+storage_version_token = "1795870940731663"
+content_type = "text/html"
