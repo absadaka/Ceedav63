@@ -10,7 +10,7 @@ import { quotationItemsMatch, withJobQuoteRevision } from "../services/quotation
 import { notifyCustomerEvent } from "../services/customerEmails.js";
 import { logger } from "../lib/logger.js";
 import { jobTimeLogsTable } from "@workspace/db";
-import { updateWorkTimer } from "../lib/workTimer.js";
+import { updateWorkTimer, isInspectionLog, openInspectionLog, startInspectionTimer, closeTimeLog } from "../lib/workTimer.js";
 
 const router = Router();
 const idSchema = z.string().uuid();
@@ -83,10 +83,11 @@ router.get("/jobs/:id", async (req: AuthRequest,res) => {
   const reports=await db.select({id:jobNotesTable.id,note:jobNotesTable.note,created_at:jobNotesTable.created_at,created_by_name:usersTable.name})
     .from(jobNotesTable).leftJoin(usersTable,and(eq(jobNotesTable.created_by,usersTable.id),eq(usersTable.tenant_id,tenantId)))
     .where(and(eq(jobNotesTable.job_id,id),eq(jobNotesTable.tenant_id,tenantId),eq(jobNotesTable.type,"report"))).orderBy(desc(jobNotesTable.created_at));
-  const timeLogs=await db.select({id:jobTimeLogsTable.id,started_at:jobTimeLogsTable.started_at,ended_at:jobTimeLogsTable.ended_at,minutes:jobTimeLogsTable.minutes})
+  const timeLogs=await db.select({id:jobTimeLogsTable.id,started_at:jobTimeLogsTable.started_at,ended_at:jobTimeLogsTable.ended_at,minutes:jobTimeLogsTable.minutes,notes:jobTimeLogsTable.notes})
     .from(jobTimeLogsTable).where(and(eq(jobTimeLogsTable.job_id,id),eq(jobTimeLogsTable.tenant_id,tenantId))).orderBy(desc(jobTimeLogsTable.started_at));
   res.json({job:{...selectFields(job,SAFE_JOB_FIELDS),technician_stage:technicianStage(job.status)},read_only:!active,
     inspection_locked:quote?.status==="approved" || !!quote?.approved_at,
+    inspection_status:job.type==="quick_repair"?null:job.status==="qc"?"submitted":timeLogs.some(log=>!log.ended_at&&isInspectionLog(log))?"running":["waiting","on_hold"].includes(job.status)?"not_started":null,
     can_start:!!active && (quote?.status==="approved" || job.type==="quick_repair" && !link.quotation_id),
     parts,techNotes:notes,reportNotes:reports,timeLogs,totalMinutes:timeLogs.reduce((sum,log)=>sum+(log.minutes??0),0),photos:[],assignments:[],statusHistory:[]});
 });
@@ -165,6 +166,49 @@ router.post("/jobs/:id/status",async(req:AuthRequest,res)=>{
     }
   }
   res.json({job});
+});
+const findingsBody=z.object({findings:z.string().trim().min(1).max(5000),expected_status:z.string().optional()}).strict();
+router.post("/jobs/:id/inspection/start",async(req:AuthRequest,res)=>{
+  const id=idSchema.parse(req.params.id), tenantId=req.user!.tenantId;
+  const input=z.object({expected_status:z.string().optional()}).strict().parse(req.body??{});
+  const job=await db.transaction(async tx=>{
+    const {job,quote}=await lockedJob(tx,tenantId,id,req.user!.id);
+    if(job.type==="quick_repair") fail("Express jobs do not use a separate inspection.",400);
+    if(input.expected_status && input.expected_status!==job.status) fail("The stage changed. Refresh and try again.",409);
+    if(!["waiting","on_hold"].includes(job.status)) fail("Inspection can only start on a checked-in vehicle that is not yet with the estimation.",409);
+    editable(job,quote);
+    if(await openInspectionLog(tx,job)) fail("The inspection is already running.",409);
+    const now=new Date();
+    await startInspectionTimer(tx,job,req.user!.id,now);
+    if(job.status==="on_hold") return job;
+    const [updated]=await tx.update(jobsTable).set({status:"on_hold",updated_at:now,updated_by:req.user!.id}).where(eq(jobsTable.id,id)).returning();
+    await tx.insert(jobStatusHistoryTable).values({job_id:id,tenant_id:tenantId,from_status:job.status,to_status:"on_hold",
+      changed_by:req.user!.id,note:`${req.user!.name} started the inspection`});
+    return updated;
+  });
+  res.status(201).json({job:{...selectFields(job,SAFE_JOB_FIELDS),technician_stage:technicianStage(job.status)}});
+});
+router.post("/jobs/:id/inspection/submit",async(req:AuthRequest,res)=>{
+  const id=idSchema.parse(req.params.id), tenantId=req.user!.tenantId, input=findingsBody.parse(req.body);
+  const job=await db.transaction(async tx=>{
+    const {job,quote}=await lockedJob(tx,tenantId,id,req.user!.id);
+    if(job.type==="quick_repair") fail("Express jobs do not use a separate inspection.",400);
+    if(input.expected_status && input.expected_status!==job.status) fail("The stage changed. Refresh and try again.",409);
+    if(job.status!=="on_hold") fail("Only an inspection in progress can be submitted.",409);
+    editable(job,quote);
+    const log=await openInspectionLog(tx,job);
+    if(!log) fail("Start the inspection before submitting findings.",409);
+    const [{total}]=await tx.select({total:count()}).from(jobPartsTable).where(and(eq(jobPartsTable.job_id,id),eq(jobPartsTable.tenant_id,tenantId)));
+    if(!total) fail("Add the services and parts the vehicle needs before submitting.",400);
+    const now=new Date();
+    const closed=await closeTimeLog(tx,log,now);
+    await tx.insert(jobNotesTable).values({job_id:id,tenant_id:tenantId,type:"technician",note:`Inspection findings: ${input.findings}`,created_by:req.user!.id,created_at:now});
+    const [updated]=await tx.update(jobsTable).set({status:"qc",updated_at:now,updated_by:req.user!.id}).where(eq(jobsTable.id,id)).returning();
+    await tx.insert(jobStatusHistoryTable).values({job_id:id,tenant_id:tenantId,from_status:job.status,to_status:"qc",
+      changed_by:req.user!.id,note:`${req.user!.name} submitted inspection findings for estimation (${closed.minutes} min inspection)`});
+    return updated;
+  });
+  res.json({job:{...selectFields(job,SAFE_JOB_FIELDS),technician_stage:technicianStage(job.status)}});
 });
 // Explicit default-deny, including undocumented endpoints and alternative HTTP methods.
 router.use((_req,res)=>{res.status(403).json({error:"This action is not available to technicians."});});
