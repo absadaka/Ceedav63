@@ -5,6 +5,12 @@ description: User-confirmed technician visibility, privacy and approved-inspecti
 
 Technicians work with assigned Job Cards and Express jobs only. In Inspection they can add notes, services and parts, without seeing prices. They must not see customer email addresses or phone numbers, quotations or invoices.
 
+Discounts belong only to quotation/invoice accounting and finance. Technicians must not see them as services, parts or completion-report tasks, or edit/delete them.
+
+**Why:** The user explicitly requested that Admin-added discounts stay outside technician work.
+
+**How to apply:** Exclude financial adjustments from technician projections, checklists and catalog choices on the server, including existing draft checklists. Preserve the underlying accounting records.
+
 Technicians have no access to Bookings. They can start work and mark work completed with a required report of what was done. Reports belong on the customer invoice and in the Admin/Owner workflow. Completion is Work Done, not paid or delivered.
 
 Technicians can see all history of jobs they personally completed, including after delivery or reassignment. Historical access is read-only unless the job is currently assigned to them in an actionable stage; do not expose other technicians' history.
