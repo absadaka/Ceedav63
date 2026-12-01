@@ -41,6 +41,22 @@ const FEATURES: Feature[] = [
     visual: <BookingsVisual />,
   },
   {
+    slug: "digital-check-in",
+    label: "Digital Check-in",
+    eyebrow: "Digital Check-in",
+    title: "Welcome every vehicle without the paperwork.",
+    description:
+      "Capture the customer's request, arrival details and vehicle condition in one digital check-in. Collect their signature, then assign a bay and technician — with everything saved to the job card.",
+    bullets: [
+      "Record mileage, fuel level and vehicle condition",
+      "Keep customer requests and arrival notes together",
+      "Capture the customer's signature digitally",
+      "Assign a bay and technician after check-in",
+    ],
+    icon: ClipboardCheck,
+    visual: <DigitalCheckInVisual />,
+  },
+  {
     slug: "service-jobs",
     label: "Job Cards",
     eyebrow: "Bay floor",
@@ -313,6 +329,34 @@ function FeatureSection({ feature, index }: { feature: Feature; index: number })
 }
 
 /* ─── Decorative workshop-themed accents ─────────────────────────────────── */
+
+function DigitalCheckInVisual() {
+  return (
+    <div className="p-6 sm:p-8">
+      <div className="flex items-center gap-3 border-b border-border pb-5">
+        <span className="rounded-xl bg-[#161aff]/10 p-3 text-[#161aff]"><ClipboardCheck className="h-6 w-6" /></span>
+        <div>
+          <p className="font-semibold text-foreground">Digital Check-in</p>
+          <p className="text-sm text-muted-foreground">From arrival to the workshop floor</p>
+        </div>
+      </div>
+      <ol className="mt-6 space-y-5">
+        {[
+          ["Vehicle & arrival", "Mileage, fuel level and condition"],
+          ["Customer request", "The issue, in their own words"],
+          ["Digital signature", "Customer signs at check-in"],
+          ["Ready for the team", "Assign a bay and technician"],
+        ].map(([title, detail], index) => (
+          <li key={title} className="flex gap-4">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#161aff]/10 text-sm font-semibold text-[#161aff]">{index + 1}</span>
+            <div><p className="text-sm font-semibold text-foreground">{title}</p><p className="mt-1 text-sm text-muted-foreground">{detail}</p></div>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-6 rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-600">All check-in details stay with the job card.</p>
+    </div>
+  );
+}
 
 function BackgroundGrid() {
   return (
