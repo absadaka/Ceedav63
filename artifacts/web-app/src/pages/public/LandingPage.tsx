@@ -2,7 +2,7 @@ import { useRef, useState, useEffect } from "react";
 import { Link } from "wouter";
 import {
   ArrowRight, CheckCircle2, ChevronRight, ChevronLeft, CalendarCheck,
-  Star, TrendingUp, Clock, Shield, LayoutDashboard, ClipboardList,
+  Star, TrendingUp, Clock, Shield, LayoutDashboard, ClipboardList, ClipboardCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -32,6 +32,15 @@ const features = [
     body: "A calendar built for workshops — not generic scheduling. Walk-ins, online bookings and advisor assignments all in one place. No double-booking, no missed appointments.",
     bullets: ["Calendar and list views with status filters", "Walk-in check-in in under 30 seconds", "Online booking link you can share with customers"],
     accent: "bg-violet-50 text-violet-600",
+    photo: photoBay,
+  },
+  {
+    icon: ClipboardCheck,
+    label: "Digital Check-in",
+    title: "A paperless welcome for every vehicle",
+    body: "Capture the customer's request, vehicle condition and arrival details in one digital check-in. Collect their signature, then assign a bay and technician so your team can get started.",
+    bullets: ["Record mileage, fuel level and vehicle condition", "Capture the customer's signature digitally", "Keep check-in details with the job card"],
+    accent: "bg-blue-50 text-blue-600",
     photo: photoBay,
   },
   {
