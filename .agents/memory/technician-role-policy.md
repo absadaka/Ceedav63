@@ -28,3 +28,9 @@ Work timing is internal and visible to technicians and Admin/Owner. Count Work S
 **Why:** The user requested a timer from technician start through completion, retained in logs or an internal report.
 
 **How to apply:** Persist timing with stage changes, not browser lifetime. Do not fabricate historical timing for jobs without recorded sessions.
+
+Job Cards have a technician-started inspection step: Start Inspection starts an inspection timer; Stop & submit requires written findings and at least one service/part, stops the timer and moves the job to Estimation for Admin/Owner to create the quotation. Express keeps its no-inspection flow.
+
+**Why:** The user asked for the technician to time the inspection and send findings plus parts/services expectations to the quotation.
+
+**How to apply:** Inspection time is kept separate from work time (inspection sessions are marked in time-log notes; no schema change). Managers moving the stage do not start the inspection timer; only the technician does.

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { reserveJobAllowance, respondJobLimit } from "../lib/jobAllowance";
-import { updateWorkTimer } from "../lib/workTimer.js";
+import { updateWorkTimer, isInspectionLog } from "../lib/workTimer.js";
 import { sql, eq, and, or, not, asc, desc, ilike, isNull, inArray, gte } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
@@ -1204,7 +1204,7 @@ router.post("/:id/time", async (req, res) => {
 
       const [log] = await db
         .update(jobTimeLogsTable)
-        .set({ ended_at: endedAt, minutes, notes: notes ?? openLog.notes })
+        .set({ ended_at: endedAt, minutes, notes: isInspectionLog(openLog) ? openLog.notes : notes ?? openLog.notes })
         .where(eq(jobTimeLogsTable.id, openLog.id))
         .returning();
 
