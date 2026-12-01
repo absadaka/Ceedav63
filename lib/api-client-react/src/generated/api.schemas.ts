@@ -5,6 +5,37 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface ContactEnquiryInput {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+  /** @maxLength 254 */
+  email: string;
+  /** @maxLength 40 */
+  phone?: string;
+  /** @maxLength 150 */
+  workshop?: string;
+  /**
+     * @minLength 1
+     * @maxLength 150
+     */
+  subject: string;
+  /**
+     * @minLength 10
+     * @maxLength 5000
+     */
+  message: string;
+  consent: boolean;
+  /** @maxLength 200 */
+  website?: string;
+}
+
+export interface ContactEnquiryResult {
+  success: boolean;
+}
+
 export type ProfessionalUpgradeInputPlanKey = typeof ProfessionalUpgradeInputPlanKey[keyof typeof ProfessionalUpgradeInputPlanKey];
 
 

@@ -28,6 +28,8 @@ export * from './checkInDamageType';
 export * from './checkInJobParams';
 export * from './confirmReportEvidence200';
 export * from './confirmReportEvidenceParams';
+export * from './contactEnquiryInput';
+export * from './contactEnquiryResult';
 export * from './createJobComeback201';
 export * from './createJobComeback201Job';
 export * from './createJobComebackParams';

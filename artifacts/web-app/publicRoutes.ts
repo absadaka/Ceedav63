@@ -1,6 +1,10 @@
 /** Server route classification mirrors the concrete routes in App.tsx.
  * Unknown suffixes must not inherit home metadata or a successful SPA response. */
 export const PUBLIC_META: Record<string, { title: string; description: string }> = {
+  "/contact": {
+    title: "Contact Us — ceeda",
+    description: "Contact the ceeda team for questions about workshop management software, plans or support. Send us a message and we will get back to you.",
+  },
   "/": {
     title: "Ceeda - Auto Shops Software Management",
     description: "Streamline your auto workshop with ceeda — bookings, job cards, inspections, invoices, and team management in one platform. Built for garages in the UAE.",

@@ -20,6 +20,7 @@ import JobLimitDialog from "@/components/JobLimitDialog";
 
 // Public site
 const LandingPage   = lazy(() => import("@/pages/public/LandingPage"));
+const ContactPage   = lazy(() => import("@/pages/public/ContactPage"));
 const PricingPage   = lazy(() => import("@/pages/public/PricingPage"));
 const FeaturesPage  = lazy(() => import("@/pages/public/FeaturesPage"));
 const SolutionsPage = lazy(() => import("@/pages/public/SolutionsPage"));
@@ -110,7 +111,7 @@ window.addEventListener("ceeda:auth-changed", () => queryClient.clear());
 
 /* ─── Route zone detection ───────────────────────────────────────────────── */
 
-const PUBLIC_PATHS = ["/", "/pricing", "/features", "/solutions", "/legal", "/about", "/docs", "/auth", "/register", "/demo", "/blog"];
+const PUBLIC_PATHS = ["/", "/pricing", "/features", "/solutions", "/legal", "/about", "/docs", "/auth", "/register", "/demo", "/blog", "/contact"];
 
 const LEGACY_APP_PREFIXES = [
   "dashboard", "customers", "clients", "vehicles", "bookings", "inspections", "quotations", "jobs",
@@ -315,6 +316,7 @@ function AppRouter() {
           <Route path="/features"  component={FeaturesPage} />
           <Route path="/solutions" component={SolutionsPage} />
           <Route path="/docs"      component={DocsPage} />
+          <Route path="/contact"   component={ContactPage} />
           <Route path="/legal"     component={LegalPage} />
           <Route path="/about"     component={AboutPage} />
           <Route path="/blog"      component={BlogPage} />

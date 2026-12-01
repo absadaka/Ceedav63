@@ -8,6 +8,39 @@
 import * as zod from 'zod';
 
 
+export const sendContactEnquiryBodyNameMax = 100;
+
+export const sendContactEnquiryBodyEmailMax = 254;
+
+export const sendContactEnquiryBodyPhoneMax = 40;
+
+export const sendContactEnquiryBodyWorkshopMax = 150;
+
+export const sendContactEnquiryBodySubjectMax = 150;
+
+export const sendContactEnquiryBodyMessageMin = 10;
+export const sendContactEnquiryBodyMessageMax = 5000;
+
+export const sendContactEnquiryBodyWebsiteMax = 200;
+
+
+
+export const SendContactEnquiryBody = zod.object({
+  "name": zod.string().min(1).max(sendContactEnquiryBodyNameMax),
+  "email": zod.email().max(sendContactEnquiryBodyEmailMax),
+  "phone": zod.string().max(sendContactEnquiryBodyPhoneMax).optional(),
+  "workshop": zod.string().max(sendContactEnquiryBodyWorkshopMax).optional(),
+  "subject": zod.string().min(1).max(sendContactEnquiryBodySubjectMax),
+  "message": zod.string().min(sendContactEnquiryBodyMessageMin).max(sendContactEnquiryBodyMessageMax),
+  "consent": zod.boolean(),
+  "website": zod.string().max(sendContactEnquiryBodyWebsiteMax).optional()
+})
+
+export const SendContactEnquiryResponse = zod.object({
+  "success": zod.boolean()
+})
+
+
 export const acceptWorkshopInvitationBodyTokenRegExp = new RegExp('^[a-f0-9]{64}$');
 export const acceptWorkshopInvitationBodyNewPasswordMin = 8;
 export const acceptWorkshopInvitationBodyNewPasswordMax = 256;

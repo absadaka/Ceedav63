@@ -11,6 +11,25 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /contact:
+    post:
+      operationId: sendContactEnquiry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContactEnquiryInput"
+      responses:
+        "200":
+          description: Enquiry accepted by the email provider
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactEnquiryResult"
+        "400": { description: Invalid details }
+        "429": { description: Too many enquiries }
+        "503": { description: Email temporarily unavailable }
   /auth/accept-invite:
     post:
       operationId: acceptWorkshopInvitation
@@ -713,6 +732,23 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    ContactEnquiryInput:
+      type: object
+      required: [name, email, subject, message, consent]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        email: { type: string, format: email, maxLength: 254 }
+        phone: { type: string, maxLength: 40 }
+        workshop: { type: string, maxLength: 150 }
+        subject: { type: string, minLength: 1, maxLength: 150 }
+        message: { type: string, minLength: 10, maxLength: 5000 }
+        consent: { type: boolean }
+        website: { type: string, maxLength: 200 }
+    ContactEnquiryResult:
+      type: object
+      required: [success]
+      properties:
+        success: { type: boolean }
     ProfessionalUpgradeInput:
       type: object
       required: [plan_key, interval]
