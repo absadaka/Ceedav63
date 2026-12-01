@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { and, eq, inArray, desc, isNull, or, ne, count, ilike } from "drizzle-orm";
+import { and, eq, inArray, desc, isNull, or, ne, count, ilike, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, jobsTable, clientsTable, vehiclesTable, jobPartsTable, jobAssignmentsTable, usersTable,
   jobNotesTable, jobStatusHistoryTable, quotationsTable, quoteLineItemsTable, catalogItemsTable } from "@workspace/db";
@@ -77,7 +77,9 @@ router.get("/jobs/:id", async (req: AuthRequest,res) => {
   const [quote]=link.quotation_id ? await db.select({status:quotationsTable.status,approved_at:quotationsTable.approved_at}).from(quotationsTable)
     .where(and(eq(quotationsTable.id,link.quotation_id),eq(quotationsTable.tenant_id,tenantId))) : [];
   const parts=await db.select({id:jobPartsTable.id,description:jobPartsTable.description,part_number:jobPartsTable.part_number,qty:jobPartsTable.qty})
-    .from(jobPartsTable).where(and(eq(jobPartsTable.job_id,id),eq(jobPartsTable.tenant_id,tenantId)));
+    .from(jobPartsTable).where(and(eq(jobPartsTable.job_id,id),eq(jobPartsTable.tenant_id,tenantId),
+      sql`${jobPartsTable.unit_price} >= 0 AND ${jobPartsTable.line_total} >= 0 AND ${jobPartsTable.qty} > 0`,
+      sql`NOT EXISTS (SELECT 1 FROM catalog_items c WHERE c.id=${jobPartsTable.catalog_item_id} AND c.tenant_id=${jobPartsTable.tenant_id} AND c.type::text='discount')`));
   const notes=await db.select({id:jobNotesTable.id,note:jobNotesTable.note,created_at:jobNotesTable.created_at})
     .from(jobNotesTable).where(and(eq(jobNotesTable.job_id,id),eq(jobNotesTable.tenant_id,tenantId),eq(jobNotesTable.type,"technician"))).orderBy(desc(jobNotesTable.created_at));
   const reports=await db.select({id:jobNotesTable.id,note:jobNotesTable.note,created_at:jobNotesTable.created_at,created_by_name:usersTable.name})
@@ -93,7 +95,8 @@ router.get("/jobs/:id", async (req: AuthRequest,res) => {
 });
 router.get("/settings/catalog",async(req:AuthRequest,res)=>{
   const items=await db.select({id:catalogItemsTable.id,name:catalogItemsTable.name,type:catalogItemsTable.type,sku:catalogItemsTable.sku})
-    .from(catalogItemsTable).where(and(eq(catalogItemsTable.tenant_id,req.user!.tenantId),eq(catalogItemsTable.is_active,true))).limit(500);
+    .from(catalogItemsTable).where(and(eq(catalogItemsTable.tenant_id,req.user!.tenantId),eq(catalogItemsTable.is_active,true),
+      sql`${catalogItemsTable.type}::text <> 'discount'`,sql`${catalogItemsTable.unit_price} >= 0`)).limit(500);
   res.json({items:items.map(item=>({...item,is_active:true}))});
 });
 router.post("/jobs/:id/notes",async(req:AuthRequest,res)=>{
@@ -116,6 +119,7 @@ router.post("/jobs/:id/parts",async(req:AuthRequest,res)=>{
     if(input.catalog_item_id) {
       const [catalog]=await tx.select().from(catalogItemsTable).where(and(eq(catalogItemsTable.id,input.catalog_item_id),eq(catalogItemsTable.tenant_id,tenantId),eq(catalogItemsTable.is_active,true)));
       if(!catalog) fail("Catalog item not found.",404);
+      if(String(catalog.type)==="discount" || Number(catalog.unit_price)<0) fail("Financial adjustments are not available to technicians.");
       price=catalog.unit_price;description=catalog.name;partNumber=catalog.sku;
       lineType=catalog.type==="part"?"part":"labour";
     }

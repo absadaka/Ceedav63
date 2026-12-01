@@ -35,7 +35,22 @@ export async function loadReport(tx:any,actor:Actor,reportId:string) {
   const job=await authorizedJob(tx,actor,link.job_id);
   const {rows:[report]}=await tx.query("SELECT * FROM job_reports WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[actor.tenantId,reportId]);
   if(actor.role==="technician" && report.technician_id!==actor.id) deny("This report belongs to another technician.",403);
+  report.body=await withoutFinancialItems(tx,actor,job,report.body);
   return {job,report};
+}
+/** Remove accidentally seeded financial lines from existing checklists, not accounting records. */
+async function financialSourceIds(tx:any,actor:Actor,jobId:string) {
+  const {rows}=await tx.query(`SELECT l.id FROM quote_line_items l JOIN jobs j ON j.quotation_id=l.quotation_id
+    WHERE j.tenant_id=$1 AND j.id=$2 AND (l.type='discount' OR l.line_total<0 OR l.unit_price<0 OR l.qty<=0)
+    UNION SELECT p.id FROM job_parts p LEFT JOIN catalog_items c ON c.id=p.catalog_item_id AND c.tenant_id=p.tenant_id
+    WHERE p.tenant_id=$1 AND p.job_id=$2 AND (p.line_total<0 OR p.unit_price<0 OR p.qty<=0 OR c.type::text='discount')`,
+    [actor.tenantId,jobId]);
+  return new Set(rows.map((row:any)=>row.id));
+}
+async function withoutFinancialItems(tx:any,actor:Actor,job:any,body:ReportBody) {
+  const excluded=await financialSourceIds(tx,actor,job.id);
+  return {...body,tasks:body.tasks.filter(row=>!row.source_id||!excluded.has(row.source_id)),
+    parts:body.parts.filter(row=>!row.source_id||!excluded.has(row.source_id))};
 }
 function technicianReportStageEditable(report:any,job:any) {
   // A manager's explicit correction request authorizes the assigned report
@@ -62,12 +77,14 @@ export async function contextAndDefaults(tx:any,actor:Actor,job:any) {
     vin:detail.vin??"",plate:detail.plate??"",customer_name:detail.customer_name??"",
     workshop_name:detail.workshop_name,technician_name:detail.technician_name??actor.name};
   const {rows:lines}=await tx.query(`SELECT l.id,l.description,l.type,l.qty,l.catalog_item_id FROM quote_line_items l
-    JOIN quotations q ON q.id=l.quotation_id WHERE q.tenant_id=$1 AND q.id=$2 AND q.status='approved' ORDER BY l.sort_order`,
+    JOIN quotations q ON q.id=l.quotation_id WHERE q.tenant_id=$1 AND q.id=$2 AND q.status='approved'
+    AND l.type <> 'discount' AND l.line_total >= 0 AND l.unit_price >= 0 AND l.qty > 0 ORDER BY l.sort_order`,
     [actor.tenantId,job.quotation_id]);
   const {rows:parts}=await tx.query(`SELECT p.id,p.description,p.qty,p.catalog_item_id,c.type FROM job_parts p
     LEFT JOIN catalog_items c ON c.id=p.catalog_item_id AND c.tenant_id=p.tenant_id
-    WHERE p.tenant_id=$1 AND p.job_id=$2 ORDER BY p.sort_order`,[actor.tenantId,job.id]);
-  const {rows:catalog}=await tx.query("SELECT id,name,type FROM catalog_items WHERE tenant_id=$1 AND is_active=true ORDER BY name LIMIT 1000",[actor.tenantId]);
+    WHERE p.tenant_id=$1 AND p.job_id=$2 AND p.line_total >= 0 AND p.unit_price >= 0 AND p.qty > 0
+    AND COALESCE(c.type::text,'') <> 'discount' ORDER BY p.sort_order`,[actor.tenantId,job.id]);
+  const {rows:catalog}=await tx.query("SELECT id,name,type FROM catalog_items WHERE tenant_id=$1 AND is_active=true AND type::text <> 'discount' AND unit_price >= 0 ORDER BY name LIMIT 1000",[actor.tenantId]);
   const tasks=(lines.length?lines.filter((l:any)=>!["part","consumable"].includes(l.type)):parts.filter((p:any)=>p.type!=="part"))
     .map((l:any)=>({id:randomUUID(),source_id:l.id,description:l.description,status:"not_completed",reason:""}));
   const defaults:ReportBody={tasks,parts:parts.filter((p:any)=>p.type!=="service"&&p.type!=="labour").map((p:any)=>({
@@ -101,16 +118,21 @@ export async function validateReferences(tx:any,actor:Actor,report:any,body:Repo
   if(body.photos.some(p=>p.related_id&&!related.has(p.related_id))) deny("A photo links to a removed task or finding.",400);
   const sourceIds=[...body.tasks,...body.parts].flatMap(row=>row.source_id?[row.source_id]:[]);
   if(sourceIds.length){
+    const excluded=await financialSourceIds(tx,actor,report.job_id);
+    if(sourceIds.some(id=>excluded.has(id))) deny("Financial adjustments cannot be included in a work report.",400);
     const {rows}=await tx.query(`SELECT p.id FROM job_parts p WHERE p.tenant_id=$1 AND p.job_id=$2 AND p.id=ANY($3::uuid[])
+      AND p.line_total >= 0 AND p.unit_price >= 0 AND p.qty > 0
+      AND NOT EXISTS (SELECT 1 FROM catalog_items c WHERE c.id=p.catalog_item_id AND c.tenant_id=p.tenant_id AND c.type::text='discount')
       UNION SELECT l.id FROM quote_line_items l JOIN jobs j ON j.quotation_id=l.quotation_id
-      WHERE j.tenant_id=$1 AND j.id=$2 AND l.id=ANY($3::uuid[])`,[actor.tenantId,report.job_id,sourceIds]);
+      WHERE j.tenant_id=$1 AND j.id=$2 AND l.id=ANY($3::uuid[])
+      AND l.type <> 'discount' AND l.line_total >= 0 AND l.unit_price >= 0 AND l.qty > 0`,[actor.tenantId,report.job_id,sourceIds]);
     // Preserve valid source IDs from the original draft if job items were later removed.
     const original=new Set([...report.body.tasks,...report.body.parts].flatMap((row:any)=>row.source_id?[row.source_id]:[]));
     if(sourceIds.some(id=>!original.has(id)&&!rows.some((row:any)=>row.id===id))) deny("A source item does not belong to this job.",400);
   }
   const catalogs=body.parts.flatMap(p=>p.catalog_id?[p.catalog_id]:[]);
   if(catalogs.length){
-    const {rows}=await tx.query("SELECT id FROM catalog_items WHERE tenant_id=$1 AND id=ANY($2::uuid[])",[actor.tenantId,catalogs]);
+    const {rows}=await tx.query("SELECT id FROM catalog_items WHERE tenant_id=$1 AND id=ANY($2::uuid[]) AND type::text <> 'discount' AND unit_price >= 0",[actor.tenantId,catalogs]);
     if(catalogs.some(id=>!rows.some((r:any)=>r.id===id))) deny("Invalid catalog item.",400);
   }
 }
@@ -119,6 +141,7 @@ export async function envelope(tx:any,actor:Actor,job:any,report:any) {
   const manager=managerRoles.includes(actor.role);
   const canCreate=job.assigned||manager;
   if(!report) return {...base,report:null,can_create:canCreate};
+  report={...report,body:await withoutFinancialItems(tx,actor,job,report.body)};
   const {rows:events}=await tx.query("SELECT id,action,actor_name,reason,created_at,version FROM job_report_history WHERE tenant_id=$1 AND report_id=$2 ORDER BY created_at DESC",[actor.tenantId,report.id]);
   return {...base,context:{...report.context,job_status:job.status},report,history:events,can_create:false,
     can_edit:["draft","rejected"].includes(report.status)&&(manager||report.technician_id===actor.id && job.assigned && technicianReportStageEditable(report,job)),
