@@ -43,6 +43,9 @@ export default defineConfig({
   publicDir: false,
   resolve: { alias: { "@": path.resolve(root, "src") }, dedupe: ["react", "react-dom"] },
   define: { "process.env.NODE_ENV": JSON.stringify("production") },
+  // The preview watcher inherits NODE_ENV=development. This standalone bundle
+  // embeds production React, so its JSX must never call the dev-only jsxDEV.
+  esbuild: { jsxDev: false },
   logLevel: "warn",
   build: ssr
     ? {

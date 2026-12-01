@@ -45,6 +45,11 @@ test("chrome CSS is scoped and cannot reset article styles", () => {
   assert.doesNotMatch(unscoped, /(^|[},])(html|body|h1|h2|p|ul|ol|img|a|button|input)\s*[{,]/);
 });
 
+test("standalone chrome never calls development-only JSX in production React", () => {
+  const js = readFileSync(path.join(root, "dist/public-chrome/client/public-chrome.js"), "utf8");
+  assert.doesNotMatch(js, /\bjsxDEV\b/, "Preview rebuilds must use production-compatible JSX");
+});
+
 test("static blog surfaces (About, dev draft) ship the shared chrome in the first response", async () => {
   const express = (await import("express")).default;
   const { mountBlog } = await import("../blogServer");
