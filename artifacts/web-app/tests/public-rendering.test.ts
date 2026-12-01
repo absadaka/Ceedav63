@@ -62,6 +62,13 @@ test("shared rendering delivers full content to retrieval agents and ordinary vi
   } finally { server.close(); }
 });
 
+test("digital check-in is discoverable on the features page", async () => {
+  const result = await response("/features");
+  assert.match(result.html, /id="digital-check-in"/);
+  assert.match(result.html, /href="#digital-check-in"/);
+  assert.match(result.html, /Capture the customer&#x27;s signature digitally/);
+});
+
 test("pricing includes current offers, allowances, custom plans and feature comparisons", async () => {
   const { html } = await response("/pricing");
   for (const value of ["Growth Test", "Professional Test", "Enterprise Test", "$49", "$99", "100 jobs per month", "500 jobs per month", "Current shared feature", "Current growth feature", "Professional extra", "Dedicated support"]) {
