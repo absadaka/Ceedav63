@@ -37,6 +37,8 @@ import type {
   CheckInJobParams,
   ConfirmReportEvidence200,
   ConfirmReportEvidenceParams,
+  ContactEnquiryInput,
+  ContactEnquiryResult,
   CreateJobComeback201,
   CreateJobComebackParams,
   CreateJobCompletionReport201,
@@ -111,6 +113,88 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getSendContactEnquiryUrl = () => {
+
+
+
+
+  return `/api/contact`
+}
+
+export const sendContactEnquiry = async (contactEnquiryInput: ContactEnquiryInput, options?: Parameters<typeof customFetch>[1]): Promise<ContactEnquiryResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ContactEnquiryResult>(getSendContactEnquiryUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(contactEnquiryInput)
+  }
+);}
+
+
+
+
+
+export const getSendContactEnquiryMutationKey = () => ['sendContactEnquiry'] as const;
+
+export const getSendContactEnquiryMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendContactEnquiry>>, TError,SendContactEnquiryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendContactEnquiry>>, TError,SendContactEnquiryMutationVariables, TContext> => {
+
+const mutationKey = getSendContactEnquiryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendContactEnquiry>>, SendContactEnquiryMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  sendContactEnquiry(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendContactEnquiryMutationResult = NonNullable<Awaited<ReturnType<typeof sendContactEnquiry>>>
+    export type SendContactEnquiryMutationBody = BodyType<ContactEnquiryInput>
+    export type SendContactEnquiryMutationError = ErrorType<void>
+    export type SendContactEnquiryMutationVariables = {data: BodyType<ContactEnquiryInput>}
+
+    export const useSendContactEnquiry = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendContactEnquiry>>, TError,SendContactEnquiryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof sendContactEnquiry>>,
+        TError,
+        SendContactEnquiryMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSendContactEnquiryMutationOptions(options));
+    }
 
 export const getAcceptWorkshopInvitationUrl = () => {
 

@@ -177,7 +177,7 @@ export async function sendEmail({ to, subject, html, tenantId, shopName, idempot
   }
 }
 
-export async function sendPlatformEmail({ to, subject, html }: { to: string; subject: string; html: string }) {
+export async function sendPlatformEmail({ to, subject, html, replyTo }: { to: string; subject: string; html: string; replyTo?: string }) {
   if (!outboundMessagingEnabled()) {
     return { success: false, reason: "outgoing_email_disabled_in_testing" };
   }
@@ -190,7 +190,7 @@ export async function sendPlatformEmail({ to, subject, html }: { to: string; sub
   const from = `ceeda Platform <${DEFAULT_FROM_EMAIL}>`;
 
   try {
-    const result = await resend.emails.send({ from, to, subject, html });
+    const result = await resend.emails.send({ from, to, subject, html, ...(replyTo ? { replyTo } : {}) });
 
     if (result.error) {
       console.error("[email] Resend error:", result.error);

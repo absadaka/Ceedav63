@@ -8,6 +8,7 @@ import { handleStripeWebhook } from "./routes/stripeWebhook.js";
 import paymentSuccessRouter from "./routes/paymentSuccess.js";
 import advanceSuccessRouter from "./routes/advanceSuccess.js";
 import demoRequestsRouter from "./routes/demoRequests.js";
+import contactRouter from "./routes/contact.js";
 import websiteVisitorsRouter from "./routes/websiteVisitors.js";
 import pinoHttp from "pino-http";
 import { logger } from "./lib/logger.js";
@@ -43,6 +44,7 @@ app.use(express.urlencoded({ extended: true }));
 
 // Public routes (no tenant middleware)
 app.use("/api", demoRequestsRouter);
+app.use("/api", contactRouter);
 app.use("/api", websiteVisitorsRouter);
 app.use("/api/payment-success", paymentSuccessRouter);
 app.use("/api/advance-success", advanceSuccessRouter);

@@ -8,6 +8,7 @@ import FeaturesPage from "./pages/public/FeaturesPage";
 import SolutionsPage from "./pages/public/SolutionsPage";
 import AboutPage from "./pages/public/AboutPage";
 import DocsPage from "./pages/public/DocsPage";
+import ContactPage from "./pages/public/ContactPage";
 import LegalPage from "./pages/public/LegalPage";
 import DemoPage from "./pages/public/DemoPage";
 import RegisterPage from "./pages/public/RegisterPage";
@@ -18,6 +19,7 @@ import type { PublicPricing } from "./lib/public-pricing";
 const pages = {
   "/": LandingPage, "/pricing": PricingPage, "/features": FeaturesPage,
   "/solutions": SolutionsPage, "/about": AboutPage, "/docs": DocsPage,
+  "/contact": ContactPage,
   "/legal": LegalPage, "/demo": DemoPage, "/register": RegisterPage, "/auth": AuthPage,
 };
 

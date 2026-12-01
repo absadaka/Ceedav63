@@ -356,6 +356,7 @@ export function PublicFooter() {
     ["Blog",      "/blog"],
     ["Book a demo", "/demo"],
     ["About",     "/about"],
+    ["Contact Us", "/contact"],
   ];
 
   const solutionsLinks: [string, string][] = [
