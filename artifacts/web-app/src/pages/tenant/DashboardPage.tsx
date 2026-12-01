@@ -612,6 +612,7 @@ export default function DashboardPage() {
   const [resolvedName, setResolvedName] = useState<string | undefined>(undefined);
   const shopName = session?.tenantName ?? resolvedName;
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [activityExpanded, setActivityExpanded] = useState(false);
 
   useEffect(() => {
     if (!session?.tenantName && tenant) {
@@ -1032,7 +1033,7 @@ export default function DashboardPage() {
         </Section>
 
         <Section title="Recent activity">
-          <div className="px-5 pb-5 pt-1">
+          <div id="dashboard-recent-activity" className="px-5 pb-5 pt-1">
             {isLoading
               ? Array.from({ length: 5 }).map((_, i) => (
                   <div key={i} className="flex items-start gap-3 py-3 border-b border-border last:border-0">
@@ -1045,7 +1046,7 @@ export default function DashboardPage() {
                 ))
               : data?.recent_activity.length === 0
                 ? <EmptyState icon={Activity} message="No activity yet" sub="Status changes and team actions will appear here." />
-                : data?.recent_activity.map((act) => {
+                : data?.recent_activity.slice(0, activityExpanded ? undefined : 5).map((act) => {
                     const from = JOB_STATUS[act.from_status ?? ""] ?? null;
                     const to   = JOB_STATUS[act.to_status] ?? { label: act.to_status, dot: "bg-muted-foreground" };
                     return (
@@ -1069,6 +1070,18 @@ export default function DashboardPage() {
                     );
                   })
             }
+            {!isLoading && (data?.recent_activity.length ?? 0) > 5 && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-3 w-full"
+                aria-expanded={activityExpanded}
+                aria-controls="dashboard-recent-activity"
+                onClick={() => setActivityExpanded(expanded => !expanded)}
+              >
+                {activityExpanded ? "Show less" : `Show more (${data!.recent_activity.length - 5})`}
+              </Button>
+            )}
           </div>
         </Section>
       </div>
