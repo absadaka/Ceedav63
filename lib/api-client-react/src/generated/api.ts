@@ -62,6 +62,8 @@ import type {
   JobComebackInput,
   JobDetailsUpdate,
   JobStageInput,
+  ListWorkshopBookings200,
+  ListWorkshopBookingsParams,
   ListWorkspaceJobs200,
   ListWorkspaceJobsParams,
   MonthlyJobUsage,
@@ -113,6 +115,84 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getListWorkshopBookingsUrl = (params?: ListWorkshopBookingsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/bookings?${stringifiedParams}` : `/api/bookings`
+}
+
+export const listWorkshopBookings = async (params?: ListWorkshopBookingsParams, options?: Parameters<typeof customFetch>[1]): Promise<ListWorkshopBookings200> => {
+
+  return customFetch<ListWorkshopBookings200>(getListWorkshopBookingsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListWorkshopBookingsQueryKey = (params?: ListWorkshopBookingsParams,) => {
+    return [
+    `/api/bookings`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListWorkshopBookingsQueryOptions = <TData = Awaited<ReturnType<typeof listWorkshopBookings>>, TError = ErrorType<void>>(params?: ListWorkshopBookingsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listWorkshopBookings>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListWorkshopBookingsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listWorkshopBookings>>> = ({ signal }) => listWorkshopBookings(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listWorkshopBookings>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListWorkshopBookingsQueryResult = NonNullable<Awaited<ReturnType<typeof listWorkshopBookings>>>
+export type ListWorkshopBookingsQueryError = ErrorType<void>
+
+
+
+export function useListWorkshopBookings<TData = Awaited<ReturnType<typeof listWorkshopBookings>>, TError = ErrorType<void>>(
+ params?: ListWorkshopBookingsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listWorkshopBookings>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListWorkshopBookingsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getSendContactEnquiryUrl = () => {
 

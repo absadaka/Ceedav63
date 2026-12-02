@@ -11,6 +11,53 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /bookings:
+    get:
+      operationId: listWorkshopBookings
+      parameters:
+        - { in: query, name: tenant, schema: { type: string } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { in: query, name: q, schema: { type: string } }
+        - { in: query, name: status, schema: { type: string } }
+        - { in: query, name: date_from, schema: { type: string, format: date-time } }
+        - { in: query, name: date_to, schema: { type: string, format: date-time } }
+        - in: query
+          name: awaiting_job_card
+          description: Only undeleted pending or confirmed Job Card bookings with no linked job; includes legacy bookings with no type.
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Paginated workshop bookings
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rows, total, page, limit]
+                properties:
+                  rows:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, ref, status, scheduled_at]
+                      additionalProperties: true
+                      properties:
+                        id: { type: string, format: uuid }
+                        ref: { type: string }
+                        status: { type: string }
+                        scheduled_at: { type: string, format: date-time }
+                        booking_type: { type: [string, "null"] }
+                        client_name: { type: [string, "null"] }
+                        plate_number: { type: [string, "null"] }
+                        vehicle_make: { type: [string, "null"] }
+                        vehicle_model: { type: [string, "null"] }
+                        notes: { type: [string, "null"] }
+                  total: { type: integer }
+                  page: { type: integer }
+                  limit: { type: integer }
+                  summary: { type: array, items: { type: object, additionalProperties: true } }
+        "401": { description: Sign in required }
+        "403": { description: Workshop access denied }
   /contact:
     post:
       operationId: sendContactEnquiry

@@ -3,7 +3,7 @@ import { sql, eq, and, or, asc, desc, ilike, isNull, gte, lte } from "drizzle-or
 import { alias } from "drizzle-orm/pg-core";
 import {
   db, tenantsTable, clientsTable, vehiclesTable, usersTable,
-  bookingsTable, bookingActivityTable,
+  bookingsTable, bookingActivityTable, jobsTable,
 } from "@workspace/db";
 import { getCachedTenantBySlug } from "../lib/authCache.js";
 import { sendEmail, bookingConfirmationEmailHtml } from "../services/email.js";
@@ -67,11 +67,18 @@ router.get("/", async (req, res) => {
     const status = req.query.status as string | undefined;
     const dateFrom = req.query.date_from as string | undefined;
     const dateTo   = req.query.date_to   as string | undefined;
+    const awaitingJobCard = req.query.awaiting_job_card === "true";
 
     const advisorAlias = alias(usersTable, "adv");
 
     const conditions = [
       eq(bookingsTable.tenant_id, tenant.id),
+      ...(awaitingJobCard ? [
+        isNull(bookingsTable.deleted_at),
+        sql`${bookingsTable.status} in ('pending', 'confirmed')`,
+        or(eq(bookingsTable.booking_type, "service_job"), isNull(bookingsTable.booking_type)),
+        sql`not exists (select 1 from ${jobsTable} where ${jobsTable.tenant_id} = ${bookingsTable.tenant_id} and ${jobsTable.booking_id} = ${bookingsTable.id})`,
+      ] : []),
       ...(status && VALID_STATUSES.includes(status as BookingStatus)
         ? [eq(bookingsTable.status, status as BookingStatus)] : []),
       ...(dateFrom ? [gte(bookingsTable.scheduled_at, new Date(dateFrom))] : []),
@@ -116,7 +123,9 @@ router.get("/", async (req, res) => {
         .leftJoin(vehiclesTable, eq(vehiclesTable.id, bookingsTable.vehicle_id))
         .leftJoin(advisorAlias, eq(advisorAlias.id, bookingsTable.advisor_id))
         .where(base)
-        .orderBy(desc(bookingsTable.scheduled_at))
+        .orderBy(...(awaitingJobCard
+          ? [desc(bookingsTable.created_at), desc(bookingsTable.id)]
+          : [desc(bookingsTable.scheduled_at)]))
         .limit(limit)
         .offset(offset),
 
