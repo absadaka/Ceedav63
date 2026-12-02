@@ -11,7 +11,7 @@ import * as zod from 'zod';
 
 export const listWorkshopBookingsQueryLimitMax = 100;
 
-export const listWorkshopBookingsQueryAwaitingJobCardDefault = false;
+
 
 export const ListWorkshopBookingsQueryParams = zod.object({
   "tenant": zod.coerce.string().optional(),
@@ -20,8 +20,7 @@ export const ListWorkshopBookingsQueryParams = zod.object({
   "q": zod.coerce.string().optional(),
   "status": zod.coerce.string().optional(),
   "date_from": zod.date().optional(),
-  "date_to": zod.date().optional(),
-  "awaiting_job_card": zod.coerce.boolean().default(listWorkshopBookingsQueryAwaitingJobCardDefault).describe('Only undeleted pending or confirmed Job Card bookings with no linked job; includes legacy bookings with no type.')
+  "date_to": zod.date().optional()
 })
 
 export const ListWorkshopBookingsResponse = zod.object({
@@ -41,6 +40,37 @@ export const ListWorkshopBookingsResponse = zod.object({
   "page": zod.int(),
   "limit": zod.int(),
   "summary": zod.array(zod.record(zod.string(), zod.unknown())).optional()
+})
+
+
+/**
+ * Confirming a Job Card booking atomically creates or reuses its linked New Job Card. New bookings remain bookings only until confirmed.
+ */
+export const ChangeWorkshopBookingStatusParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const ChangeWorkshopBookingStatusQueryParams = zod.object({
+  "tenant": zod.coerce.string().optional()
+})
+
+export const ChangeWorkshopBookingStatusBody = zod.object({
+  "status": zod.enum(['pending', 'confirmed', 'checked_in', 'in_progress', 'completed', 'cancelled', 'no_show']),
+  "cancellation_note": zod.string().optional()
+})
+
+export const ChangeWorkshopBookingStatusResponse = zod.object({
+  "booking": zod.object({
+  "id": zod.uuid(),
+  "status": zod.string()
+}),
+  "job": zod.object({
+  "id": zod.uuid(),
+  "ref": zod.string(),
+  "type": zod.string(),
+  "status": zod.string()
+}).optional(),
+  "emailSent": zod.boolean().optional()
 })
 
 

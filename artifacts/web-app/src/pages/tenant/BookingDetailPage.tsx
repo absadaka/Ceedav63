@@ -28,7 +28,7 @@ const TENANT = getTenantSlug();
 const API     = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 const STATUS_META: Record<string, { label: string; color: string; next: string[] }> = {
-  pending:    { label: "Pending",     color: "bg-yellow-100 text-yellow-800 border-yellow-200",  next: ["confirmed", "checked_in"] },
+  pending:    { label: "New Booking", color: "bg-yellow-100 text-yellow-800 border-yellow-200",  next: ["confirmed", "checked_in"] },
   confirmed:  { label: "Confirmed",   color: "bg-blue-100 text-blue-800 border-blue-200",        next: ["checked_in", "pending"] },
   checked_in: { label: "Checked In",  color: "bg-indigo-100 text-indigo-800 border-indigo-200",  next: ["checked_in", "completed", "no_show"] },
   completed:  { label: "Completed",   color: "bg-green-100 text-green-800 border-green-200",     next: [] },
@@ -97,6 +97,12 @@ export default function BookingDetailPage() {
       qc.invalidateQueries({ queryKey: ["bookings"] });
       toast.success(status === "cancelled" ? "Booking cancelled" : "Status updated");
       for (const key of ["jobs", "jobs-kanban", "quick-repairs-kanban", "dashboard"]) qc.invalidateQueries({ queryKey: [key] });
+      if (status === "confirmed" && result.job?.type === "service_job") {
+        const path = `/jobs/${result.job.id}?tenant=${encodeURIComponent(TENANT)}`;
+        toast.success("Booking confirmed — Job Card ready under New", { action: { label: "View Job Card", onClick: () => navigate(path) } });
+        if (bk?.status === "confirmed") navigate(path);
+        return;
+      }
       if (status === "checked_in" && result.job) {
         // Open the Job Card's Vehicle Check-In straight away instead of View job → Start Check-in.
         if (needsVehicleIntake(result.job)) { setIntakeJobId(result.job.id); return; }
@@ -141,7 +147,8 @@ export default function BookingDetailPage() {
   }
 
   const sm       = STATUS_META[bk.status] ?? { label: bk.status, color: "bg-gray-100 text-gray-700 border-gray-200", next: [] };
-  const nextSteps= sm.next;
+  const isJobCardBooking = !["express_job", "quick_repair", "inspection"].includes(bk.booking_type ?? "");
+  const nextSteps = isJobCardBooking && ["pending", "confirmed"].includes(bk.status) ? ["confirmed"] : sm.next;
 
   return (
     <div className="space-y-5">
@@ -173,7 +180,7 @@ export default function BookingDetailPage() {
               <DropdownMenuContent align="end" className="text-sm w-44">
                 {nextSteps.map(s => (
                   <DropdownMenuItem key={s} onClick={() => transition.mutate({ status: s })}>
-                    {s === "checked_in" && bk.status === "checked_in" ? "Open / recover job" : STATUS_META[s]?.label ?? s}
+                    {s === "confirmed" && bk.status === "confirmed" && isJobCardBooking ? "Open Job Card" : s === "checked_in" && bk.status === "checked_in" ? "Open / recover job" : STATUS_META[s]?.label ?? s}
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>
@@ -348,7 +355,7 @@ export default function BookingDetailPage() {
           <div className="relative space-y-0">
             {(() => {
               const STATUS_LABELS: Record<string, string> = {
-                pending: "Pending", confirmed: "Confirmed", checked_in: "Checked In",
+                pending: "New Booking", confirmed: "Confirmed", checked_in: "Checked In",
                 in_progress: "In Progress", completed: "Completed",
                 cancelled: "Cancelled", no_show: "No Show",
               };

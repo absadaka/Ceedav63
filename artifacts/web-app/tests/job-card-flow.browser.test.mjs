@@ -42,17 +42,19 @@ async function fixturePage(browser, state) {
 }
 const text = page => page.evaluate(() => document.body.innerText);
 
-test("Job Card flow: booking check-in opens intake, technician gate and report sharing gate", { timeout: 120_000 }, async () => {
+test("Job Card flow: confirmed booking opens its Job Card for intake, technician gate and report sharing gate", { timeout: 120_000 }, async () => {
   const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium",
     headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
   try {
-    // Check in a booking → Vehicle Check-In opens without View job / Start Check-in.
+    // Confirmed bookings open their New Job Card; vehicle intake is a separate action on that card.
     let { page, errors } = await fixturePage(browser, {});
     await page.goto(`http://localhost:80/bookings/${BOOKING}?tenant=demo-workshop`, { waitUntil: "networkidle0" });
     const change = await page.waitForSelector("xpath/.//button[contains(., 'Change Status')]");
     await change.click();
-    const item = await page.waitForSelector("xpath/.//*[@role='menuitem'][contains(., 'Checked In')]");
+    const item = await page.waitForSelector("xpath/.//*[@role='menuitem'][contains(., 'Open Job Card')]");
     await item.click();
+    await page.waitForFunction(() => location.pathname.startsWith("/jobs/"));
+    await (await page.waitForSelector("xpath/.//button[contains(.,'Start Check-in')]")).click();
     await page.waitForFunction(() => document.querySelector('[role="dialog"]')?.innerText.includes("Vehicle Check-In"), { timeout: 15_000 });
     assert.equal((await text(page)).includes("View job"), false);
     assert.deepEqual(errors, []); await page.close();

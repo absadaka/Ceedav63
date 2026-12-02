@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db, pool, tenantsTable, usersTable, vehiclesTable, clientsTable, bookingsTable, jobsTable, jobStatusHistoryTable, quotationsTable } from "@workspace/db";
 import { databaseConnectionConfig } from "../../../../lib/db/src/connectionConfig";
-import { checkInBooking } from "./bookingCheckIn";
+import { checkInBooking, confirmBooking } from "./bookingCheckIn";
 
 if (databaseConnectionConfig().environment !== "development") throw new Error("Development only");
 const id = randomUUID();
@@ -15,6 +15,9 @@ try {
   const [booking] = await db.insert(bookingsTable).values({ tenant_id: id, ref: "BK-test", seq: 1, vehicle_id: vehicle.id, scheduled_at: new Date(), booking_type: "service_job", mileage_in: "344" }).returning();
   assert.equal((await db.select().from(bookingsTable).where(eq(bookingsTable.id, booking.id)))[0].status, "pending");
   assert.equal((await db.select().from(jobsTable).where(eq(jobsTable.tenant_id, id))).length, 0);
+  const confirmed = await confirmBooking(id, booking.id, actor);
+  assert.equal(confirmed.booking.status, "confirmed");
+  assert.equal(confirmed.job.status, "new");
   const [a, b] = await Promise.all([
     checkInBooking(id, booking.id, actor),
     checkInBooking(id, booking.id, actor),

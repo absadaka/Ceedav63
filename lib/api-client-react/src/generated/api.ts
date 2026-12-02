@@ -34,6 +34,9 @@ import type {
   BlogPublished,
   BlogRevision,
   BlogSave,
+  BookingStatusInput,
+  ChangeWorkshopBookingStatus200,
+  ChangeWorkshopBookingStatusParams,
   CheckInJobParams,
   ConfirmReportEvidence200,
   ConfirmReportEvidenceParams,
@@ -193,6 +196,101 @@ export function useListWorkshopBookings<TData = Awaited<ReturnType<typeof listWo
 
 
 
+
+export const getChangeWorkshopBookingStatusUrl = (id: string,
+    params?: ChangeWorkshopBookingStatusParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/bookings/${id}/status?${stringifiedParams}` : `/api/bookings/${id}/status`
+}
+
+/**
+ * Confirming a Job Card booking atomically creates or reuses its linked New Job Card. New bookings remain bookings only until confirmed.
+ */
+export const changeWorkshopBookingStatus = async (id: string,
+    bookingStatusInput: BookingStatusInput,
+    params?: ChangeWorkshopBookingStatusParams, options?: Parameters<typeof customFetch>[1]): Promise<ChangeWorkshopBookingStatus200> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ChangeWorkshopBookingStatus200>(getChangeWorkshopBookingStatusUrl(id,params),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(bookingStatusInput)
+  }
+);}
+
+
+
+
+
+export const getChangeWorkshopBookingStatusMutationKey = () => ['changeWorkshopBookingStatus'] as const;
+
+export const getChangeWorkshopBookingStatusMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof changeWorkshopBookingStatus>>, TError,ChangeWorkshopBookingStatusMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof changeWorkshopBookingStatus>>, TError,ChangeWorkshopBookingStatusMutationVariables, TContext> => {
+
+const mutationKey = getChangeWorkshopBookingStatusMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof changeWorkshopBookingStatus>>, ChangeWorkshopBookingStatusMutationVariables> = (props) => {
+          const {id,data,params} = props ?? {};
+
+          return  changeWorkshopBookingStatus(id,data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ChangeWorkshopBookingStatusMutationResult = NonNullable<Awaited<ReturnType<typeof changeWorkshopBookingStatus>>>
+    export type ChangeWorkshopBookingStatusMutationBody = BodyType<BookingStatusInput>
+    export type ChangeWorkshopBookingStatusMutationError = ErrorType<void>
+    export type ChangeWorkshopBookingStatusMutationVariables = {id: string;data: BodyType<BookingStatusInput>;params?: ChangeWorkshopBookingStatusParams}
+
+    export const useChangeWorkshopBookingStatus = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof changeWorkshopBookingStatus>>, TError,ChangeWorkshopBookingStatusMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof changeWorkshopBookingStatus>>,
+        TError,
+        ChangeWorkshopBookingStatusMutationVariables,
+        TContext
+      > => {
+      return useMutation(getChangeWorkshopBookingStatusMutationOptions(options));
+    }
 
 export const getSendContactEnquiryUrl = () => {
 
