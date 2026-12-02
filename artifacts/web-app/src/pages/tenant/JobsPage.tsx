@@ -15,6 +15,7 @@ import { EXPRESS_CARD_CLASS, EXPRESS_ROW_CLASS } from "@/lib/expressAppearance";
 import { statusClass, statusLabel } from "@/lib/status";
 import StatusTransitionModal, { JOB_STATUSES, EXPRESS_JOB_STATUSES } from "@/components/StatusTransitionModal";
 import JobDrawer from "@/components/JobDrawer";
+import BookingDrawer from "@/components/BookingDrawer";
 import { Button } from "@/components/ui/button";
 
 import { getTenantSlug } from "@/lib/tenant";
@@ -171,6 +172,7 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
             <Button variant="outline" onClick={() => navigate(`/express-jobs/history?tenant=${encodeURIComponent(tenant)}`)}>Previous Express history</Button>
             <Button onClick={() => setCreateOpen(true)}>New Express</Button>
           </div>}
+          {jobType === "service_job" && <Button onClick={() => setCreateOpen(true)}>New Booking</Button>}
         </div>
 
         <div className="flex items-center gap-2">
@@ -361,6 +363,7 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
       )}
       </div>
       {jobType === "express_job" && <JobDrawer open={createOpen} onOpenChange={setCreateOpen} jobType="express_job" />}
+      {jobType === "service_job" && <BookingDrawer open={createOpen} onClose={() => setCreateOpen(false)} />}
     </div>
   );
 }
