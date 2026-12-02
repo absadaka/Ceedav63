@@ -3,6 +3,7 @@ name: Job Card flow gates
 description: User-specified rules for booking intake, sending to technician, auto quotations, Start the Work and report vs invoice approval (Job Cards only).
 ---
 - Booking Check in opens the Job Card's Vehicle Check-In immediately; Start Check-in on the job stays only as a backup.
+- New bookings must be visible under Job Cards before intake, with admin choices Confirmed, Cancelled, or Check-in. Creating or confirming a booking must not automatically check it in.
 - Admin button Checked-in → Inspection is "Send to Technician"; "Start Inspection" is reserved for the technician's timer button.
 - Checked-in → Inspection requires both technician and bay (UI disabled + server 409 "Assign a technician and bay first.").
 - Technician "Stop timer & submit" and manager "Move to Estimation" share one quotation helper: create a draft with catalogue prices, or append only missing items (never duplicate); added items revoke approval.
