@@ -16,3 +16,9 @@ Starting Express at Checked-in does not mean customer authorization and vehicle 
 **Why:** The user removed New from Express, then requested that the initial check-in remain usable at its starting stage.
 
 **How to apply:** Treat workflow stage and saved intake as separate facts. Keep form eligibility, attachment uploads and submission aligned, and never reopen an existing signed intake just because the stage is still Checked-in.
+
+Express reports use Inspection services and parts as their source, not quotations. New source items must reach existing drafts without resetting entered work. Express reports omit Inspection Results, Additional Findings, and Photos & Evidence; ordinary Job Cards retain them.
+
+**Why:** The user explicitly selected Inspection services and parts and requested the three sections be removed from Express reports only.
+
+**How to apply:** Sync editable reports and keep financial adjustments out. Preserve submitted/approved versions and stored legacy details; new scope on a locked report requires corrections or an amendment, not a silent rewrite.

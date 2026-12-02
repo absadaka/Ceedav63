@@ -1,4 +1,5 @@
 import type { CompletionReportPdfInput } from "./completionReportPdf";
+import { expressReportBody } from "../lib/completionReportSchema";
 
 const C = { ink: "#101828", muted: "#667085", blue: "#161aff", line: "#e0e5ee", light: "#f3f5fa" };
 const human = (s: string) => s.replaceAll("_", " ").replace(/^./, c => c.toUpperCase());
@@ -6,7 +7,8 @@ type Row = { text: string; status?: string };
 type Card = { title: string; number: string; rows: Row[]; photos?: boolean };
 
 export function drawInvoiceReportPage(doc: PDFKit.PDFDocument, report: CompletionReportPdfInput, shopName: string, shopLogo: Buffer | null, carLogo: Buffer | null) {
-  const { body, context } = report;
+  const { context } = report;
+  const body = expressReportBody(report.body, context.job_type);
   const W = 543, X = 26, gap = 12, col = (W - gap) / 2;
   const text = (s: string, x: number, y: number, width: number, size = 9, bold = false, color = C.ink) => {
     doc.font(bold ? "Bold" : "Body").fontSize(size).fillColor(color).text(s, x, y, { width, lineGap: 1 });

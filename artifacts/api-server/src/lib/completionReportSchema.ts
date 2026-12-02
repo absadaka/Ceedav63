@@ -1,4 +1,11 @@
 import { z } from "zod";
+
+/** Express keeps tasks, materials and final comments; legacy details stay stored. */
+export function expressReportBody<T extends { visibility?: Partial<Record<"inspections" | "findings" | "photos" | "comments", boolean>> }>(body: T, jobType: string | null | undefined): T {
+  return jobType === "express_job"
+    ? { ...body, visibility: { ...body.visibility, inspections: false, findings: false, photos: false } }
+    : body;
+}
 const text = (max=2000) => z.string().trim().max(max);
 const id = z.string().uuid();
 export const reportBodySchema = z.object({

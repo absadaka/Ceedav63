@@ -42,7 +42,7 @@ export async function evidenceBytes(asset:any) {
   return bytes;
 }
 export async function reportImages(tx:any,tenantId:string,report:any) {
-  if(report.body.visibility?.photos === false) return {};
+  if(report.context?.job_type === "express_job" || report.body.visibility?.photos === false) return {};
   const ids=report.body.photos.map((p:any)=>p.asset_id);
   const images:Record<string,Buffer>={};
   if(!ids.length)return images;

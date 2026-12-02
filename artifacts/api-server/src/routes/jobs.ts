@@ -1241,6 +1241,13 @@ router.post("/:id/parts", async (req, res) => {
 
     const { description, part_number, qty, unit_price, added_by } = req.body as Record<string, string>;
     if (!description) return res.status(400).json({ error: "description is required" });
+    const catalogId = req.body.catalog_item_id;
+    if (catalogId != null) {
+      if (typeof catalogId !== "string" || !/^[0-9a-f-]{36}$/i.test(catalogId)) return res.status(400).json({ error: "Select a valid catalog item." });
+      const [catalogItem] = await db.select({ id: catalogItemsTable.id }).from(catalogItemsTable)
+        .where(and(eq(catalogItemsTable.id, catalogId), eq(catalogItemsTable.tenant_id, tenant.id))).limit(1);
+      if (!catalogItem) return res.status(400).json({ error: "The catalog item does not belong to this workshop." });
+    }
 
     const qtyNum   = parseFloat(qty   ?? "1");
     const priceNum = parseFloat(unit_price ?? "0");
@@ -1264,6 +1271,7 @@ router.post("/:id/parts", async (req, res) => {
         job_id:      req.params.id,
         tenant_id:   tenant.id,
         description,
+        catalog_item_id: catalogId ?? null,
         part_number: part_number ?? null,
         qty:         qtyNum.toString(),
         unit_price:  priceNum.toString(),
