@@ -106,7 +106,7 @@ function KanbanCard({ job, onClick }: { job: KanbanJob; onClick: () => void }) {
 
 export default function JobsPage({ jobType = "service_job" }: { jobType?: "service_job" | "express_job" }) {
   const lanes = jobType === "express_job" ? EXPRESS_JOB_STATUSES.map(stage => ({
-    key: stage.key, label: stage.label, statusKeys: [stage.key], color: stage.color,
+    key: stage.key, label: stage.label, statusKeys: stage.key === "invoiced" ? ["invoiced", "paid"] : [stage.key], color: stage.color,
   })) : BOARD_LANES;
   const basePath = jobType === "express_job" ? "/express-jobs" : "/jobs";
   const title = jobType === "express_job" ? "Express Jobs" : "Job Cards";
@@ -318,8 +318,8 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
                           {job.plate_number ? <span className="font-mono text-xs">{job.plate_number}</span> : <span className="text-muted-foreground">—</span>}
                         </td>
                         <td className="px-4 py-3">
-                          <Badge variant="outline" className={cn("text-xs font-medium border", statusClass(job.status))}>
-                            {statusLabel(job.status)}
+                          <Badge variant="outline" className={cn("text-xs font-medium border", statusClass(jobType === "express_job" && job.status === "paid" ? "invoiced" : job.status))}>
+                            {statusLabel(jobType === "express_job" && job.status === "paid" ? "invoiced" : job.status)}
                           </Badge>
                         </td>
                         <td className="px-4 py-3 hidden sm:table-cell text-sm">

@@ -68,11 +68,12 @@ try {
   // Use a cash payment fixture: no provider call or customer message.
   const inv=(await call("get",`/invoices/${invoice.id}`).expect(200)).body.invoice;
   await call("post",`/invoices/${invoice.id}/payments`).send({amount:Number(inv.total),method:"cash"}).expect(201);
-  await call("post",`/jobs/${job.id}/status`).send({status:"paid"}).expect(200);
-  assert.equal((await db.select().from(jobsTable).where(eq(jobsTable.id,job.id)))[0].status,"paid");
+  await call("post",`/jobs/${job.id}/status`).send({status:"paid"}).expect(409);
+  assert.equal((await db.select().from(jobsTable).where(eq(jobsTable.id,job.id)))[0].status,"invoiced");
+  assert.equal((await call("get",`/invoices/${invoice.id}`).expect(200)).body.invoice.status,"paid");
   assert.equal((await db.select().from(jobsTable).where(eq(jobsTable.id,legacy.id)))[0].status,"new");
   assert.throws(()=>requireStageTransition({from:"paid",to:"delivered",type:"express_job",role:"owner",invoiced:true}),/Express Jobs use/);
-  console.log("PASS separate Express Jobs creation, signed check-in, five-stage restrictions, technician inspection, completion report without quotation, invoice payment and legacy isolation");
+  console.log("PASS separate Express Jobs creation, signed check-in, four-stage restrictions, technician inspection, completion report without quotation, invoice payment tracked without a Paid job stage and legacy isolation");
 } finally {
   await db.delete(tenantsTable).where(eq(tenantsTable.id,tenantId));await pool.end();
 }
