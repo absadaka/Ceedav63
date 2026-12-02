@@ -40,6 +40,8 @@ export const JOB_STATUSES = [
 ] as const;
 
 export type JobStatus = typeof JOB_STATUSES[number]["key"];
+export const EXPRESS_JOB_STATUSES = JOB_STATUSES.filter(stage =>
+  ["waiting", "on_hold", "completed", "invoiced", "paid"].includes(stage.key));
 
 interface Props {
   open: boolean;
@@ -47,7 +49,7 @@ interface Props {
   jobId: string;
   jobRef: string;
   currentStatus: string;
-  moduleType?: "inspection" | "service_job" | "quick_repair";
+  moduleType?: "inspection" | "service_job" | "quick_repair" | "express_job";
   vehicleVin?: string | null;
   vehicleId?: string | null;
   vehicleMileage?: string | null;
@@ -78,7 +80,7 @@ export default function StatusTransitionModal({
     if (open && initialTarget) setTarget(initialTarget);
   }, [open, initialTarget]);
 
-  const statuses = moduleType === "inspection" ? INSPECTION_STATUSES : JOB_STATUSES;
+  const statuses = moduleType === "inspection" ? INSPECTION_STATUSES : moduleType === "express_job" ? EXPRESS_JOB_STATUSES : JOB_STATUSES;
   const backward = isBackwardStage(currentStatus, target, moduleType === "inspection");
 
   const findLabel = (key: string) =>

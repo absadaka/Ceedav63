@@ -145,7 +145,7 @@ export async function envelope(tx:any,actor:Actor,job:any,report:any) {
   const {rows:events}=await tx.query("SELECT id,action,actor_name,reason,created_at,version FROM job_report_history WHERE tenant_id=$1 AND report_id=$2 ORDER BY created_at DESC",[actor.tenantId,report.id]);
   return {...base,context:{...report.context,job_status:job.status},report,history:events,can_create:false,
     can_edit:["draft","rejected"].includes(report.status)&&(manager||report.technician_id===actor.id && job.assigned && technicianReportStageEditable(report,job)),
-    can_submit:["draft","rejected"].includes(report.status)&&(manager||report.technician_id===actor.id && job.assigned && technicianReportStageEditable(report,job))&&["in_progress","completed","invoiced","paid","delivered"].includes(job.status),
+    can_submit:["draft","rejected"].includes(report.status)&&(manager||report.technician_id===actor.id && job.assigned && technicianReportStageEditable(report,job))&&(["in_progress","completed","invoiced","paid","delivered"].includes(job.status)||job.type==="express_job"&&job.status==="on_hold"),
     can_review:manager&&report.status==="submitted",can_amend:manager&&report.status==="approved",can_share:manager&&report.status==="approved"};
 }
 export async function reportAction(tx:any,actor:Actor,report:any,job:any,input:{revision:number;action:string;reason:string}) {
@@ -156,9 +156,9 @@ export async function reportAction(tx:any,actor:Actor,report:any,job:any,input:{
     const errors=submissionErrors(report.body);
     if(errors.length) deny(errors.join(" "),400);
     await validateReferences(tx,actor,report,report.body);
-    if(!["in_progress","completed","invoiced","paid","delivered"].includes(job.status)) deny("Start work before submitting a completion report.",409);
-    if(job.status==="in_progress") {
-      if(job.type!=="quick_repair"||job.quotation_id) {
+    if(!["in_progress","completed","invoiced","paid","delivered"].includes(job.status)&&!(job.type==="express_job"&&job.status==="on_hold")) deny("Start work before submitting a completion report.",409);
+    if(job.status==="in_progress"||job.type==="express_job"&&job.status==="on_hold") {
+      if(job.type!=="express_job"&&(job.type!=="quick_repair"||job.quotation_id)) {
         const {rows:[quote]}=await tx.query("SELECT * FROM quotations WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[actor.tenantId,job.quotation_id]);
         if(quote?.status!=="approved") deny("Customer approval is required before completing work.",409);
         const {rows:parts}=await tx.query("SELECT * FROM job_parts WHERE tenant_id=$1 AND job_id=$2",[actor.tenantId,job.id]);

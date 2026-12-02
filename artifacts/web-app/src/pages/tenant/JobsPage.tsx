@@ -12,7 +12,9 @@ import { Badge }    from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { statusClass, statusLabel } from "@/lib/status";
-import StatusTransitionModal, { JOB_STATUSES } from "@/components/StatusTransitionModal";
+import StatusTransitionModal, { JOB_STATUSES, EXPRESS_JOB_STATUSES } from "@/components/StatusTransitionModal";
+import JobDrawer from "@/components/JobDrawer";
+import { Button } from "@/components/ui/button";
 
 import { getTenantSlug } from "@/lib/tenant";
 import { JobListRequestError, requestJobList, retryJobList } from "@/lib/jobListRequest";
@@ -102,20 +104,26 @@ function KanbanCard({ job, onClick }: { job: KanbanJob; onClick: () => void }) {
   );
 }
 
-export default function JobsPage() {
+export default function JobsPage({ jobType = "service_job" }: { jobType?: "service_job" | "express_job" }) {
+  const lanes = jobType === "express_job" ? EXPRESS_JOB_STATUSES.map(stage => ({
+    key: stage.key, label: stage.label, statusKeys: [stage.key], color: stage.color,
+  })) : BOARD_LANES;
+  const basePath = jobType === "express_job" ? "/express-jobs" : "/jobs";
+  const title = jobType === "express_job" ? "Express Jobs" : "Job Cards";
+  const [createOpen, setCreateOpen] = useState(false);
   const tenant = getTenantSlug();
   const [, navigate]    = useLocation();
   const [view, setView] = useState<"board" | "list">("board");
   const [q, setQ]       = useState("");
   const [page, setPage] = useState(1);
   const [movingJob, setMovingJob]       = useState<KanbanJob | null>(null);
-  const [expandedLane, setExpandedLane] = useState<typeof BOARD_LANES[number] | null>(null);
+  const [expandedLane, setExpandedLane] = useState<{key:string;label:string;statusKeys:readonly string[];color:string} | null>(null);
 
   const board = useQuery<Record<string, KanbanJob[]>>({
-    queryKey: ["jobs-kanban", tenant],
+    queryKey: ["jobs-kanban", tenant, jobType],
     queryFn: async ({ signal }) => {
-      const data = await requestJobList<Record<string, KanbanJob[]>>(`${API}/api/jobs/kanban?tenant=${encodeURIComponent(tenant)}&type=service_job`, signal);
-      if (!data || typeof data !== "object" || BOARD_LANES.some(lane => lane.statusKeys.some(key => !Array.isArray(data[key])))) {
+      const data = await requestJobList<Record<string, KanbanJob[]>>(`${API}/api/jobs/kanban?tenant=${encodeURIComponent(tenant)}&type=${jobType}`, signal);
+      if (!data || typeof data !== "object" || lanes.some(lane => lane.statusKeys.some(key => !Array.isArray(data[key])))) {
         throw new Error("The job cards response was incomplete. Please try again.");
       }
       return data;
@@ -126,9 +134,9 @@ export default function JobsPage() {
   const { data: kanbanData, isLoading: kanbanLoading } = board;
 
   const list = useQuery<{ data: ListJob[]; total: number }>({
-    queryKey: ["jobs", tenant, q, page],
+    queryKey: ["jobs", tenant, jobType, q, page],
     queryFn: async ({ signal }) => {
-      const data = await requestJobList<{ data: ListJob[]; total: number }>(`${API}/api/jobs?tenant=${encodeURIComponent(tenant)}&type=service_job&q=${encodeURIComponent(q)}&limit=100&page=${page}`, signal);
+      const data = await requestJobList<{ data: ListJob[]; total: number }>(`${API}/api/jobs?tenant=${encodeURIComponent(tenant)}&type=${jobType}&q=${encodeURIComponent(q)}&limit=100&page=${page}`, signal);
       if (!data || !Array.isArray(data.data)) throw new Error("The job cards response was incomplete. Please try again.");
       return data;
     },
@@ -147,23 +155,24 @@ export default function JobsPage() {
     const matchFn = (j: KanbanJob) =>
       !q || [j.ref, j.client_name, j.plate_number, j.customer_concern].some(v => v?.toLowerCase().includes(lq));
     const result: Record<string, KanbanJob[]> = {};
-    for (const lane of BOARD_LANES) {
+    for (const lane of lanes) {
       result[lane.key] = lane.statusKeys.flatMap(sk => kanbanData[sk] ?? []).filter(matchFn);
     }
     return result;
-  }, [kanbanData, q]);
+  }, [kanbanData, q, jobType]);
 
   return (
     <div>
       <div className="-mx-6 -mt-6 px-6 pt-6 pb-4 bg-white space-y-5">
         <div className="flex items-center justify-between">
-          <h1 className="page-title">Job Cards</h1>
+          <h1 className="page-title">{title}</h1>
+          {jobType === "express_job" && <Button onClick={() => setCreateOpen(true)}>New Express Job</Button>}
         </div>
 
         <div className="flex items-center gap-2">
           <div className="relative w-64">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
-            <Input placeholder="Search job cards…" value={q} onChange={e => { setQ(e.target.value); setPage(1); }} className="pl-9 h-8 text-sm" />
+            <Input placeholder={jobType === "express_job" ? "Search express jobs…" : "Search job cards…"} value={q} onChange={e => { setQ(e.target.value); setPage(1); }} className="pl-9 h-8 text-sm" />
           </div>
           <div className="ml-auto flex items-center border border-border rounded-md overflow-hidden">
             {(["board", "list"] as const).map((v, i) => (
@@ -195,7 +204,7 @@ export default function JobsPage() {
       {!error && view === "board" && (
         kanbanLoading ? <KanbanSkeleton /> : (
           <div className="flex gap-4 pb-6 overflow-x-auto">
-            {BOARD_LANES.map(lane => {
+            {lanes.map(lane => {
               const jobs: KanbanJob[] = boardData?.[lane.key] ?? [];
               const visible = jobs.slice(0, 5);
               const extra   = jobs.length - visible.length;
@@ -219,7 +228,7 @@ export default function JobsPage() {
                   )}>
                     {jobs.length === 0
                       ? <p className="text-xs text-muted-foreground/40 py-4">No job cards</p>
-                      : visible.map(job => <KanbanCard key={job.id} job={job} onClick={() => navigate(`/jobs/${job.id}`)} />)}
+                      : visible.map(job => <KanbanCard key={job.id} job={job} onClick={() => navigate(`${basePath}/${job.id}?tenant=${encodeURIComponent(tenant)}`)} />)}
                   </div>
                   {extra > 0 && (
                     <button
@@ -254,7 +263,7 @@ export default function JobsPage() {
               <p className="text-sm text-muted-foreground text-center py-12">No job cards in this status</p>
             )}
             {expandedLane && (boardData?.[expandedLane.key] ?? []).map(job => (
-              <KanbanCard key={job.id} job={job} onClick={() => { setExpandedLane(null); navigate(`/jobs/${job.id}`); }} />
+              <KanbanCard key={job.id} job={job} onClick={() => { setExpandedLane(null); navigate(`${basePath}/${job.id}?tenant=${encodeURIComponent(tenant)}`); }} />
             ))}
           </div>
         </SheetContent>
@@ -298,7 +307,7 @@ export default function JobsPage() {
                     </tr>
                   )
                   : listData.data.map(job => (
-                      <tr key={job.id} onClick={() => navigate(`/jobs/${job.id}`)}
+                      <tr key={job.id} onClick={() => navigate(`${basePath}/${job.id}?tenant=${encodeURIComponent(tenant)}`)}
                         className="border-b border-border last:border-0 hover:bg-muted/30 cursor-pointer transition-colors">
                         <td className="px-4 py-3">
                           <div className="font-mono text-xs font-semibold">{job.ref}</div>
@@ -343,9 +352,11 @@ export default function JobsPage() {
           jobId={movingJob.id}
           jobRef={movingJob.ref}
           currentStatus={movingJob.status}
+          moduleType={jobType}
         />
       )}
       </div>
+      {jobType === "express_job" && <JobDrawer open={createOpen} onOpenChange={setCreateOpen} jobType="express_job" />}
     </div>
   );
 }

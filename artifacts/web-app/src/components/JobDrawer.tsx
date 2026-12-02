@@ -39,7 +39,7 @@ interface Props {
   job?: JobRow | null;
   defaultClientId?: string;
   defaultVehicleId?: string;
-  jobType?: "inspection" | "service_job" | "quick_repair";
+  jobType?: "inspection" | "service_job" | "quick_repair" | "express_job";
 }
 
 export default function JobDrawer({ open, onOpenChange, job, defaultClientId, defaultVehicleId, jobType }: Props) {
@@ -144,7 +144,7 @@ export default function JobDrawer({ open, onOpenChange, job, defaultClientId, de
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[540px] p-0 gap-0 flex flex-col max-h-[90vh]">
         <DialogHeader className="px-6 py-5 border-b border-border shrink-0">
-          <DialogTitle>{isEdit ? `Edit ${job!.ref}` : jobType === "inspection" ? "New inspection" : jobType === "quick_repair" ? "New Express job" : "New job card"}</DialogTitle>
+          <DialogTitle>{isEdit ? `Edit ${job!.ref}` : jobType === "inspection" ? "New inspection" : jobType === "express_job" ? "New Express Job" : jobType === "quick_repair" ? "New Express job" : "New job card"}</DialogTitle>
           <DialogDescription>
             {isEdit ? "Update job details and assignments." : jobType === "inspection" ? "Create a new inspection card." : jobType === "quick_repair" ? "Express — no quotation or inspection needed." : "Create a new job card for the workshop."}
           </DialogDescription>

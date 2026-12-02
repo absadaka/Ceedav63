@@ -12,4 +12,5 @@ export type ListWorkspaceJobsType = typeof ListWorkspaceJobsType[keyof typeof Li
 export const ListWorkspaceJobsType = {
   service_job: 'service_job',
   quick_repair: 'quick_repair',
+  express_job: 'express_job',
 } as const;

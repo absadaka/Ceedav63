@@ -583,6 +583,7 @@ router.post("/from-job/:jobId", async (req, res) => {
       .limit(1);
     if (!job) return res.status(404).json({ error: "Job not found" });
 
+    if (job.type === "express_job") return res.status(409).json({error:"Express Jobs go directly from Inspection to Work Done and do not use quotations."});
     if (job.quotation_id) {
       const [existing] = await db.select().from(quotationsTable)
         .where(and(eq(quotationsTable.id, job.quotation_id), eq(quotationsTable.tenant_id, tenant.id)))
