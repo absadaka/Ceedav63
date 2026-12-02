@@ -8,6 +8,42 @@
 import * as zod from 'zod';
 
 
+
+export const listWorkshopBookingsQueryLimitMax = 100;
+
+export const listWorkshopBookingsQueryAwaitingJobCardDefault = false;
+
+export const ListWorkshopBookingsQueryParams = zod.object({
+  "tenant": zod.coerce.string().optional(),
+  "page": zod.coerce.number().int().min(1).optional(),
+  "limit": zod.coerce.number().int().min(1).max(listWorkshopBookingsQueryLimitMax).optional(),
+  "q": zod.coerce.string().optional(),
+  "status": zod.coerce.string().optional(),
+  "date_from": zod.date().optional(),
+  "date_to": zod.date().optional(),
+  "awaiting_job_card": zod.coerce.boolean().default(listWorkshopBookingsQueryAwaitingJobCardDefault).describe('Only undeleted pending or confirmed Job Card bookings with no linked job; includes legacy bookings with no type.')
+})
+
+export const ListWorkshopBookingsResponse = zod.object({
+  "rows": zod.array(zod.object({
+  "id": zod.uuid(),
+  "ref": zod.string(),
+  "status": zod.string(),
+  "scheduled_at": zod.date(),
+  "booking_type": zod.string().nullish(),
+  "client_name": zod.string().nullish(),
+  "plate_number": zod.string().nullish(),
+  "vehicle_make": zod.string().nullish(),
+  "vehicle_model": zod.string().nullish(),
+  "notes": zod.string().nullish()
+})),
+  "total": zod.int(),
+  "page": zod.int(),
+  "limit": zod.int(),
+  "summary": zod.array(zod.record(zod.string(), zod.unknown())).optional()
+})
+
+
 export const sendContactEnquiryBodyNameMax = 100;
 
 export const sendContactEnquiryBodyEmailMax = 254;

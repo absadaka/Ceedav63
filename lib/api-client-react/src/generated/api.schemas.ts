@@ -476,6 +476,57 @@ export interface HealthStatus {
   status: string;
 }
 
+export type ListWorkshopBookingsParams = {
+tenant?: string;
+/**
+ * @minimum 1
+ */
+page?: number;
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+q?: string;
+status?: string;
+date_from?: string;
+date_to?: string;
+/**
+ * Only undeleted pending or confirmed Job Card bookings with no linked job; includes legacy bookings with no type.
+ */
+awaiting_job_card?: boolean;
+};
+
+export type ListWorkshopBookings200RowsItem = {
+  id: string;
+  ref: string;
+  status: string;
+  scheduled_at: string;
+  /** @nullable */
+  booking_type?: string | null;
+  /** @nullable */
+  client_name?: string | null;
+  /** @nullable */
+  plate_number?: string | null;
+  /** @nullable */
+  vehicle_make?: string | null;
+  /** @nullable */
+  vehicle_model?: string | null;
+  /** @nullable */
+  notes?: string | null;
+  [key: string]: unknown;
+ };
+
+export type ListWorkshopBookings200SummaryItem = { [key: string]: unknown };
+
+export type ListWorkshopBookings200 = {
+  rows: ListWorkshopBookings200RowsItem[];
+  total: number;
+  page: number;
+  limit: number;
+  summary?: ListWorkshopBookings200SummaryItem[];
+};
+
 export type AcceptWorkshopInvitationBody = {
   /** @pattern ^[a-f0-9]{64}$ */
   token: string;

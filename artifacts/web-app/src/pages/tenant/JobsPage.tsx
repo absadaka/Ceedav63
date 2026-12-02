@@ -4,7 +4,7 @@ import {
 } from "lucide-react";
 import CarBrandLogo from "@/components/CarBrandLogo";
 import { useState, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { Input }    from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,6 +16,10 @@ import { statusClass, statusLabel } from "@/lib/status";
 import StatusTransitionModal, { JOB_STATUSES, EXPRESS_JOB_STATUSES } from "@/components/StatusTransitionModal";
 import JobDrawer from "@/components/JobDrawer";
 import BookingDrawer from "@/components/BookingDrawer";
+import { CheckInDialog } from "@/components/check-in/CheckInDialog";
+import { checkInBooking, needsVehicleIntake } from "@/lib/bookingCheckIn";
+import { loadPendingJobBookings } from "@/lib/pendingJobBookings";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 
 import { getTenantSlug } from "@/lib/tenant";
@@ -57,6 +61,8 @@ interface KanbanJob {
   customer_concern: string | null; client_name: string | null;
   plate_number: string | null; make: string | null; model: string | null;
   technician_name: string | null;
+  pendingBookingId?: string;
+  scheduled_at?: string;
 }
 
 interface ListJob extends KanbanJob {
@@ -77,7 +83,7 @@ function elapsed(d: string) {
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
-function KanbanCard({ job, onClick, express = false }: { job: KanbanJob; onClick: () => void; express?: boolean }) {
+function KanbanCard({ job, onClick, express = false, onCheckIn, checkingIn = false }: { job: KanbanJob; onClick: () => void; express?: boolean; onCheckIn?: () => void; checkingIn?: boolean }) {
   return (
     <div onClick={onClick} className={cn("border rounded-lg px-4 py-3.5 flex flex-col gap-2.5 cursor-pointer hover:shadow-sm transition-all group", express ? EXPRESS_CARD_CLASS : "bg-background border-border hover:border-primary/40")}>
       <div className="flex items-center justify-between gap-2">
@@ -102,6 +108,12 @@ function KanbanCard({ job, onClick, express = false }: { job: KanbanJob; onClick
           <Clock className="w-4 h-4" />{elapsed(job.started_at ?? job.created_at)}
         </div>
       </div>
+      {job.pendingBookingId && <div className="flex items-center justify-between gap-2 border-t pt-2">
+        <span className="text-xs text-muted-foreground">Booking · {new Date(job.scheduled_at!).toLocaleString([], { dateStyle: "short", timeStyle: "short" })}</span>
+        <Button size="sm" disabled={checkingIn} onClick={event => { event.stopPropagation(); onCheckIn?.(); }}>
+          {checkingIn ? "Checking in…" : "Check in"}
+        </Button>
+      </div>}
     </div>
   );
 }
@@ -113,6 +125,8 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
   const basePath = jobType === "express_job" ? "/express-jobs" : "/jobs";
   const title = jobType === "express_job" ? "Express" : "Job Cards";
   const [createOpen, setCreateOpen] = useState(false);
+  const [intakeJobId, setIntakeJobId] = useState<string | null>(null);
+  const qc = useQueryClient();
   const tenant = getTenantSlug();
   const [, navigate]    = useLocation();
   const [view, setView] = useState<"board" | "list">("board");
@@ -120,6 +134,39 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
   const [page, setPage] = useState(1);
   const [movingJob, setMovingJob]       = useState<KanbanJob | null>(null);
   const [expandedLane, setExpandedLane] = useState<{key:string;label:string;statusKeys:readonly string[];color:string} | null>(null);
+
+  const pendingBookings = useQuery({
+    queryKey: ["bookings", tenant, "awaiting-job-card"],
+    queryFn: ({ signal }) => loadPendingJobBookings(API, tenant, signal),
+    enabled: jobType === "service_job",
+    retry: retryJobList,
+    refetchInterval: query => query.state.error ? false : 30_000,
+  });
+  const pendingCards = useMemo<ListJob[]>(() => (jobType === "service_job" ? pendingBookings.data ?? [] : []).map(booking => ({
+    id: `booking:${booking.id}`, pendingBookingId: booking.id, ref: booking.ref, status: "new", priority: "normal",
+    scheduled_at: booking.scheduled_at, created_at: booking.created_at, started_at: null,
+    client_name: booking.client_name, plate_number: booking.plate_number, make: booking.vehicle_make, model: booking.vehicle_model,
+    customer_concern: booking.notes, bay: null, technician_name: null, technician_id: null, advisor_name: null,
+  })), [pendingBookings.data, jobType]);
+  const bookingCheckIn = useMutation({
+    mutationFn: (bookingId: string) => checkInBooking(`${API}/api/bookings/${bookingId}/status?tenant=${encodeURIComponent(tenant)}`),
+    onSuccess: result => {
+      // Remove the booking immediately; it will be replaced by the linked job on refetch.
+      qc.setQueryData(["bookings", tenant, "awaiting-job-card"], (rows: { id: string }[] | undefined) =>
+        rows?.filter(row => row.id !== result.booking.id));
+      for (const key of ["bookings", "jobs", "jobs-kanban", "dashboard"]) void qc.invalidateQueries({ queryKey: [key] });
+      setExpandedLane(null);
+      if (needsVehicleIntake(result.job)) setIntakeJobId(result.job.id);
+      else navigate(`/jobs/${result.job.id}?tenant=${encodeURIComponent(tenant)}`);
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+  const openCard = (job: KanbanJob) => {
+    setExpandedLane(null);
+    navigate(`${job.pendingBookingId ? "/bookings" : basePath}/${job.pendingBookingId ?? job.id}?tenant=${encodeURIComponent(tenant)}`);
+  };
+  const renderCard = (job: KanbanJob) => <KanbanCard key={job.id} job={job} express={jobType === "express_job"}
+    onClick={() => openCard(job)} onCheckIn={() => bookingCheckIn.mutate(job.pendingBookingId!)} checkingIn={bookingCheckIn.isPending} />;
 
   const board = useQuery<Record<string, KanbanJob[]>>({
     queryKey: ["jobs-kanban", tenant, jobType],
@@ -158,10 +205,13 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
       !q || [j.ref, j.client_name, j.plate_number, j.customer_concern].some(v => v?.toLowerCase().includes(lq));
     const result: Record<string, KanbanJob[]> = {};
     for (const lane of lanes) {
-      result[lane.key] = lane.statusKeys.flatMap(sk => kanbanData[sk] ?? []).filter(matchFn);
+      result[lane.key] = [...(lane.key === "new" ? pendingCards : []), ...lane.statusKeys.flatMap(sk => kanbanData[sk] ?? [])].filter(matchFn);
     }
     return result;
-  }, [kanbanData, q, jobType]);
+  }, [kanbanData, q, jobType, pendingCards]);
+  const matchingPendingCards = pendingCards.filter(job => !q || [job.ref, job.client_name, job.plate_number, job.customer_concern]
+    .some(value => value?.toLowerCase().includes(q.toLowerCase())));
+  const listRows = [...(page === 1 ? matchingPendingCards : []), ...(listData?.data ?? [])];
 
   return (
     <div>
@@ -198,6 +248,10 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
 
       <div className="-mx-6 -mb-6 px-6 pb-6 bg-[#f2f3ff] min-h-[60vh]">
 
+      {jobType === "service_job" && pendingBookings.error && !error && <div role="alert" className="rounded-xl border border-amber-200 bg-white p-4 mb-4">
+        <p>Pending bookings couldn’t be loaded. {pendingBookings.error.message}</p>
+        <Button variant="outline" disabled={pendingBookings.isFetching} onClick={() => pendingBookings.refetch()}>Retry bookings</Button>
+      </div>}
       {error && (
         <div role="alert" className="rounded-xl border border-amber-200 bg-white p-6">
           <h2 className="font-semibold">{needsSignIn ? (jobType === "express_job" ? "Sign in to view Express" : "Sign in to view job cards") : (jobType === "express_job" ? "Express couldn’t be loaded" : "Job cards couldn’t be loaded")}</h2>
@@ -208,7 +262,7 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
         </div>
       )}
       {!error && view === "board" && (
-        kanbanLoading ? <KanbanSkeleton /> : (
+        kanbanLoading || (jobType === "service_job" && pendingBookings.isLoading) ? <KanbanSkeleton /> : (
           <div className="flex gap-4 pb-6 overflow-x-auto">
             {lanes.map(lane => {
               const jobs: KanbanJob[] = boardData?.[lane.key] ?? [];
@@ -234,7 +288,7 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
                   )}>
                     {jobs.length === 0
                       ? <p className="text-xs text-muted-foreground/40 py-4">{jobType === "express_job" ? "No Express work" : "No job cards"}</p>
-                      : visible.map(job => <KanbanCard key={job.id} job={job} express={jobType === "express_job"} onClick={() => navigate(`${basePath}/${job.id}?tenant=${encodeURIComponent(tenant)}`)} />)}
+                      : visible.map(renderCard)}
                   </div>
                   {extra > 0 && (
                     <button
@@ -268,9 +322,7 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
             {expandedLane && (boardData?.[expandedLane.key] ?? []).length === 0 && (
               <p className="text-sm text-muted-foreground text-center py-12">{jobType === "express_job" ? "No Express work in this status" : "No job cards in this status"}</p>
             )}
-            {expandedLane && (boardData?.[expandedLane.key] ?? []).map(job => (
-              <KanbanCard key={job.id} job={job} express={jobType === "express_job"} onClick={() => { setExpandedLane(null); navigate(`${basePath}/${job.id}?tenant=${encodeURIComponent(tenant)}`); }} />
-            ))}
+            {expandedLane && (boardData?.[expandedLane.key] ?? []).map(renderCard)}
           </div>
         </SheetContent>
       </Sheet>
@@ -300,7 +352,7 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
                       ))}
                     </tr>
                   ))
-                : !listData?.data.length
+                : !listRows.length
                   ? (
                     <tr>
                       <td colSpan={6} className="px-4 py-20 text-center">
@@ -312,8 +364,8 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
                       </td>
                     </tr>
                   )
-                  : listData.data.map(job => (
-                      <tr key={job.id} onClick={() => navigate(`${basePath}/${job.id}?tenant=${encodeURIComponent(tenant)}`)}
+                  : listRows.map(job => (
+                      <tr key={job.id} onClick={() => openCard(job)}
                         className={cn("border-b last:border-0 cursor-pointer transition-colors", jobType === "express_job" ? EXPRESS_ROW_CLASS : "border-border hover:bg-muted/30")}>
                         <td className="px-4 py-3">
                           <div className="font-mono text-xs font-semibold">{job.ref}</div>
@@ -327,6 +379,10 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
                           <Badge variant="outline" className={cn("text-xs font-medium border", statusClass(jobType === "express_job" && job.status === "paid" ? "invoiced" : job.status))}>
                             {statusLabel(jobType === "express_job" && job.status === "paid" ? "invoiced" : job.status)}
                           </Badge>
+                          {job.pendingBookingId && <Button className="ml-2" size="sm" disabled={bookingCheckIn.isPending}
+                            onClick={event => { event.stopPropagation(); bookingCheckIn.mutate(job.pendingBookingId!); }}>
+                            {bookingCheckIn.isPending ? "Checking in…" : "Check in"}
+                          </Button>}
                         </td>
                         <td className="px-4 py-3 hidden sm:table-cell text-sm">
                           {job.technician_name ?? <span className="text-muted-foreground/40">Unassigned</span>}
@@ -347,7 +403,7 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
       {view === "list" && !!listData && (
         <div className="flex items-center justify-between mt-4 text-sm">
           <button disabled={page === 1 || listLoading} onClick={() => setPage(p => p - 1)}>Previous</button>
-          <span>Page {page} of {Math.max(1, Math.ceil(listData.total / 100))} · {listData.total} jobs</span>
+          <span>Page {page} of {Math.max(1, Math.ceil(listData.total / 100))} · {listData.total} jobs{jobType === "service_job" && matchingPendingCards.length > 0 ? ` · ${matchingPendingCards.length} pending bookings on page 1` : ""}</span>
           <button disabled={page * 100 >= listData.total || listLoading} onClick={() => setPage(p => p + 1)}>Next</button>
         </div>
       )}
@@ -364,6 +420,8 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
       </div>
       {jobType === "express_job" && <JobDrawer open={createOpen} onOpenChange={setCreateOpen} jobType="express_job" />}
       {jobType === "service_job" && <BookingDrawer open={createOpen} onClose={() => setCreateOpen(false)} />}
+      {intakeJobId && <CheckInDialog jobId={intakeJobId} open onOpenChange={open => { if (!open) setIntakeJobId(null); }}
+        onSuccess={() => navigate(`/jobs/${intakeJobId}?tenant=${encodeURIComponent(tenant)}`)} />}
     </div>
   );
 }
