@@ -921,7 +921,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
     if (!job) return false;
     if (isExpressJob && targetStatus === "completed") {
       setActiveTab("report");
-      toast.info("Submit the Job Completion Report to mark this Express Job as Work Done.");
+      toast.info("Submit the Job Completion Report to mark this Express work as Work Done.");
       return false;
     }
     if (isExpressJob && job.status === "waiting" && targetStatus === "on_hold" && !data?.checkIn) {
@@ -1721,7 +1721,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
             if (isExpressJob) {
               NEXT_ACTION.waiting = {title: data?.checkIn ? "Begin Vehicle Inspection" : "Complete Vehicle Check-in", desc: "Record the vehicle arrival, assign a technician and inspect the vehicle.", btn: "Start Inspection", icon: <Eye className="w-4 h-4" />};
               NEXT_ACTION.on_hold = {title:"Inspect and Complete the Job", desc:"Record findings, services and parts. Submit the completion report to move directly to Work Done; no quotation or customer approval stage is required.",btn:"Complete Job Report",icon:<ClipboardCheck className="w-4 h-4" />};
-              NEXT_ACTION.invoiced = {title:"Invoiced",desc:"This is the final Express Job stage. Track and record payments on the invoice.",btn:"View invoice / payment",icon:<Receipt className="w-4 h-4" />};
+              NEXT_ACTION.invoiced = {title:"Invoiced",desc:"This is the final Express stage. Track and record payments on the invoice.",btn:"View invoice / payment",icon:<Receipt className="w-4 h-4" />};
               NEXT_ACTION.paid = NEXT_ACTION.invoiced;
             }
             const action = NEXT_ACTION[job.status] ?? { title: "Update Status", desc: "Move this job to the next stage in the workflow.", btn: "Move Status", icon: <ArrowRight className="w-4 h-4" /> };

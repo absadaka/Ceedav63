@@ -8,6 +8,8 @@ import { getTenantSlug } from "@/lib/tenant";
 import { getSession } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+import { EXPRESS_CARD_CLASS } from "@/lib/expressAppearance";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 
@@ -29,16 +31,16 @@ function JobBoard({tenant,expressJobs=false}:{tenant:string;expressJobs?:boolean
   const [search,setSearch]=useState(""),[view,setView]=useState<"active"|"history">("active"),[page,setPage]=useState(1);
    const result=useQuery({queryKey:["technician-jobs",getSession()?.email,getSession()?.tenantId,tenant,expressJobs,view,page,search],
     queryFn:()=>request(`jobs?view=${view}&page=${page}&limit=50&search=${encodeURIComponent(search)}${view==="active"?`&type=${expressJobs?"express_job":"service_job"}`:""}`,tenant),refetchInterval:15000});
-   const jobCard=(job:any)=><Link key={job.id} href={`/${job.type==="express_job"?"express-jobs":job.type==="quick_repair"?"express-jobs/history":"jobs"}/${job.id}?tenant=${encodeURIComponent(tenant)}`} className="block rounded-lg border bg-background p-4 space-y-1 hover:border-primary">
-    <p className="text-sm font-mono">{job.ref} · {job.type==="express_job"?"Express Job":job.type==="quick_repair"?"Previous Express history":"Job Card"}</p><h3 className="font-semibold">{job.client_name||"Customer"}</h3>
+   const jobCard=(job:any)=><Link key={job.id} href={`/${job.type==="express_job"?"express-jobs":job.type==="quick_repair"?"express-jobs/history":"jobs"}/${job.id}?tenant=${encodeURIComponent(tenant)}`} className={cn("block rounded-lg border p-4 space-y-1 transition-colors",job.type==="express_job"?EXPRESS_CARD_CLASS:"bg-background hover:border-primary")}>
+    <p className="text-sm font-mono">{job.ref} · {job.type==="express_job"?"Express":job.type==="quick_repair"?"Previous Express history":"Job Card"}</p><h3 className="font-semibold">{job.client_name||"Customer"}</h3>
     <p className="text-sm">{vehicle(job)}</p><p className="text-sm text-muted-foreground">{job.customer_concern}</p>
     {view==="history"&&job.completed_at&&<p className="text-xs text-muted-foreground">Work completed {new Date(job.completed_at).toLocaleString()}</p>}
   </Link>;
-   return <section className="space-y-5"><div className="flex flex-wrap items-center justify-between gap-3"><h1 className="page-title">{expressJobs?"Express Jobs":"Job Cards"}</h1>
+   return <section className="space-y-5"><div className="flex flex-wrap items-center justify-between gap-3"><h1 className="page-title">{expressJobs?"Express":"Job Cards"}</h1>
     {expressJobs&&<Link href={`/express-jobs/history?tenant=${encodeURIComponent(tenant)}`} className="text-sm text-primary underline">Previous Express history</Link>}</div>
     <div className="flex flex-wrap gap-2"><Button variant={view==="active"?"default":"outline"} onClick={()=>{setView("active");setPage(1);}}>Assigned to me</Button>
       <Button variant={view==="history"?"default":"outline"} onClick={()=>{setView("history");setPage(1);}}>Completed history</Button></div>
-    <p className="text-sm text-muted-foreground">{view==="history"?"All Job Cards and Express jobs you completed, including older and delivered jobs.":"Only jobs currently assigned to you are shown."}</p>
+    <p className="text-sm text-muted-foreground">{view==="history"?"All Job Cards and Express work you completed, including older and delivered jobs.":"Only jobs currently assigned to you are shown."}</p>
     <Input aria-label="Search job cards" placeholder="Search reference, customer, vehicle or issue…" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} />
     <LoadState query={result}/>
     {view==="history"?<div className="grid md:grid-cols-2 gap-4">{(result.data?.data||[]).map(jobCard)}</div>:<div className="grid md:grid-cols-2 gap-5">{(expressJobs?[["waiting","Checked-in"],["on_hold","Inspection"]]:[["on_hold","Inspection"],["in_progress","Work Started"]]).map(([stage,label])=>
@@ -72,7 +74,7 @@ function JobView({tenant,id}:{tenant:string;id:string}) {
    const expressJob=job.type==="express_job";
    const canEdit=inspection&&!locked&&!readOnly&&inspectionStatus!=="not_started", back=expressJob?"express-jobs":job.type==="quick_repair"?"express-jobs/history":"jobs";
   return <section className="space-y-5 max-w-5xl">
-     <Link href={`/${back}?tenant=${encodeURIComponent(tenant)}`} className="text-primary text-sm">Back to {expressJob?"Express Jobs":job.type==="quick_repair"?"previous Express history":"Job Cards"}</Link>
+     <Link href={`/${back}?tenant=${encodeURIComponent(tenant)}`} className="text-primary text-sm">Back to {expressJob?"Express":job.type==="quick_repair"?"previous Express history":"Job Cards"}</Link>
     <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="page-title">{job.ref}</h1><span className="rounded-full bg-muted px-4 py-2">{finished?"Work Completed":inspectionStatus==="submitted"?"Findings submitted":inspection?"Inspection":"Work Started"}</span></div>
     <article className="rounded-xl border bg-background p-5 space-y-2"><h2 className="font-semibold">{job.client_name}</h2><p>{vehicle(job)}</p><p>{job.customer_concern||"No customer request recorded"}</p>
       {job.scheduled_date&&<p className="text-sm">{job.scheduled_date}</p>}{job.bay&&<p className="text-sm">Bay {job.bay}</p>}</article>

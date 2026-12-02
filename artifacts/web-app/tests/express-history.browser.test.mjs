@@ -6,7 +6,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 
 // Browser-only fictional responses. The matching integration test exercises the
 // real tenant-scoped API and write protection against isolated database fixtures.
-test("Express Jobs owns Express navigation and old links open immutable history", { timeout: 90_000 }, async () => {
+test("Express owns navigation and old links open immutable history", { timeout: 90_000 }, async () => {
   const profile = await mkdtemp("/tmp/express-history-browser-");
   const browser = spawn("/repl/tools/bin/chromium", ["--headless", "--no-sandbox", "--disable-dev-shm-usage", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   let socket;
@@ -60,8 +60,8 @@ test("Express Jobs owns Express navigation and old links open immutable history"
         };
       })()` });
       await page("Page.navigate", { url: "http://localhost:80/express-jobs?tenant=demo-workshop" });
-      await until("Array.from(document.querySelectorAll('aside a')).some(a=>a.textContent.trim()==='Express Jobs')");
-      assert.equal(await evaluate("Array.from(document.querySelectorAll('aside a')).some(a=>a.textContent.trim()==='Express')"), false);
+      await until("Array.from(document.querySelectorAll('aside a')).some(a=>a.textContent.trim()==='Express')");
+      assert.equal(await evaluate("Array.from(document.querySelectorAll('aside a')).some(a=>a.textContent.trim()==='Express Jobs')"), false);
       if (role === "owner") {
         await until("document.querySelector('[data-board-lane=\"invoiced\"]')");
         assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('[data-board-lane]')).map(node=>node.dataset.boardLane)"), ["waiting", "on_hold", "completed", "invoiced"]);

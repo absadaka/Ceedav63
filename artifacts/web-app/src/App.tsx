@@ -287,7 +287,7 @@ function AppRouter() {
             <Route path="/jobs">{() => <JobsPage />}</Route>
             <Route path="/express-jobs/history/:id" component={ExpressHistoryPage} />
             <Route path="/express-jobs/history" component={ExpressHistoryPage} />
-            <Route path="/express-jobs/:id">{() => <JobDetailPage moduleType="express_job" backPath="/express-jobs" backLabel="Express Jobs" />}</Route>
+            <Route path="/express-jobs/:id">{() => <JobDetailPage moduleType="express_job" backPath="/express-jobs" backLabel="Express" />}</Route>
             <Route path="/express-jobs">{() => <JobsPage jobType="express_job" />}</Route>
             {/* Quick repairs */}
             <Route path="/quick-repairs/:id" component={LegacyExpressRedirect} />

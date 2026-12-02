@@ -122,9 +122,9 @@ export default function ExpressHistoryPage() {
     enabled: !id,
   });
   return <div className="space-y-5">
-    <Link href={`${id ? "/express-jobs/history" : "/express-jobs"}${suffix}`} className="inline-flex items-center gap-2 text-sm text-primary"><ArrowLeft className="h-4 w-4" />{id ? "Back to history" : "Back to Express Jobs"}</Link>
-    <h1 className="page-title">Express Jobs · Previous Express history</h1>
-    <div className="flex items-start gap-3 rounded-xl border bg-muted/30 p-4 text-sm"><LockKeyhole className="h-4 w-4 shrink-0 mt-0.5" /><p>Read-only history. Original stages, invoices and reports are preserved. Use Express Jobs for all new Express work.</p></div>
+    <Link href={`${id ? "/express-jobs/history" : "/express-jobs"}${suffix}`} className="inline-flex items-center gap-2 text-sm text-primary"><ArrowLeft className="h-4 w-4" />{id ? "Back to history" : "Back to Express"}</Link>
+    <h1 className="page-title">Express · Previous Express history</h1>
+    <div className="flex items-start gap-3 rounded-xl border bg-muted/30 p-4 text-sm"><LockKeyhole className="h-4 w-4 shrink-0 mt-0.5" /><p>Read-only history. Original stages, invoices and reports are preserved. Use Express for all new work.</p></div>
     {id ? <HistoryDetail id={id} tenant={tenant} /> : <>
       <Input aria-label="Search previous Express history" placeholder="Search previous Express history…" value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} />
       <ReadState query={list} />
