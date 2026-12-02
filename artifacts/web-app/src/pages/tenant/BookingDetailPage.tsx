@@ -20,6 +20,8 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import BookingDrawer, { type BookingRow } from "@/components/BookingDrawer";
+import { CheckInDialog } from "@/components/check-in/CheckInDialog";
+import { needsVehicleIntake } from "@/lib/bookingCheckIn";
 
 import { getTenantSlug } from "@/lib/tenant";
 const TENANT = getTenantSlug();
@@ -62,6 +64,7 @@ export default function BookingDetailPage() {
   const [editOpen,    setEditOpen]    = useState(false);
   const [cancelOpen,  setCancelOpen]  = useState(false);
   const [cancelNote,  setCancelNote]  = useState("");
+  const [intakeJobId, setIntakeJobId] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ["booking", id],
@@ -95,6 +98,8 @@ export default function BookingDetailPage() {
       toast.success(status === "cancelled" ? "Booking cancelled" : "Status updated");
       for (const key of ["jobs", "jobs-kanban", "quick-repairs-kanban", "dashboard"]) qc.invalidateQueries({ queryKey: [key] });
       if (status === "checked_in" && result.job) {
+        // Open the Job Card's Vehicle Check-In straight away instead of View job → Start Check-in.
+        if (needsVehicleIntake(result.job)) { setIntakeJobId(result.job.id); return; }
         toast.success(`Job ${result.job.ref} is ready`, { action: { label: "View job", onClick: () => navigate(`${result.job.type === "quick_repair" ? "/express-jobs/history" : result.job.type === "express_job" ? "/express-jobs" : "/jobs"}/${result.job.id}?tenant=${encodeURIComponent(TENANT)}`) } });
         return;
       }
@@ -463,6 +468,8 @@ export default function BookingDetailPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {intakeJobId && <CheckInDialog jobId={intakeJobId} open onOpenChange={open => { if (!open) setIntakeJobId(null); }}
+        onSuccess={() => navigate(`/jobs/${intakeJobId}?tenant=${encodeURIComponent(TENANT)}`)} />}
     </div>
   );
 }

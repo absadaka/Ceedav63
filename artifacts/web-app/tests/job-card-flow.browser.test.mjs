@@ -1,0 +1,91 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const lighthouseRequire = createRequire(require.resolve("lighthouse/package.json"));
+const { default: puppeteer } = await import(lighthouseRequire.resolve("puppeteer-core"));
+
+// Fictional browser-only fixtures. Server rules are covered by the API Job Card flow integration test.
+const JOB = "11111111-1111-4111-8111-111111111111", BOOKING = "33333333-3333-4333-8333-333333333333";
+async function fixturePage(browser, state) {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.setViewport({ width: 1360, height: 950 });
+  await page.evaluateOnNewDocument(({ state, JOB, BOOKING }) => {
+    localStorage.setItem("ceeda_session", JSON.stringify({ sessionToken: "fictional", tenantId: "fixture",
+      tenantSlug: "demo-workshop", role: "owner", name: "Flow tester", email: "flow@example.invalid" }));
+    const job = { id: JOB, ref: "JC-FIXTURE", type: "service_job", status: state.jobStatus ?? "new", priority: "normal",
+      client_name: "Fictional Customer", technician_id: state.technician ?? null, bay: state.bay ?? null, vin: "VIN", mileage_in: "100" };
+    window.fetch = async (input, init) => {
+      const url = new URL(typeof input === "string" ? input : input.url, location.origin);
+      let result = { data: [], rows: [], items: [], total: 0, unread: 0 };
+      if (url.pathname === `/api/bookings/${BOOKING}/status` && init?.method === "POST")
+        result = { booking: { id: BOOKING, status: "checked_in" }, job };
+      else if (url.pathname === `/api/bookings/${BOOKING}`)
+        result = { booking: { id: BOOKING, ref: "BK-FIXTURE", status: "confirmed", scheduled_at: new Date().toISOString(), booking_type: "service_job", client_name: "Fictional Customer" }, activity: [] };
+      else if (url.pathname === `/api/jobs/${JOB}/check-in`) result = { record: null };
+      else if (url.pathname.startsWith("/api/job-reports/")) {
+        const context = { job_id: JOB, job_ref: job.ref, job_type: "service_job", job_status: "completed", vehicle: "", vin: "", plate: "",
+          customer_name: "Fictional Customer", technician_name: "Technician", workshop_name: "Fixture" };
+        const body = { tasks: [], parts: [], inspections: [], findings: [], photos: [], comments: "Done" };
+        result = { context, defaults: body, catalog: [], history: [], can_edit: false, can_review: true, can_share: false,
+          report: { id: "22222222-2222-4222-8222-222222222222", revision: 1, version: 1, status: "submitted", context, body } };
+      } else if (url.pathname === `/api/jobs/${JOB}`) result = {
+        job, parts: [], photos: [], statusHistory: [], assignments: [], timeLogs: [], totalMinutes: 0,
+        quotation: null, invoices: [], techNotes: [], reportNotes: [], checkIn: state.jobStatus ? { note: "{}" } : null,
+      };
+      return new Response(JSON.stringify(result), { headers: { "Content-Type": "application/json" } });
+    };
+  }, { state, JOB, BOOKING });
+  return { page, errors };
+}
+const text = page => page.evaluate(() => document.body.innerText);
+
+test("Job Card flow: booking check-in opens intake, technician gate and report sharing gate", { timeout: 120_000 }, async () => {
+  const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium",
+    headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    // Check in a booking → Vehicle Check-In opens without View job / Start Check-in.
+    let { page, errors } = await fixturePage(browser, {});
+    await page.goto(`http://localhost:80/bookings/${BOOKING}?tenant=demo-workshop`, { waitUntil: "networkidle0" });
+    const change = await page.waitForSelector("xpath/.//button[contains(., 'Change Status')]");
+    await change.click();
+    const item = await page.waitForSelector("xpath/.//*[@role='menuitem'][contains(., 'Checked In')]");
+    await item.click();
+    await page.waitForFunction(() => document.querySelector('[role="dialog"]')?.innerText.includes("Vehicle Check-In"), { timeout: 15_000 });
+    assert.equal((await text(page)).includes("View job"), false);
+    assert.deepEqual(errors, []); await page.close();
+
+    // No technician → Send to Technician is disabled with the required message.
+    ({ page, errors } = await fixturePage(browser, { jobStatus: "waiting", bay: "Bay 1" }));
+    await page.goto(`http://localhost:80/jobs/${JOB}?tenant=demo-workshop`, { waitUntil: "networkidle0" });
+    await page.waitForFunction(() => document.body.innerText.includes("Assign a technician and bay first."));
+    const disabled = await page.$eval("xpath/.//button[contains(., 'Send to Technician')]", el => el.disabled);
+    assert.equal(disabled, true);
+    assert.equal((await text(page)).includes("Start Inspection"), false, "Admin button renamed");
+    assert.deepEqual(errors, []); await page.close();
+
+    // Technician and bay set → Send to Technician is enabled.
+    ({ page, errors } = await fixturePage(browser, { jobStatus: "waiting", bay: "Bay 1", technician: "44444444-4444-4444-8444-444444444444" }));
+    await page.goto(`http://localhost:80/jobs/${JOB}?tenant=demo-workshop`, { waitUntil: "networkidle0" });
+    await page.waitForSelector("xpath/.//button[contains(., 'Send to Technician')]");
+    assert.equal(await page.$eval("xpath/.//button[contains(., 'Send to Technician')]", el => el.disabled), false);
+    assert.equal((await text(page)).includes("Assign a technician and bay first."), false);
+    assert.deepEqual(errors, []); await page.close();
+
+    // Unapproved report → sharing hidden with the required message.
+    ({ page, errors } = await fixturePage(browser, { jobStatus: "completed", bay: "Bay 1", technician: "t" }));
+    await page.goto(`http://localhost:80/jobs/${JOB}?tenant=demo-workshop`, { waitUntil: "networkidle0" });
+    await page.evaluate(() => {
+      const tab = [...document.querySelectorAll('[role="tab"]')].find(t => t.textContent === "Job Report");
+      if (!tab) throw Error("Missing Job Report tab");
+      tab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+    });
+    await page.waitForSelector('[data-testid="status-share-blocked"]');
+    assert.equal(await page.$eval('[data-testid="status-share-blocked"]', el => el.textContent), "Report must be approved before sharing.");
+    assert.equal(await page.$('[data-testid="button-share-email"]'), null);
+    assert.ok(await page.$("xpath/.//button[contains(., 'Create Invoice')]"), "Invoice still available at Work Done");
+    assert.deepEqual(errors, []); await page.close();
+  } finally { await browser.close(); }
+});

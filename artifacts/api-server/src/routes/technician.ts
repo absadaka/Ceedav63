@@ -12,6 +12,8 @@ import { logger } from "../lib/logger.js";
 import { jobTimeLogsTable } from "@workspace/db";
 import { updateWorkTimer, isInspectionLog, openInspectionLog, startInspectionTimer, closeTimeLog } from "../lib/workTimer.js";
 import { parseCheckIn } from "../lib/jobCheckIn.js";
+import { ensureInspectionQuotation } from "../services/jobQuotation.js";
+import { retryOnSeqConflict } from "../lib/seqInsert.js";
 
 const router = Router();
 const idSchema = z.string().uuid();
@@ -183,6 +185,7 @@ router.post("/jobs/:id/inspection/start",async(req:AuthRequest,res)=>{
     if(job.type==="quick_repair") fail("Express jobs do not use a separate inspection.",400);
     if(input.expected_status && input.expected_status!==job.status) fail("The stage changed. Refresh and try again.",409);
     if(!["waiting","on_hold"].includes(job.status)) fail("Inspection can only start on a checked-in vehicle that is not yet with the estimation.",409);
+    if(job.type==="service_job" && job.status==="waiting" && (!job.technician_id || !job.bay?.trim())) fail("Assign a technician and bay first.",409);
     if(job.type==="express_job") {
       const [intake]=await tx.select({note:jobNotesTable.note}).from(jobNotesTable).where(and(
         eq(jobNotesTable.job_id,id),eq(jobNotesTable.tenant_id,tenantId),eq(jobNotesTable.type,"check_in"))).limit(1);
@@ -202,7 +205,7 @@ router.post("/jobs/:id/inspection/start",async(req:AuthRequest,res)=>{
 });
 router.post("/jobs/:id/inspection/submit",async(req:AuthRequest,res)=>{
   const id=idSchema.parse(req.params.id), tenantId=req.user!.tenantId, input=findingsBody.parse(req.body);
-  const job=await db.transaction(async tx=>{
+  const job=await retryOnSeqConflict(()=>db.transaction(async tx=>{
     const {job,quote}=await lockedJob(tx,tenantId,id,req.user!.id);
     if(job.type==="express_job") fail("Submit the Job Completion Report to finish this Express Job. It has no estimation stage.",409);
     if(job.type==="quick_repair") fail("Express jobs do not use a separate inspection.",400);
@@ -219,8 +222,11 @@ router.post("/jobs/:id/inspection/submit",async(req:AuthRequest,res)=>{
     const [updated]=await tx.update(jobsTable).set({status:"qc",updated_at:now,updated_by:req.user!.id}).where(eq(jobsTable.id,id)).returning();
     await tx.insert(jobStatusHistoryTable).values({job_id:id,tenant_id:tenantId,from_status:job.status,to_status:"qc",
       changed_by:req.user!.id,note:`${req.user!.name} submitted inspection findings for estimation (${closed.minutes} min inspection)`});
-    return updated;
-  });
+    // Same draft quotation as the manager's Move to Estimation, created in the same transaction.
+    await ensureInspectionQuotation(tx,tenantId,id,req.user!.id);
+    const [withQuote]=await tx.select().from(jobsTable).where(eq(jobsTable.id,id));
+    return withQuote;
+  }));
   res.json({job:{...selectFields(job,SAFE_JOB_FIELDS),technician_stage:technicianStage(job.status)}});
 });
 // Explicit default-deny, including undocumented endpoints and alternative HTTP methods.

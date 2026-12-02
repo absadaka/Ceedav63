@@ -56,18 +56,18 @@ export function approvalChanges(notes: { note: string; type?: string }[], quotat
   const lastApproval = revisions.map(revision => revision.wasApproved).lastIndexOf(true);
   return lastApproval < 0 ? [] : revisions.slice(lastApproval).flatMap(revision => revision.changes).filter((change): change is string => typeof change === "string");
 }
-async function snapshot(tx: Tx, quote: Quote) {
+export async function snapshot(tx: Tx, quote: Quote) {
   const lines = await tx.select().from(quoteLineItemsTable).where(eq(quoteLineItemsTable.quotation_id, quote.id)).orderBy(asc(quoteLineItemsTable.sort_order), asc(quoteLineItemsTable.id));
   return { quote, lines };
 }
-async function recalculate(tx: Tx, quote: Quote) {
+export async function recalculate(tx: Tx, quote: Quote) {
   const lines = await tx.select().from(quoteLineItemsTable).where(eq(quoteLineItemsTable.quotation_id, quote.id));
   const subtotal = lines.reduce((sum, line) => sum + Number(line.line_total), 0);
   const taxable = Math.max(0, subtotal - Number(quote.discount));
   const tax = Number((taxable * Number(quote.tax_rate) / 100).toFixed(2));
   await tx.update(quotationsTable).set({ subtotal: subtotal.toFixed(2), tax_amount: tax.toFixed(2), total: (taxable + tax).toFixed(2) }).where(eq(quotationsTable.id, quote.id));
 }
-async function record(tx: Tx, tenantId: string, jobIds: string[], before: Awaited<ReturnType<typeof snapshot>>, changes: string[], actor?: string) {
+export async function record(tx: Tx, tenantId: string, jobIds: string[], before: Awaited<ReturnType<typeof snapshot>>, changes: string[], actor?: string) {
   const [quote] = await tx.select().from(quotationsTable).where(eq(quotationsTable.id, before.quote.id));
   if (number(before.quote.discount) !== number(quote.discount)) changes.push(`Quotation discount ${number(before.quote.discount)} → ${number(quote.discount)}.`);
   if (number(before.quote.tax_rate) !== number(quote.tax_rate)) changes.push(`Tax rate ${number(before.quote.tax_rate)}% → ${number(quote.tax_rate)}%.`);

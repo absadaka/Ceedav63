@@ -352,6 +352,7 @@ export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSu
                 <Button disabled={!!busy || !confirmed || errs.length > 0 || dirty} onClick={() => act("submit")} data-testid="button-submit-report">{busy === "submit" ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Send className="w-4 h-4 mr-1" />}Submit report</Button>
               </section>}
 
+              {report && status !== "approved" && ["owner", "admin", "service_advisor"].includes(getSession()?.role ?? "") && <p role="status" className="text-sm rounded-lg border border-amber-200 bg-amber-50 text-amber-800 p-3" data-testid="status-share-blocked">Report must be approved before sharing.</p>}
               {(env?.can_review || env?.can_amend || env?.can_share) && <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-3" data-testid="panel-review">
                 <h3 className="font-bold text-slate-900">Manager review</h3>
                 <div className="flex flex-wrap gap-2">

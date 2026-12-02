@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import BookingDrawer, { type BookingRow } from "@/components/BookingDrawer";
+import { CheckInDialog } from "@/components/check-in/CheckInDialog";
 import { DayCalendar, MonthCalendar, WeekCalendar } from "./BookingCalendars";
 import { cn } from "@/lib/utils";
 
@@ -118,6 +119,7 @@ export default function BookingsPage() {
   const dateChosenByUser = useRef(false);
   const [drawerOpen,   setDrawerOpen]   = useState(false);
   const [editing,      setEditing]      = useState<BookingRow | null>(null);
+  const [intakeJobId,  setIntakeJobId]  = useState<string | null>(null);
 
   const calYear  = calDate.getFullYear();
   const calMonth = calDate.getMonth();
@@ -231,9 +233,11 @@ export default function BookingsPage() {
 
   const handleCheckIn = useCallback(async (row: BookingRow) => {
     try {
-      const { checkInBooking } = await import("@/lib/bookingCheckIn");
+      const { checkInBooking, needsVehicleIntake } = await import("@/lib/bookingCheckIn");
       const result = await checkInBooking(`${API}/api/bookings/${row.id}/status?tenant=${TENANT}`);
       for (const key of ["bookings", "jobs", "jobs-kanban", "quick-repairs-kanban", "dashboard"]) qc.invalidateQueries({ queryKey: [key] });
+      // Open the Job Card's Vehicle Check-In straight away instead of View job → Start Check-in.
+      if (needsVehicleIntake(result.job)) { setIntakeJobId(result.job.id); return; }
       toast.success("Booking checked in — job is ready", { action: {
         label: "View job", onClick: () => navigate(`${result.job.type === "quick_repair" ? "/express-jobs/history" : result.job.type === "express_job" ? "/express-jobs" : "/jobs"}/${result.job.id}?tenant=${encodeURIComponent(TENANT)}`),
       } });
@@ -566,6 +570,8 @@ export default function BookingsPage() {
         onClose={() => { setDrawerOpen(false); setEditing(null); }}
         booking={editing}
       />
+      {intakeJobId && <CheckInDialog jobId={intakeJobId} open onOpenChange={open => { if (!open) setIntakeJobId(null); }}
+        onSuccess={() => navigate(`/jobs/${intakeJobId}?tenant=${encodeURIComponent(TENANT)}`)} />}
       </div>
     </div>
   );

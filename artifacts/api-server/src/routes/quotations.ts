@@ -10,6 +10,7 @@ import {
 } from "@workspace/db";
 import { getCachedTenantBySlug } from "../lib/authCache.js";
 import { retryOnSeqConflict, withTenantSeqLock } from "../lib/seqInsert.js";
+import { ensureInspectionQuotation } from "../services/jobQuotation.js";
 import { reserveJobAllowance, respondJobLimit } from "../lib/jobAllowance";
 import { quoteAdvancePaymentsTable } from "@workspace/db";
 import { syncDraftInvoicesForQuotation } from "./invoices.js";
@@ -589,91 +590,10 @@ router.post("/from-job/:jobId", async (req, res) => {
     if (!job) return res.status(404).json({ error: "Job not found" });
 
     if (job.type === "express_job") return res.status(409).json({error:"Express Jobs go directly from Inspection to Work Done and do not use quotations."});
-    if (job.quotation_id) {
-      const [existing] = await db.select().from(quotationsTable)
-        .where(and(eq(quotationsTable.id, job.quotation_id), eq(quotationsTable.tenant_id, tenant.id)))
-        .limit(1);
-      if (existing) {
-        return res.status(200).json({ quotation: existing, reused: true });
-      }
-    }
-
-    const quotation = await retryOnSeqConflict(() => withTenantSeqLock(tenant.id, async (tx) => {
-      const [{ seq }] = await tx
-        .select({ seq: sql<number>`cast(coalesce(max(seq), 0) + 1 as int)` })
-        .from(quotationsTable)
-        .where(eq(quotationsTable.tenant_id, tenant.id));
-
-      const year = new Date().getFullYear();
-      const ref  = `QT-${year}-${String(seq).padStart(4, "0")}`;
-
-      const [row] = await tx
-        .insert(quotationsTable)
-        .values({
-          tenant_id:  tenant.id,
-          seq,
-          ref,
-          client_id:  job.client_id  ?? undefined,
-          vehicle_id: job.vehicle_id ?? undefined,
-          advisor_id: job.advisor_id ?? undefined,
-          tax_rate:   await tenantDefaultTaxRate(tenant.id),
-          status:     "draft",
-          notes:      null,
-        })
-        .returning();
-      return row;
-    }));
-
-    const jobParts = await db
-      .select()
-      .from(jobPartsTable)
-      .where(and(eq(jobPartsTable.job_id, job.id), eq(jobPartsTable.tenant_id, tenant.id)));
-
-    // Fetch catalog for price lookup (services get their catalog price; parts stay 0)
-    const catalogItems = await db
-      .select()
-      .from(catalogItemsTable)
-      .where(and(eq(catalogItemsTable.tenant_id, tenant.id), eq(catalogItemsTable.is_active, true)));
-
-    const catalogByName = new Map(catalogItems.map(c => [c.name.toLowerCase().trim(), c]));
-    const catalogBySku  = new Map(
-      catalogItems.filter(c => c.sku).map(c => [c.sku!.toLowerCase().trim(), c])
-    );
-
-    let lineOrder = 0;
-    for (const p of jobParts) {
-      // Try to match by SKU first, then by name
-      const sku     = (p.part_number ?? "").toLowerCase().trim();
-      const name    = (p.description  ?? "").toLowerCase().trim();
-      const matched = (sku && catalogBySku.get(sku)) || catalogByName.get(name);
-
-      const unitPrice = matched ? matched.unit_price : "0.00";
-      const qty       = Number(p.qty ?? 1);
-      const lineTotal = matched
-        ? (qty * Number(matched.unit_price)).toFixed(2)
-        : "0.00";
-
-      await db.insert(quoteLineItemsTable).values({
-        quotation_id: quotation.id,
-        sort_order:   lineOrder++,
-        description:  p.description,
-        part_number:  p.part_number ?? null,
-        qty:          p.qty,
-        unit_price:   unitPrice,
-        line_total:   lineTotal,
-      });
-    }
-
-    await recalcTotals(quotation.id);
-
-    // Link quotation back to the job
-    await db.update(jobsTable)
-      .set({ quotation_id: quotation.id, updated_at: new Date() })
-      .where(eq(jobsTable.id, job.id));
-
-    const [fresh] = await db.select().from(quotationsTable).where(eq(quotationsTable.id, quotation.id)).limit(1);
-
-    return res.status(201).json({ quotation: fresh });
+    const result = await retryOnSeqConflict(() => db.transaction(tx =>
+      ensureInspectionQuotation(tx, tenant.id, job.id, (req as AuthRequest).user?.id)));
+    if (!result.created) return res.status(200).json({ quotation: result.quotation, reused: true, added: result.added });
+    return res.status(201).json({ quotation: result.quotation });
   } catch (err) {
     console.error("POST /quotations/from-job/:jobId", err);
     return res.status(500).json({ error: "Internal server error" });
