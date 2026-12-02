@@ -60,7 +60,7 @@ export default function BookingDrawer({ open, onClose, booking, defaultClientId 
   const qc = useQueryClient();
   const isEdit = !!booking?.id;
 
-  const [bookingType, setBookingType] = useState<"quick_repair" | "service_job" | "">("");
+  const [bookingType, setBookingType] = useState<"express_job" | "service_job" | "">("");
   const [clientId,    setClientId]    = useState("");
   const [vehicleId,   setVehicleId]   = useState("");
   const [date,        setDate]        = useState("");
@@ -81,7 +81,7 @@ export default function BookingDrawer({ open, onClose, booking, defaultClientId 
   useEffect(() => {
     if (!open) return;
     if (booking) {
-      setBookingType((booking.booking_type === "quick_repair" || booking.booking_type === "service_job") ? booking.booking_type : booking.booking_type === "inspection" ? "quick_repair" : "");
+      setBookingType(booking.booking_type === "service_job" ? "service_job" : ["quick_repair","inspection","express_job"].includes(booking.booking_type ?? "") ? "express_job" : "");
       setClientId(booking.client_id ?? "");
       setVehicleId(booking.vehicle_id ?? "");
       const dt = booking.scheduled_at ? new Date(booking.scheduled_at) : new Date();
@@ -291,7 +291,7 @@ export default function BookingDrawer({ open, onClose, booking, defaultClientId 
               </button>
               <button
                 type="button"
-                onClick={() => setBookingType("quick_repair")}
+                onClick={() => setBookingType("express_job")}
                 className={cn(
                   "flex items-center gap-4 rounded-xl border-2 border-border p-5 transition-all hover:border-primary/60 hover:shadow-md cursor-pointer text-left"
                 )}
@@ -300,8 +300,8 @@ export default function BookingDrawer({ open, onClose, booking, defaultClientId 
                   <Zap className="w-6 h-6 text-amber-600" />
                 </div>
                 <div>
-                  <p className="text-sm font-semibold">Express</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">Fast repair — no quotation or inspection needed</p>
+                  <p className="text-sm font-semibold">Express Jobs</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">Checked-in, Inspection, Work Done and Invoiced — no quotation required</p>
                 </div>
               </button>
             </div>
@@ -314,12 +314,12 @@ export default function BookingDrawer({ open, onClose, booking, defaultClientId 
               <span className="text-muted-foreground">Type:</span>
               <span className={cn(
                 "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium border",
-                bookingType === "quick_repair"
+                bookingType === "express_job"
                   ? "bg-amber-50 text-amber-700 border-amber-200"
                   : "bg-indigo-50 text-indigo-700 border-indigo-200"
               )}>
-                {bookingType === "quick_repair" ? <Zap className="w-3 h-3" /> : <Wrench className="w-3 h-3" />}
-                {bookingType === "quick_repair" ? "Express" : "Job Card"}
+                {bookingType === "express_job" ? <Zap className="w-3 h-3" /> : <Wrench className="w-3 h-3" />}
+                {bookingType === "express_job" ? "Express Jobs" : "Job Card"}
               </span>
               <button
                 type="button"

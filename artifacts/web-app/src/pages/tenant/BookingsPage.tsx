@@ -235,7 +235,7 @@ export default function BookingsPage() {
       const result = await checkInBooking(`${API}/api/bookings/${row.id}/status?tenant=${TENANT}`);
       for (const key of ["bookings", "jobs", "jobs-kanban", "quick-repairs-kanban", "dashboard"]) qc.invalidateQueries({ queryKey: [key] });
       toast.success("Booking checked in — job is ready", { action: {
-        label: "View job", onClick: () => navigate(`${result.job.type === "quick_repair" ? "/quick-repairs" : "/jobs"}/${result.job.id}`),
+        label: "View job", onClick: () => navigate(`${result.job.type === "quick_repair" ? "/express-jobs/history" : result.job.type === "express_job" ? "/express-jobs" : "/jobs"}/${result.job.id}?tenant=${encodeURIComponent(TENANT)}`),
       } });
     } catch (e: any) { toast.error(e.message); }
   }, [qc, navigate]);

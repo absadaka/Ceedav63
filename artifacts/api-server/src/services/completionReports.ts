@@ -139,14 +139,17 @@ export async function validateReferences(tx:any,actor:Actor,report:any,body:Repo
 export async function envelope(tx:any,actor:Actor,job:any,report:any) {
   const base=await contextAndDefaults(tx,actor,job);
   const manager=managerRoles.includes(actor.role);
-  const canCreate=job.assigned||manager;
+  const archived=job.type==="quick_repair";
+  const canCreate=!archived&&(job.assigned||manager);
   if(!report) return {...base,report:null,can_create:canCreate};
   report={...report,body:await withoutFinancialItems(tx,actor,job,report.body)};
   const {rows:events}=await tx.query("SELECT id,action,actor_name,reason,created_at,version FROM job_report_history WHERE tenant_id=$1 AND report_id=$2 ORDER BY created_at DESC",[actor.tenantId,report.id]);
-  return {...base,context:{...report.context,job_status:job.status},report,history:events,can_create:false,
+  const result={...base,context:{...report.context,job_status:job.status},report,history:events,can_create:false,
     can_edit:["draft","rejected"].includes(report.status)&&(manager||report.technician_id===actor.id && job.assigned && technicianReportStageEditable(report,job)),
     can_submit:["draft","rejected"].includes(report.status)&&(manager||report.technician_id===actor.id && job.assigned && technicianReportStageEditable(report,job))&&(["in_progress","completed","invoiced","paid","delivered"].includes(job.status)||job.type==="express_job"&&job.status==="on_hold"),
     can_review:manager&&report.status==="submitted",can_amend:manager&&report.status==="approved",can_share:manager&&report.status==="approved"};
+  if(archived) return {...result,can_edit:false,can_submit:false,can_review:false,can_amend:false,can_share:false};
+  return result;
 }
 export async function reportAction(tx:any,actor:Actor,report:any,job:any,input:{revision:number;action:string;reason:string}) {
   revisionMatches(report,input.revision);

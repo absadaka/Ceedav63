@@ -16,8 +16,10 @@ import supportRouter     from "./support";
 import billingRouter     from "./billing";
 import technicianRouter from "./technician.js";
 import completionReportsRouter from "./completionReports.js";
+import { expressHistoryReadOnly } from "../middleware/expressHistory.js";
 
 const router: IRouter = Router();
+router.use(expressHistoryReadOnly);
 router.use("/job-reports", completionReportsRouter);
 router.use((req: any, res, next) => {
   if (req.user?.role !== "technician") { next(); return; }

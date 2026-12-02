@@ -27,12 +27,15 @@ try {
   const [recovery] = await db.insert(bookingsTable).values({ tenant_id: id, ref: "BK-recovery", seq: 2, vehicle_id: vehicle.id, scheduled_at: new Date(), booking_type: "quick_repair", mileage_in: "100", status: "checked_in" }).returning();
   const recovered = await checkInBooking(id, recovery.id, actor);
   assert.equal(recovered.job.mileage_in, null);
-  assert.ok(recovered.job.quotation_id);
-  assert.equal((await db.select().from(quotationsTable).where(eq(quotationsTable.tenant_id, id))).length, 1);
+  assert.equal(recovered.job.type, "express_job");
+  assert.equal(recovered.job.status, "waiting");
+  assert.match(recovered.job.ref, /^EJ-/);
+  assert.equal(recovered.job.quotation_id, null);
+  assert.equal((await db.select().from(quotationsTable).where(eq(quotationsTable.tenant_id, id))).length, 0);
   assert.equal((await db.select().from(vehiclesTable).where(eq(vehiclesTable.id, vehicle.id)))[0].mileage, "34000");
   const history = await db.select().from(jobStatusHistoryTable).where(eq(jobStatusHistoryTable.job_id, recovered.job.id));
   assert.ok(history.some(h => h.changed_by === actor.id && h.note?.includes("Job created")));
-  console.log("PASS: old booking mileage ignored, vehicle unchanged, concurrent retry, checked-in recovery and quick-repair quotation");
+  console.log("PASS: old booking mileage ignored, vehicle unchanged, concurrent retry, checked-in recovery creates four-stage Express Job without quotation");
 } finally {
   await db.delete(tenantsTable).where(eq(tenantsTable.id, id));
   await pool.end();

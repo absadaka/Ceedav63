@@ -65,7 +65,6 @@ function buildNav(tenantSlug?: string): {
       { label: "Bookings",     href: `/bookings${q}`,     icon: CalendarCheck,    module: "bookings" },
       { label: "Job Cards", href: `/jobs${q}`,         icon: Wrench,           module: "jobs" },
       { label: "Express Jobs", href: `/express-jobs${q}`, icon: Zap,          module: "jobs" },
-      { label: "Express", href: `/quick-repairs${q}`, icon: Zap,             module: "jobs" },
       { label: "Quotations",   href: `/quotations${q}`,   icon: FileText,         module: "quotations" },
       { label: "Invoices",     href: `/invoices${q}`,     icon: Receipt,          module: "invoices" },
     ],

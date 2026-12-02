@@ -274,7 +274,7 @@ router.post("/", async (req, res) => {
         source,
         notes:        notes        || null,
         mileage_in:   mileage_in   || null,
-        booking_type: booking_type || null,
+        booking_type: ["quick_repair","inspection"].includes(booking_type) ? "express_job" : booking_type || null,
         status: "pending",
       })
       .returning();
@@ -328,7 +328,7 @@ router.put("/:id", async (req, res) => {
     if (source       !== undefined) updates.source       = source;
     if (notes        !== undefined) updates.notes        = notes || null;
     if (mileage_in   !== undefined) updates.mileage_in   = mileage_in || null;
-    if (booking_type !== undefined) updates.booking_type = booking_type || null;
+    if (booking_type !== undefined) updates.booking_type = ["quick_repair","inspection"].includes(booking_type) ? "express_job" : booking_type || null;
 
     const [booking] = await db
       .update(bookingsTable)

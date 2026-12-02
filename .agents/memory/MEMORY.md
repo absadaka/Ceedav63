@@ -1,4 +1,5 @@
 - [Admin router guard pattern](admin-router-guard.md) — guard mounted at /api must skip non-/admin/ paths or it blocks all tenant routes
+- [Route guard matching](route-guard-matching.md) — integrity checks must match router case/parameter decoding and include linked-resource writes.
 - [Public auth page mode routing](auth-page-mode-routing.md) — /auth/:rest* catch-all renders AuthPage itself; "dead" auth links usually navigate to themselves, and there are two Forgot? links
 - [Fetch interceptor relative URLs](fetch-interceptor-relative-urls.md) — interceptor must accept url.startsWith("/") not just window.location.origin
 - [Canonical production domain](prod-domain-www-only.md) — user wants ceeda.me redirected to getceeda.com; keep preview local and preserve integration callbacks.
@@ -39,4 +40,4 @@
 - [Completion reports](completion-report-policy.md) — submission completes work; manager approval gates sharing; typed comments only, no voice/AI; preserve auditable versions.
 - [Starter monthly allowance](starter-job-allowance.md) — permit 30 jobs monthly; further creation requires a paid upgrade, not merely plan selection.
 - [Checkout concurrency](checkout-concurrency.md) — tenant locks do not stop a customer paying on Stripe; account for completion during checkout reuse or replacement.
-- [Express Jobs scope](express-jobs-scope.md) — separate from existing Express; reuse Job Cards design with Checked-in → Inspection → Work Done → Invoiced; payments stay on invoices.
+- [Express Jobs scope](express-jobs-scope.md) — sole operational Express section; four stages ending at Invoiced; old Express records remain read-only history without stage migration.

@@ -1195,6 +1195,10 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
 
   const jobStatus = (data as any)?.job?.status;
   useEffect(() => {
+    if (data?.job.type === "quick_repair") {
+      navigate(`/express-jobs/history/${id}?tenant=${encodeURIComponent(TENANT)}`, { replace: true });
+      return;
+    }
     if (!moduleType && data?.job.type === "express_job") {
       navigate(`/express-jobs/${id}?tenant=${encodeURIComponent(TENANT)}`, { replace: true });
     }

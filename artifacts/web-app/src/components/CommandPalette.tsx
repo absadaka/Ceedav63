@@ -31,7 +31,6 @@ function buildEntries(prefix = ""): NavEntry[] {
     { label: "Quotations",   href: `${prefix}/quotations`,   icon: FileText,        group: "Navigate" },
     { label: "Job Cards", href: `${prefix}/jobs`,         icon: Wrench,          group: "Navigate" },
     { label: "Express Jobs", href: `${prefix}/express-jobs`, icon: Wrench, group: "Navigate" },
-    { label: "Express", href: `${prefix}/quick-repairs`, icon: Wrench, group: "Navigate" },
     { label: "Invoices",     href: `${prefix}/invoices`,     icon: Receipt,         group: "Navigate" },
     { label: "Team",         href: `${prefix}/team`,        icon: UsersRound,      group: "Workspace" },
     { label: "Shop settings",href: `${prefix}/settings`,    icon: Building2,       group: "Workspace" },

@@ -330,7 +330,7 @@ paths:
         Other roles retain their existing job-list behavior.
       parameters:
         - { name: tenant, in: query, schema: { type: string } }
-        - { name: view, in: query, schema: { type: string, enum: [active, history], default: active } }
+        - { name: view, in: query, schema: { type: string, enum: [active, history, archive], default: active } }
         - { name: type, in: query, schema: { type: string, enum: [service_job, quick_repair, express_job] } }
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }

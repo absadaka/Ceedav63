@@ -166,7 +166,10 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
       <div className="-mx-6 -mt-6 px-6 pt-6 pb-4 bg-white space-y-5">
         <div className="flex items-center justify-between">
           <h1 className="page-title">{title}</h1>
-          {jobType === "express_job" && <Button onClick={() => setCreateOpen(true)}>New Express Job</Button>}
+          {jobType === "express_job" && <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={() => navigate(`/express-jobs/history?tenant=${encodeURIComponent(tenant)}`)}>Previous Express history</Button>
+            <Button onClick={() => setCreateOpen(true)}>New Express Job</Button>
+          </div>}
         </div>
 
         <div className="flex items-center gap-2">
