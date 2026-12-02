@@ -41,7 +41,7 @@ export const JOB_STATUSES = [
 
 export type JobStatus = typeof JOB_STATUSES[number]["key"];
 export const EXPRESS_JOB_STATUSES = JOB_STATUSES.filter(stage =>
-  ["waiting", "on_hold", "completed", "invoiced", "paid"].includes(stage.key));
+  ["waiting", "on_hold", "completed", "invoiced"].includes(stage.key));
 
 interface Props {
   open: boolean;

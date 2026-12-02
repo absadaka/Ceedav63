@@ -913,7 +913,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   };
   if (isExpressJob) {
     NEXT_STATUS.on_hold = "completed";
-    NEXT_STATUS.invoiced = "paid";
+    delete NEXT_STATUS.invoiced;
     delete NEXT_STATUS.paid;
   }
 
@@ -1430,7 +1430,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   const isInspectionStage = isInspection || job.status === "on_hold";
   const isEstimationStage = job.status === "qc";
   const statusSet    = isInspection ? INSPECTION_STATUSES : isExpressJob ? EXPRESS_JOB_STATUSES : JOB_STATUSES;
-  const currentLane  = statusSet.find(s => s.key === job.status) ?? JOB_STATUSES.find(s => s.key === job.status);
+  const currentLane  = statusSet.find(s => s.key === (isExpressJob && job.status === "paid" ? "invoiced" : job.status)) ?? JOB_STATUSES.find(s => s.key === job.status);
   const partsTotal  = parts.reduce((sum, p) => sum + parseFloat(p.line_total), 0);
 
   const runningLog  = timeLogs.find(l => !l.ended_at);
@@ -1613,7 +1613,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
 
       {/* Service Flow Tracker */}
       <ServiceFlowTracker
-        currentStatus={job.status}
+        currentStatus={isExpressJob && job.status === "paid" ? "invoiced" : job.status}
         statusHistory={statusHistory}
         isInspection={isInspection}
         isExpressJob={isExpressJob}
@@ -1717,8 +1717,8 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
             if (isExpressJob) {
               NEXT_ACTION.waiting = {title: data?.checkIn ? "Begin Vehicle Inspection" : "Complete Vehicle Check-in", desc: "Record the vehicle arrival, assign a technician and inspect the vehicle.", btn: "Start Inspection", icon: <Eye className="w-4 h-4" />};
               NEXT_ACTION.on_hold = {title:"Inspect and Complete the Job", desc:"Record findings, services and parts. Submit the completion report to move directly to Work Done; no quotation or customer approval stage is required.",btn:"Complete Job Report",icon:<ClipboardCheck className="w-4 h-4" />};
-              NEXT_ACTION.invoiced = {title:"Awaiting Payment",desc:"Record payment against the invoice to complete this Express Job.",btn:"View invoice / payment",icon:<Receipt className="w-4 h-4" />};
-              NEXT_ACTION.paid = {title:"Express Job Complete",desc:"The invoice has been paid. This is the final Express Job stage.",btn:"",icon:<CheckCircle2 className="w-4 h-4" />};
+              NEXT_ACTION.invoiced = {title:"Invoiced",desc:"This is the final Express Job stage. Track and record payments on the invoice.",btn:"View invoice / payment",icon:<Receipt className="w-4 h-4" />};
+              NEXT_ACTION.paid = NEXT_ACTION.invoiced;
             }
             const action = NEXT_ACTION[job.status] ?? { title: "Update Status", desc: "Move this job to the next stage in the workflow.", btn: "Move Status", icon: <ArrowRight className="w-4 h-4" /> };
 
@@ -1760,12 +1760,8 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                       <Button onClick={() => setCheckInOpen(true)}>Complete Check-in</Button>
                     ) : isExpressJob && job.status === "on_hold" ? (
                       <Button onClick={() => setActiveTab("report")}>Complete Job Report</Button>
-                    ) : isExpressJob && job.status === "paid" ? (
-                      <span className="text-sm font-semibold text-green-700">Express Job complete</span>
-                    ) : isExpressJob && job.status === "invoiced" ? (
-                      <Button disabled={moveStatusMutation.isPending} onClick={() => (invoices as any[])[0]?.status === "paid" ? moveStatus("paid") : setActiveTab("invoices")}>
-                        {(invoices as any[])[0]?.status === "paid" ? "Mark as Paid" : "View invoice / payment"}
-                      </Button>
+                    ) : isExpressJob && ["invoiced", "paid"].includes(job.status) ? (
+                      <Button onClick={() => setActiveTab("invoices")}>View invoice / payment</Button>
                     ) : job.status === "on_hold" ? (
                       <button
                         onClick={() => {
