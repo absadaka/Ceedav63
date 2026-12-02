@@ -959,6 +959,10 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
         return false;
       }
     }
+    if (job.status === "waiting" && targetStatus === "on_hold" && job.type === "service_job" && (!job.bay || !job.technician_id)) {
+      toast.error("Assign a technician and bay first.");
+      return false;
+    }
     if (job.status === "waiting" && targetStatus === "on_hold") {
       if (!job.bay) {
         toast.error("Please set Bay number before moving to Inspection");
@@ -1008,6 +1012,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
       return { targetStatus, data: await r.json() };
     },
     onSuccess: ({ targetStatus }) => {
+      const sentToTechnician = job?.type === "service_job" && job.status === "waiting" && targetStatus === "on_hold";
       setBackwardTarget(null);
       setBackwardReason("");
       qc.invalidateQueries({ queryKey: ["jobs"] });
@@ -1015,7 +1020,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
       qc.invalidateQueries({ queryKey: ["inspections-kanban"] });
       qc.invalidateQueries({ queryKey: ["job", id] });
       const label = [...JOB_STATUSES, ...INSPECTION_STATUSES].find(s => s.key === targetStatus)?.label ?? targetStatus;
-      toast.success(`Moved to ${label}`);
+      toast.success(sentToTechnician ? "Sent to technician — job moved to Inspection" : `Moved to ${label}`);
     },
     onError: (error: Error) => toast.error(error.message || "Could not update status"),
   });
@@ -1063,7 +1068,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
         estCompletion: "__none", technician: job.technician_id ?? "__none",
       });
       setDetailsEditOpen(true);
-      toast.info("Assign the technician and bay, then start inspection.");
+      toast.info(job.type === "service_job" ? "Assign a technician and bay first." : "Assign the technician and bay, then start inspection.");
       return;
     }
     if (!validateTransition(targetStatus)) return;
@@ -1128,7 +1133,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: ["job", id] });
       qc.invalidateQueries({ queryKey: ["quotations"] });
-      toast.success(data.reused ? `Quotation ${data.quotation?.ref} already exists` : `Quotation ${data.quotation?.ref} created`);
+      toast.success(data.reused ? (data.added ? `Added ${data.added} new item${data.added === 1 ? "" : "s"} to quotation ${data.quotation?.ref}` : `Quotation ${data.quotation?.ref} already exists`) : `Quotation ${data.quotation?.ref} created`);
     },
     onError: () => toast.error("Failed to create quotation"),
   });
@@ -1710,10 +1715,10 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
           {(() => {
             const NEXT_ACTION: Record<string, { title: string; desc: string; btn: string; icon: React.ReactNode }> = {
               new:           { title: "Check In Vehicle",                desc: "Verify vehicle arrival, record mileage and start the job card.",                                              btn: "Start Check-in",       icon: <ClipboardCheck className="w-4 h-4" /> },
-              waiting:       { title: "Begin Vehicle Inspection",        desc: "Vehicle is checked in. Assign a technician and start the multi-point inspection.",                            btn: "Start Inspection",     icon: <Eye className="w-4 h-4" /> },
+              waiting:       { title: "Send to Technician",              desc: "Vehicle is checked in. Assign a technician and bay, then send the job to the technician to start the inspection.", btn: "Send to Technician",     icon: <Eye className="w-4 h-4" /> },
               on_hold:       { title: "Complete Full Vehicle Inspection", desc: "The technician starts the inspection timer, records findings, services and parts, then submits them here for the quotation.", btn: "Start Inspection",     icon: <Eye className="w-4 h-4" /> },
               qc:            { title: "Prepare Estimation",              desc: "The technician's inspection findings, services and parts are ready. Review them, price the estimate and send the quotation to the customer.",                           btn: "Create Quotation",     icon: <Calculator className="w-4 h-4" /> },
-              in_progress:   { title: "Work In Progress",                desc: "Technician is actively working on the vehicle. Monitor progress and time logs.",                             btn: "Update Work Status",   icon: <Hammer className="w-4 h-4" /> },
+              in_progress:   { title: "Work In Progress",                desc: "Work has started and the work timer is running.",                                                         btn: "Update Work Status",   icon: <Hammer className="w-4 h-4" /> },
               completed:     { title: "Ready for Invoicing",             desc: "Work is complete. Prepare and send the invoice to the customer.",                                             btn: "Mark as Invoiced",     icon: <Send className="w-4 h-4" /> },
               invoiced:      { title: (invoices as any[])[0]?.status === "paid" ? "Ready for Delivery" : "Awaiting Payment", desc: "Invoice has been sent. Once the customer pays, hand over the vehicle to complete the job.", btn: "Deliver the Vehicle",    icon: <Truck className="w-4 h-4" /> },
               paid:          { title: "Ready for Delivery",              desc: "Payment has been received. Prepare the vehicle for handover.",                                               btn: "Mark as Delivered",     icon: <Truck className="w-4 h-4" /> },
@@ -1730,7 +1735,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
             const isReady = (() => {
               switch (job.status) {
                 case "new": return true;
-                case "waiting": return !!job.bay;
+                case "waiting": return !!job.bay && (job.type !== "service_job" || !!job.technician_id);
                 case "on_hold": return parts.length > 0 || techNotes.length > 0;
                 case "qc": return !!quotation;
                 case "in_progress": return reportNotes.length > 0;
@@ -1771,7 +1776,8 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                       <button
                         onClick={() => {
                           moveStatus("qc");
-                          if (!quotation) createQuotationMutation.mutate();
+                          // Same quotation sync as the technician's Stop timer & submit: create, or add only new items.
+                          if (!quotation || job.type === "service_job") createQuotationMutation.mutate();
                         }}
                         disabled={moveStatusMutation.isPending || createQuotationMutation.isPending}
                         className={cn(
@@ -1914,7 +1920,19 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                           <span className="text-xs font-bold">{moveStatusMutation.isPending ? "Updating…" : "Mark as Delivered"}</span>
                         </button>
                       );
-                    })() : (
+                    })() : job.type === "service_job" && job.status === "waiting" && (!job.bay || !job.technician_id) ? (
+                      <>
+                        <button
+                          disabled
+                          aria-describedby="send-to-technician-blocked"
+                          className="w-full h-10 rounded-xl border-2 bg-transparent border-[#161aff]/40 text-[#161aff]/60 flex items-center justify-center gap-2 opacity-50 cursor-not-allowed"
+                        >
+                          {action.icon}
+                          <span className="text-xs font-bold">{action.btn}</span>
+                        </button>
+                        <p id="send-to-technician-blocked" role="status" className="text-xs text-amber-700">Assign a technician and bay first.</p>
+                      </>
+                    ) : (
                       <button
                         onClick={() => moveToNext()}
                         disabled={moveStatusMutation.isPending}

@@ -974,6 +974,9 @@ router.post("/:id/status", async (req, res) => {
       const [currentInvoice] = await tx.select({ id: invoicesTable.id }).from(invoicesTable)
         .where(and(eq(invoicesTable.job_id, existing.id), eq(invoicesTable.tenant_id, tenant.id))).limit(1);
       checkTransition(current.status, !!currentInvoice);
+      if (current.type === "service_job" && current.status === "waiting" && status === "on_hold" && (!current.technician_id || !current.bay?.trim())) {
+        throw new JobTransitionBlocked("Assign a technician and bay first.", "technician_and_bay_required");
+      }
       if (current.type === "express_job") {
         if (status === "on_hold" && current.status === "waiting") {
           const [intake] = await tx.select({note:jobNotesTable.note}).from(jobNotesTable).where(and(

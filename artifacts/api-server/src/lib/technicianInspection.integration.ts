@@ -13,7 +13,7 @@ try {
   await db.insert(tenantsTable).values({id:tenantId,name:"Inspection timer test",slug:`insp-test-${tenantId}`});
   const [tech,admin]=await db.insert(usersTable).values(["technician","admin"].map((role:any)=>({tenant_id:tenantId,role,name:`Fixture ${role}`,email:`${randomUUID()}@example.invalid`}))).returning();
   const [job,express_]=await db.insert(jobsTable).values([
-    {tenant_id:tenantId,seq:1,ref:"JC-insp",status:"waiting",type:"service_job",technician_id:tech.id},
+    {tenant_id:tenantId,seq:1,ref:"JC-insp",status:"waiting",type:"service_job",technician_id:tech.id,bay:"Bay 1"},
     {tenant_id:tenantId,seq:2,ref:"EX-insp",status:"new",type:"quick_repair",technician_id:tech.id},
   ]).returning();
   const app=express();app.use(express.json());app.use((req:any,_res,next)=>{
@@ -53,8 +53,9 @@ try {
   // Admin sees the estimate and creates the quotation from the submitted items.
   const manager=await request(app).get(`/jobs/${job.id}?tenant=insp-test-${tenantId}`).set("x-fixture-role","admin").expect(200);
   assert.ok(manager.body.timeLogs.some((l:any)=>/^Inspection — /.test(l.notes)));
-  const quote=await request(app).post(`/quotations/from-job/${job.id}?tenant=insp-test-${tenantId}`).set("x-fixture-role","admin").expect(201);
-  assert.ok(quote.body.quotation.id);
+  // Submission already created the draft quotation; Move to Estimation reuses it without duplicates.
+  const quote=await request(app).post(`/quotations/from-job/${job.id}?tenant=insp-test-${tenantId}`).set("x-fixture-role","admin").expect(200);
+  assert.ok(quote.body.quotation.id);assert.equal(quote.body.added,0);
   console.log("PASS technician Start Inspection timer, required findings and items, submission to estimation, admin quotation");
 } finally {
   await db.delete(tenantsTable).where(eq(tenantsTable.id,tenantId));

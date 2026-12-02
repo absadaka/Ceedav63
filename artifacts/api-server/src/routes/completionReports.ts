@@ -128,7 +128,7 @@ router.post("/:id/share",expensive,async(req:AuthRequest,res)=>{
   if(!managerRoles.includes(user.role)) deny("Only a Service Advisor, Admin or Owner can share approved reports.");
   const result=await reportTransaction(user,async tx=>{
     const {report}=await loadReport(tx,user,id);revisionMatches(report,input.revision);
-    if(report.status!=="approved") deny("Approve the report before sharing it.",409);
+    if(report.status!=="approved") deny("Report must be approved before sharing.",409);
     const {rows:[customer]}=await tx.query("SELECT email FROM clients WHERE tenant_id=$1 AND id=$2",[user.tenantId,report.client_id]);
     const pdf=await renderCompletionReportPdf({report,context:report.context,body:report.body,images:await reportImages(tx,user.tenantId,report)});
     const sent=customer?.email?await sendEmail({to:customer.email,subject:`Job completion report — ${report.context.job_ref}`,
