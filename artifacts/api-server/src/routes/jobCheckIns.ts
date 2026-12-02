@@ -43,9 +43,13 @@ router.get("/", async (req: AuthRequest, res) => {
 router.post("/uploads", async (req: AuthRequest, res) => {
   try {
     const { tenantId, jobId } = scope(req);
-    const [job] = await db.select({ status: jobsTable.status }).from(jobsTable).where(jobWhere(jobId, tenantId)).limit(1);
+    const [job] = await db.select({ status: jobsTable.status, type: jobsTable.type }).from(jobsTable).where(jobWhere(jobId, tenantId)).limit(1);
     if (!job) return res.status(404).json({ error: "Job not found" });
-    if (job.status !== "new") return res.status(409).json({ error: "This job is no longer New. Refresh to see its latest stage." });
+    if (job.status !== "new" && !(job.type === "express_job" && job.status === "waiting")) return res.status(409).json({ error: "This job has moved beyond initial check-in. Refresh to see its latest stage." });
+    const [existingIntake] = await db.select({ id: jobNotesTable.id }).from(jobNotesTable).where(and(
+      eq(jobNotesTable.job_id, jobId), eq(jobNotesTable.tenant_id, tenantId), eq(jobNotesTable.type, "check_in"),
+    )).limit(1);
+    if (existingIntake) return res.status(409).json({ error: "This vehicle already has a saved check-in. Refresh to view it." });
     const secret = process.env.SESSION_SECRET;
     if (!secret) throw new Error("Upload signing unavailable");
     const uploadURL = await storage.getObjectEntityUploadURL();
