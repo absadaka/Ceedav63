@@ -1344,7 +1344,7 @@ router.post("/:id/send", async (req, res) => {
     });
   } catch (e: any) {
     console.error("POST /quotations/:id/send", e);
-    res.status(500).json({ error: e.message });
+    res.status(500).json({ error: "Could not complete the quotation send. Check sent history before retrying." });
   }
 });
 
@@ -1356,7 +1356,10 @@ router.get("/:id/sent-history", async (req, res) => {
       .where(and(eq(quotationsTable.id, req.params.id), eq(quotationsTable.tenant_id, tenant.id))).limit(1);
     if (!document) return res.status(404).json({ error: "Quotation not found" });
     return res.json(await documentHistory({ tenantId: tenant.id, documentType: "quotation", documentId: document.id }));
-  } catch { return res.status(500).json({ error: "Could not load sent history" }); }
+  } catch (e) {
+    console.error("GET /quotations/:id/sent-history", e);
+    return res.status(500).json({ error: "Could not load sent history" });
+  }
 });
 
 /* ─── POST /quotations/:id/approve ───────────────────────────────────────── */
