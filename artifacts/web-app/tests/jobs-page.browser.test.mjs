@@ -55,7 +55,7 @@ test("job cards renders board/list and distinguishes API failures from empty job
         };
         const until = async condition => {
           const deadline = Date.now() + 10_000;
-          while (Date.now() < deadline) { if (await evaluate(condition)) return; await new Promise(r => setTimeout(r, 100)); }
+          while (Date.now() < deadline) { if (await evaluate(`Boolean(document.body) && (${condition})`)) return; await new Promise(r => setTimeout(r, 100)); }
           assert.fail(`${scenario}: condition failed: ${condition}\n${await evaluate("document.body.innerText.slice(-1200)")}`);
         };
         await page("Runtime.enable"); await page("Page.enable");

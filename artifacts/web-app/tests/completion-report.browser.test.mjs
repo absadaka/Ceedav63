@@ -28,10 +28,10 @@ try {
   await page("Page.enable");
   await page("Emulation.setDeviceMetricsOverride",{width:1280,height:1000,deviceScaleFactor:1,mobile:false});
   await page("Page.addScriptToEvaluateOnNewDocument",{source:`localStorage.setItem('ceeda_session',${JSON.stringify(JSON.stringify(fixture.tech))});`});
-  const url=`http://127.0.0.1:80/quick-repairs/${fixture.jobId}?tenant=${fixture.tech.tenantSlug}`;
+  const url=`http://127.0.0.1:80/express-jobs/${fixture.jobId}?tenant=${fixture.tech.tenantSlug}`;
   await page("Page.navigate",{url});
-  await until(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent.includes('Job Completion Report'))`);
-  await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Job Completion Report')).click()`);
+  await until(`Array.from(document.querySelectorAll('button')).some(b=>/Job Completion Report|Complete Job Report/.test(b.textContent))`);
+  await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>/Job Completion Report|Complete Job Report/.test(b.textContent)).click()`);
   await until(`document.querySelector('[data-testid="button-generate-report"]')`);
   assert.ok(!(await evaluate("document.body.innerText")).match(/Suggest professional wording|Record voice note|Transcribe/));
   // All edits go through the real API and existing session middleware.

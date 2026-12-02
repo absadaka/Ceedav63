@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from "react";
-import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
+import { Switch, Route, Router as WouterRouter, useLocation, useParams } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -60,8 +60,7 @@ const InspectionsPage      = lazy(() => import("@/pages/tenant/InspectionsPage")
 const InspectionDetailPage = lazy(() => import("@/pages/tenant/InspectionDetailPage"));
 const JobsPage             = lazy(() => import("@/pages/tenant/JobsPage"));
 const JobDetailPage        = lazy(() => import("@/pages/tenant/JobDetailPage"));
-const QuickRepairsPage     = lazy(() => import("@/pages/tenant/QuickRepairsPage"));
-const QuickRepairDetailPage = lazy(() => import("@/pages/tenant/QuickRepairDetailPage"));
+const ExpressHistoryPage = lazy(() => import("@/pages/tenant/ExpressHistoryPage"));
 
 // Invoices
 const InvoicesPage      = lazy(() => import("@/pages/tenant/InvoicesPage"));
@@ -100,6 +99,15 @@ function PageLoader() {
       <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
     </div>
   );
+}
+
+function LegacyExpressRedirect() {
+  const { id } = useParams<{ id?: string }>();
+  const [, navigate] = useLocation();
+  useEffect(() => {
+    navigate(`/express-jobs/history${id ? `/${encodeURIComponent(id)}` : ""}${window.location.search}`, { replace: true });
+  }, [id, navigate]);
+  return <PageLoader />;
 }
 
 /* ─── React Query client ─────────────────────────────────────────────────── */
@@ -247,7 +255,8 @@ function AppRouter() {
     if (needed && session && !canAccess(session.role, needed)) {
       return <RoleRedirect tenantSlug={tenantSlug} role={session.role} />;
     }
-    if (session?.role === "technician" && needed === "jobs") {
+    if (session?.role === "technician" && needed === "jobs" &&
+        first !== "quick-repairs" && !location.startsWith("/express-jobs/history")) {
       return <TenantLayout tenantSlug={tenantSlug} tenantName={session.tenantName} tenantLogoUrl={session.tenantLogoUrl}>
         <TechnicianWorkspace />
       </TenantLayout>;
@@ -276,11 +285,13 @@ function AppRouter() {
             {/* Jobs */}
             <Route path="/jobs/:id">{() => <JobDetailPage />}</Route>
             <Route path="/jobs">{() => <JobsPage />}</Route>
-            <Route path="/express-jobs/:id">{() => <JobDetailPage moduleType="express_job" backPath="/express-jobs" backLabel="Express Jobs" />}</Route>
+            <Route path="/express-jobs/history/:id" component={ExpressHistoryPage} />
+            <Route path="/express-jobs/history" component={ExpressHistoryPage} />
+            <Route path="/express-jobs/:id">{() => <JobDetailPage moduleType="express_job" backPath="/express-jobs" backLabel="Express" />}</Route>
             <Route path="/express-jobs">{() => <JobsPage jobType="express_job" />}</Route>
             {/* Quick repairs */}
-            <Route path="/quick-repairs/:id">{() => <QuickRepairDetailPage />}</Route>
-            <Route path="/quick-repairs" component={QuickRepairsPage} />
+            <Route path="/quick-repairs/:id" component={LegacyExpressRedirect} />
+            <Route path="/quick-repairs" component={LegacyExpressRedirect} />
             {/* Invoices */}
             <Route path="/invoices/:id" component={InvoiceDetailPage} />
             <Route path="/invoices"     component={InvoicesPage} />

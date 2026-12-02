@@ -23,7 +23,7 @@ try {
 
   let view=await request(app).get(`/jobs/${job.id}`).expect(200);
   assert.equal(view.body.inspection_status,"not_started");
-  await request(app).post(`/jobs/${express_.id}/inspection/start`).send({}).expect(400);
+  await request(app).post(`/jobs/${express_.id}/inspection/start`).send({}).expect(409);
   await request(app).post(`/jobs/${job.id}/inspection/submit`).send({findings:"Too early"}).expect(409);
 
   await request(app).post(`/jobs/${job.id}/inspection/start`).send({expected_status:"waiting"}).expect(201);

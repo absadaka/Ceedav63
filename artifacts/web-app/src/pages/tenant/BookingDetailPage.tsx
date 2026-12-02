@@ -95,7 +95,7 @@ export default function BookingDetailPage() {
       toast.success(status === "cancelled" ? "Booking cancelled" : "Status updated");
       for (const key of ["jobs", "jobs-kanban", "quick-repairs-kanban", "dashboard"]) qc.invalidateQueries({ queryKey: [key] });
       if (status === "checked_in" && result.job) {
-        toast.success(`Job ${result.job.ref} is ready`, { action: { label: "View job", onClick: () => navigate(`${result.job.type === "quick_repair" ? "/quick-repairs" : "/jobs"}/${result.job.id}`) } });
+        toast.success(`Job ${result.job.ref} is ready`, { action: { label: "View job", onClick: () => navigate(`${result.job.type === "quick_repair" ? "/express-jobs/history" : result.job.type === "express_job" ? "/express-jobs" : "/jobs"}/${result.job.id}?tenant=${encodeURIComponent(TENANT)}`) } });
         return;
       }
 

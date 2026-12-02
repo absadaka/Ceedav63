@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Badge }    from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+import { EXPRESS_CARD_CLASS, EXPRESS_ROW_CLASS } from "@/lib/expressAppearance";
 import { statusClass, statusLabel } from "@/lib/status";
 import StatusTransitionModal, { JOB_STATUSES, EXPRESS_JOB_STATUSES } from "@/components/StatusTransitionModal";
 import JobDrawer from "@/components/JobDrawer";
@@ -75,9 +76,9 @@ function elapsed(d: string) {
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
-function KanbanCard({ job, onClick }: { job: KanbanJob; onClick: () => void }) {
+function KanbanCard({ job, onClick, express = false }: { job: KanbanJob; onClick: () => void; express?: boolean }) {
   return (
-    <div onClick={onClick} className="bg-background border border-border rounded-lg px-4 py-3.5 flex flex-col gap-2.5 cursor-pointer hover:border-primary/40 hover:shadow-sm transition-all group">
+    <div onClick={onClick} className={cn("border rounded-lg px-4 py-3.5 flex flex-col gap-2.5 cursor-pointer hover:shadow-sm transition-all group", express ? EXPRESS_CARD_CLASS : "bg-background border-border hover:border-primary/40")}>
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <Wrench className="w-4 h-4 shrink-0" style={{ color: "#1418ff" }} />
@@ -109,7 +110,7 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
     key: stage.key, label: stage.label, statusKeys: stage.key === "invoiced" ? ["invoiced", "paid"] : [stage.key], color: stage.color,
   })) : BOARD_LANES;
   const basePath = jobType === "express_job" ? "/express-jobs" : "/jobs";
-  const title = jobType === "express_job" ? "Express Jobs" : "Job Cards";
+  const title = jobType === "express_job" ? "Express" : "Job Cards";
   const [createOpen, setCreateOpen] = useState(false);
   const tenant = getTenantSlug();
   const [, navigate]    = useLocation();
@@ -166,13 +167,16 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
       <div className="-mx-6 -mt-6 px-6 pt-6 pb-4 bg-white space-y-5">
         <div className="flex items-center justify-between">
           <h1 className="page-title">{title}</h1>
-          {jobType === "express_job" && <Button onClick={() => setCreateOpen(true)}>New Express Job</Button>}
+          {jobType === "express_job" && <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={() => navigate(`/express-jobs/history?tenant=${encodeURIComponent(tenant)}`)}>Previous Express history</Button>
+            <Button onClick={() => setCreateOpen(true)}>New Express</Button>
+          </div>}
         </div>
 
         <div className="flex items-center gap-2">
           <div className="relative w-64">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
-            <Input placeholder={jobType === "express_job" ? "Search express jobs…" : "Search job cards…"} value={q} onChange={e => { setQ(e.target.value); setPage(1); }} className="pl-9 h-8 text-sm" />
+            <Input placeholder={jobType === "express_job" ? "Search Express…" : "Search job cards…"} value={q} onChange={e => { setQ(e.target.value); setPage(1); }} className="pl-9 h-8 text-sm" />
           </div>
           <div className="ml-auto flex items-center border border-border rounded-md overflow-hidden">
             {(["board", "list"] as const).map((v, i) => (
@@ -194,7 +198,7 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
 
       {error && (
         <div role="alert" className="rounded-xl border border-amber-200 bg-white p-6">
-          <h2 className="font-semibold">{needsSignIn ? "Sign in to view job cards" : "Job cards couldn’t be loaded"}</h2>
+          <h2 className="font-semibold">{needsSignIn ? (jobType === "express_job" ? "Sign in to view Express" : "Sign in to view job cards") : (jobType === "express_job" ? "Express couldn’t be loaded" : "Job cards couldn’t be loaded")}</h2>
           <p className="mt-2 text-sm text-muted-foreground">{error.message}</p>
           {needsSignIn ? <a className="mt-4 inline-flex rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground" href={`${API}/${encodeURIComponent(tenant)}/login`}>Sign in</a> : (
             <button type="button" disabled={activeQuery.isFetching} className="mt-4 rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground" onClick={() => activeQuery.refetch()}>{activeQuery.isFetching ? "Retrying…" : "Retry"}</button>
@@ -227,8 +231,8 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
                     jobs.length === 0 && "border border-dashed border-border flex items-center justify-center",
                   )}>
                     {jobs.length === 0
-                      ? <p className="text-xs text-muted-foreground/40 py-4">No job cards</p>
-                      : visible.map(job => <KanbanCard key={job.id} job={job} onClick={() => navigate(`${basePath}/${job.id}?tenant=${encodeURIComponent(tenant)}`)} />)}
+                      ? <p className="text-xs text-muted-foreground/40 py-4">{jobType === "express_job" ? "No Express work" : "No job cards"}</p>
+                      : visible.map(job => <KanbanCard key={job.id} job={job} express={jobType === "express_job"} onClick={() => navigate(`${basePath}/${job.id}?tenant=${encodeURIComponent(tenant)}`)} />)}
                   </div>
                   {extra > 0 && (
                     <button
@@ -260,10 +264,10 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
           </SheetHeader>
           <div className="flex-1 overflow-y-auto px-4 py-4 space-y-2">
             {expandedLane && (boardData?.[expandedLane.key] ?? []).length === 0 && (
-              <p className="text-sm text-muted-foreground text-center py-12">No job cards in this status</p>
+              <p className="text-sm text-muted-foreground text-center py-12">{jobType === "express_job" ? "No Express work in this status" : "No job cards in this status"}</p>
             )}
             {expandedLane && (boardData?.[expandedLane.key] ?? []).map(job => (
-              <KanbanCard key={job.id} job={job} onClick={() => { setExpandedLane(null); navigate(`${basePath}/${job.id}?tenant=${encodeURIComponent(tenant)}`); }} />
+              <KanbanCard key={job.id} job={job} express={jobType === "express_job"} onClick={() => { setExpandedLane(null); navigate(`${basePath}/${job.id}?tenant=${encodeURIComponent(tenant)}`); }} />
             ))}
           </div>
         </SheetContent>
@@ -300,15 +304,15 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
                       <td colSpan={6} className="px-4 py-20 text-center">
                         <div className="flex flex-col items-center gap-3">
                           <Wrench className="w-10 h-10 text-muted-foreground/20" />
-                          <p className="text-[15px] font-medium text-muted-foreground">No job cards yet</p>
-                          <p className="text-sm text-muted-foreground/70">Create a Job Card booking, then check it in to create its job card.</p>
+                          <p className="text-[15px] font-medium text-muted-foreground">{jobType === "express_job" ? "No Express work yet" : "No job cards yet"}</p>
+                          <p className="text-sm text-muted-foreground/70">{jobType === "express_job" ? "Select New Express to create your first card." : "Create a Job Card booking, then check it in to create its job card."}</p>
                         </div>
                       </td>
                     </tr>
                   )
                   : listData.data.map(job => (
                       <tr key={job.id} onClick={() => navigate(`${basePath}/${job.id}?tenant=${encodeURIComponent(tenant)}`)}
-                        className="border-b border-border last:border-0 hover:bg-muted/30 cursor-pointer transition-colors">
+                        className={cn("border-b last:border-0 cursor-pointer transition-colors", jobType === "express_job" ? EXPRESS_ROW_CLASS : "border-border hover:bg-muted/30")}>
                         <td className="px-4 py-3">
                           <div className="font-mono text-xs font-semibold">{job.ref}</div>
                           <div className="text-xs text-muted-foreground mt-0.5 line-clamp-1 max-w-[140px]">{job.customer_concern ?? "—"}</div>

@@ -113,7 +113,7 @@ export default function JobDrawer({ open, onOpenChange, job, defaultClientId, de
       const url    = isEdit ? `${API}/api/jobs/${job!.id}?tenant=${TENANT}` : `${API}/api/jobs?tenant=${TENANT}`;
       const method = isEdit ? "PUT" : "POST";
       const body: Record<string, string | null> = { ...payload };
-      if (jobType && !isEdit) body.type = jobType;
+      if (jobType && !isEdit) body.type = jobType === "quick_repair" ? "express_job" : jobType;
       const r = await fetch(url, {
         method,
         headers: { "Content-Type": "application/json" },
@@ -129,7 +129,7 @@ export default function JobDrawer({ open, onOpenChange, job, defaultClientId, de
       qc.invalidateQueries({ queryKey: ["inspections-kanban"] });
       qc.invalidateQueries({ queryKey: ["quick-repairs"] });
       qc.invalidateQueries({ queryKey: ["quick-repairs-kanban"] });
-      toast.success(isEdit ? "Job updated" : jobType === "inspection" ? "Inspection created" : jobType === "quick_repair" ? "Express job created" : "Job created");
+      toast.success(isEdit ? "Job updated" : jobType === "inspection" ? "Inspection created" : ["quick_repair","express_job"].includes(jobType ?? "") ? "Express created" : "Job created");
       onOpenChange(false);
     },
     onError: () => toast.error("Failed to save job"),
@@ -144,9 +144,9 @@ export default function JobDrawer({ open, onOpenChange, job, defaultClientId, de
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[540px] p-0 gap-0 flex flex-col max-h-[90vh]">
         <DialogHeader className="px-6 py-5 border-b border-border shrink-0">
-          <DialogTitle>{isEdit ? `Edit ${job!.ref}` : jobType === "inspection" ? "New inspection" : jobType === "express_job" ? "New Express Job" : jobType === "quick_repair" ? "New Express job" : "New job card"}</DialogTitle>
+          <DialogTitle>{isEdit ? `Edit ${job!.ref}` : jobType === "inspection" ? "New inspection" : ["quick_repair","express_job"].includes(jobType ?? "") ? "New Express" : "New job card"}</DialogTitle>
           <DialogDescription>
-            {isEdit ? "Update job details and assignments." : jobType === "inspection" ? "Create a new inspection card." : jobType === "quick_repair" ? "Express — no quotation or inspection needed." : "Create a new job card for the workshop."}
+            {isEdit ? "Update job details and assignments." : jobType === "inspection" ? "Create a new inspection card." : ["quick_repair","express_job"].includes(jobType ?? "") ? "Express — Checked-in, Inspection, Work Done and Invoiced. No quotation required." : "Create a new job card for the workshop."}
           </DialogDescription>
         </DialogHeader>
 

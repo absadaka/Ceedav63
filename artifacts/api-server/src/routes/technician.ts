@@ -46,12 +46,13 @@ const jobsSelect = {
 };
 router.get(["/jobs","/jobs/kanban"], async (req: AuthRequest,res) => {
   const tenantId=req.user!.tenantId, userId=req.user!.id;
-  const input=z.object({view:z.enum(["active","history"]).default("active"),
+  const input=z.object({view:z.enum(["active","history","archive"]).default("active"),
     page:z.coerce.number().int().min(1).default(1),limit:z.coerce.number().int().min(1).max(100).default(50),
      type:z.enum(["service_job","quick_repair","express_job"]).optional(),search:z.string().trim().max(200).default("")}).parse(req.query);
   const search=input.search ? `%${input.search}%` : undefined;
   const where=and(eq(jobsTable.tenant_id,tenantId),
-    input.view==="history"?completedBy(tenantId,userId):and(activeTechnicianStage(),assignedTo(tenantId,userId)),
+    input.view==="archive"?and(eq(jobsTable.type,"quick_repair"),or(assignedTo(tenantId,userId),completedBy(tenantId,userId))):
+      input.view==="history"?completedBy(tenantId,userId):and(activeTechnicianStage(),assignedTo(tenantId,userId),or(isNull(jobsTable.type),ne(jobsTable.type,"quick_repair"))),
      input.type==="quick_repair"?eq(jobsTable.type,"quick_repair"):input.type==="express_job"?eq(jobsTable.type,"express_job"):input.type==="service_job"?or(isNull(jobsTable.type),and(ne(jobsTable.type,"quick_repair"),ne(jobsTable.type,"express_job"))):undefined,
     search?or(ilike(jobsTable.ref,search),ilike(clientsTable.name,search),ilike(vehiclesTable.plate,search),ilike(vehiclesTable.make,search),ilike(vehiclesTable.model,search),ilike(jobsTable.customer_concern,search)):undefined);
   const [totals]=await db.select({total:count()}).from(jobsTable).leftJoin(clientsTable,and(eq(jobsTable.client_id,clientsTable.id),eq(clientsTable.tenant_id,tenantId)))
@@ -71,7 +72,8 @@ router.get("/jobs/:id", async (req: AuthRequest,res) => {
   const [job]=await db.select(jobsSelect).from(jobsTable).leftJoin(clientsTable,and(eq(jobsTable.client_id,clientsTable.id),eq(clientsTable.tenant_id,tenantId)))
     .leftJoin(vehiclesTable,and(eq(jobsTable.vehicle_id,vehiclesTable.id),eq(vehiclesTable.tenant_id,tenantId)))
     .where(and(eq(jobsTable.id,id),eq(jobsTable.tenant_id,tenantId),
-      or(and(activeTechnicianStage(),assignedTo(tenantId,req.user!.id)),completedBy(tenantId,req.user!.id))));
+      or(and(activeTechnicianStage(),assignedTo(tenantId,req.user!.id)),completedBy(tenantId,req.user!.id),
+        and(eq(jobsTable.type,"quick_repair"),assignedTo(tenantId,req.user!.id)))));
   if(!job) fail("This job is not assigned to you or in your completed history.",403);
   const [active]=await db.select({id:jobsTable.id}).from(jobsTable).where(and(eq(jobsTable.id,id),eq(jobsTable.tenant_id,tenantId),activeTechnicianStage(),assignedTo(tenantId,req.user!.id)));
   const [link]=await db.select({quotation_id:jobsTable.quotation_id}).from(jobsTable).where(and(eq(jobsTable.id,id),eq(jobsTable.tenant_id,tenantId)));
@@ -88,10 +90,10 @@ router.get("/jobs/:id", async (req: AuthRequest,res) => {
     .where(and(eq(jobNotesTable.job_id,id),eq(jobNotesTable.tenant_id,tenantId),eq(jobNotesTable.type,"report"))).orderBy(desc(jobNotesTable.created_at));
   const timeLogs=await db.select({id:jobTimeLogsTable.id,started_at:jobTimeLogsTable.started_at,ended_at:jobTimeLogsTable.ended_at,minutes:jobTimeLogsTable.minutes,notes:jobTimeLogsTable.notes})
     .from(jobTimeLogsTable).where(and(eq(jobTimeLogsTable.job_id,id),eq(jobTimeLogsTable.tenant_id,tenantId))).orderBy(desc(jobTimeLogsTable.started_at));
-  res.json({job:{...selectFields(job,SAFE_JOB_FIELDS),technician_stage:technicianStage(job.status)},read_only:!active,
+  res.json({job:{...selectFields(job,SAFE_JOB_FIELDS),technician_stage:technicianStage(job.status)},read_only:!active||job.type==="quick_repair",
     inspection_locked:quote?.status==="approved" || !!quote?.approved_at,
     inspection_status:job.type==="quick_repair"?null:job.status==="qc"?"submitted":timeLogs.some(log=>!log.ended_at&&isInspectionLog(log))?"running":["waiting","on_hold"].includes(job.status)?"not_started":null,
-     can_start:job.type!=="express_job" && !!active && (quote?.status==="approved" || job.type==="quick_repair" && !link.quotation_id),
+     can_start:!["express_job","quick_repair"].includes(job.type??"") && !!active && quote?.status==="approved",
     parts,techNotes:notes,reportNotes:reports,timeLogs,totalMinutes:timeLogs.reduce((sum,log)=>sum+(log.minutes??0),0),photos:[],assignments:[],statusHistory:[]});
 });
 router.get("/settings/catalog",async(req:AuthRequest,res)=>{

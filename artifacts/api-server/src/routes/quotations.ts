@@ -236,6 +236,11 @@ router.all("/email-action", async (req, res) => {
     if (!existing) {
       return res.send(quoteActionResultHtml(tenant.name ?? "Workshop", parsed.action, "Unknown", false, "Quotation not found."));
     }
+    const [archivedExpress] = await db.select({id:jobsTable.id}).from(jobsTable).where(and(
+      eq(jobsTable.tenant_id,tenant.id),eq(jobsTable.quotation_id,existing.id),eq(jobsTable.type,"quick_repair"))).limit(1);
+    if (archivedExpress) return res.status(409).send(quoteActionResultHtml(
+      tenant.name ?? "Workshop", parsed.action, existing.ref, false,
+      "This quotation belongs to read-only Express history. Please contact the workshop about new work."));
 
     if (existing.status === "approved" || existing.status === "rejected") {
       const shopName = tenant.name ?? "Workshop";

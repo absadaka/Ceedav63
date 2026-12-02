@@ -23,9 +23,10 @@ try {
     {tenant_id:tenantId,seq:2,ref:"JC-delivered",status:"delivered",type:"service_job",client_id:client.id},
     {tenant_id:tenantId,seq:3,ref:"JC-unassigned",status:"on_hold",type:"service_job"},
     {tenant_id:tenantId,seq:4,ref:"JC-other-tech",status:"on_hold",type:"service_job",technician_id:otherTech.id},
-    {tenant_id:tenantId,seq:5,ref:"EX-mine",status:"new",type:"quick_repair",technician_id:tech.id,client_id:client.id,vehicle_id:vehicle.id},
+    {tenant_id:tenantId,seq:5,ref:"EX-mine",status:"completed",type:"quick_repair",technician_id:tech.id,client_id:client.id,vehicle_id:vehicle.id},
     {tenant_id:tenantId,seq:6,ref:"JC-multi-tech",status:"on_hold",type:"service_job",technician_id:otherTech.id},
   ]).returning();
+  await db.insert(jobStatusHistoryTable).values({tenant_id:tenantId,job_id:expressJob.id,from_status:"in_progress",to_status:"completed",changed_by:tech.id});
   const [assignment]=await db.insert(jobAssignmentsTable).values({tenant_id:tenantId,job_id:coAssigned.id,technician_id:tech.id}).returning();
   const [foreign]=await db.insert(jobsTable).values({tenant_id:otherTenant,seq:1,ref:"JC-foreign",status:"on_hold"}).returning();
   const [catalog]=await db.insert(catalogItemsTable).values({tenant_id:tenantId,type:"part",name:"Brake pads",unit_price:"250",cost_price:"50"}).returning();
@@ -74,33 +75,14 @@ try {
   await db.update(jobsTable).set({technician_id:otherTech.id}).where(eq(jobsTable.id,coAssigned.id));
   await request(app).get(`/jobs/${coAssigned.id}`).expect(404);
   assert.ok(!(await request(app).get("/jobs").expect(200)).body.data.some((j:any)=>j.id===coAssigned.id));
-  const expressList=await request(app).get("/jobs?type=quick_repair").expect(200);
+  assert.equal((await request(app).get("/jobs?type=quick_repair").expect(200)).body.total,0);
+  const expressList=await request(app).get("/jobs?type=quick_repair&view=archive").expect(200);
   assert.deepEqual(expressList.body.data.map((j:any)=>j.id),[expressJob.id]);
-  // Express can start without a quotation; the report is mandatory and completion is not payment.
-  await request(app).post(`/jobs/${expressJob.id}/status`).send({status:"completed",note:"Skipped work"}).expect(403);
-  await request(app).post(`/jobs/${expressJob.id}/status`).send({status:"in_progress",expected_status:"new"}).expect(200);
-  const timedStart=await request(app).get(`/jobs/${expressJob.id}`).expect(200);
-  assert.equal(timedStart.body.timeLogs.length,1);
-  assert.equal(timedStart.body.timeLogs[0].ended_at,null);
-  await request(app).post(`/jobs/${expressJob.id}/status`).send({status:"completed",note:"   "}).expect(400);
-  const expressReport="Changed oil and filter. Checked for leaks.";
-  await request(app).post(`/jobs/${expressJob.id}/status`).send({status:"completed",note:expressReport,expected_status:"in_progress"}).expect(200);
-  const timedEnd=await request(app).get(`/jobs/${expressJob.id}`).expect(200);
-  assert.equal(timedEnd.body.timeLogs.length,1);
-  assert.ok(timedEnd.body.timeLogs[0].ended_at);
-  assert.ok(timedEnd.body.totalMinutes>=0);
-  const expressManager=await request(app).get(`/jobs/${expressJob.id}?tenant=tech-test-${tenantId}`).set("x-fixture-role","admin").expect(200);
-  assert.equal(expressManager.body.job.status,"completed");
-  assert.ok(expressManager.body.reportNotes.some((n:any)=>n.note===expressReport && n.created_by===tech.id));
-  await request(app).get(`/jobs/${expressJob.id}`).set("x-fixture-role","other-technician").expect(404);
-  const invoice=await request(app).post(`/invoices/from-job/${expressJob.id}?tenant=tech-test-${tenantId}`).set("x-fixture-role","admin").send({}).expect(201);
-  const invoiceId=invoice.body.invoice.id;
-  const invoiceView=await request(app).get(`/invoices/${invoiceId}?tenant=tech-test-${tenantId}`).set("x-fixture-role","admin").expect(200);
-  assert.ok(invoiceView.body.jobReport.some((n:any)=>n.note===expressReport));
-  const token=await request(app).get(`/invoices/${invoiceId}/pdf-token?tenant=tech-test-${tenantId}`).set("x-fixture-role","admin").expect(200);
-  const pdf=await request(app).get(`/invoices/${invoiceId}/pdf?tenant=tech-test-${tenantId}&doc_token=${encodeURIComponent(token.body.token)}`).set("x-fixture-role","admin").expect(200);
-  assert.ok(pdf.text.includes(expressReport),"Customer invoice includes the technician report");
-  await request(app).get(`/invoices/${invoiceId}`).expect(403);
+  // Retired Express is immutable. Active Express report/invoice behavior lives
+  // in expressJobs.integration.ts; full archive protection in expressHistory.integration.ts.
+  assert.equal((await request(app).get(`/jobs/${expressJob.id}`).expect(200)).body.read_only,true);
+  await request(app).post(`/jobs/${expressJob.id}/status`).send({status:"in_progress"}).expect(409);
+  await request(app).post(`/invoices/from-job/${expressJob.id}?tenant=tech-test-${tenantId}`).set("x-fixture-role","admin").send({}).expect(409);
   await request(app).post("/bookings").send({}).expect(403);
   await request(app).post(`/jobs/${job.id}/status`).send({status:"in_progress"}).expect(409);
   await request(app).post(`/jobs/${job.id}/status`).send({status:"waiting"}).expect(400);

@@ -25,10 +25,10 @@ try {
   const [customer]=await db.insert(clientsTable).values({tenant_id:tenantId,name:"Fixture customer",email:"never-send@example.invalid",phone:"PRIVATE-CONTACT"}).returning();
   const [vehicle]=await db.insert(vehiclesTable).values({tenant_id:tenantId,client_id:customer.id,make:"BMW",model:"X5",plate:"TEST",vin:"TEST-VIN"}).returning();
   const [catalog]=await db.insert(catalogItemsTable).values({tenant_id:tenantId,type:"part",name:"Oil filter",unit_price:"50",cost_price:"15"}).returning();
-  const [job]=await db.insert(jobsTable).values({tenant_id:tenantId,seq:1,ref:"EX-REPORT-TEST",type:"quick_repair",status:"in_progress",technician_id:tech.id,client_id:customer.id,vehicle_id:vehicle.id}).returning();
+  const [job]=await db.insert(jobsTable).values({tenant_id:tenantId,seq:1,ref:"EX-REPORT-TEST",type:"express_job",status:"on_hold",technician_id:tech.id,client_id:customer.id,vehicle_id:vehicle.id}).returning();
   await db.insert(jobPartsTable).values({tenant_id:tenantId,job_id:job.id,catalog_item_id:catalog.id,description:"Oil filter",qty:"1",unit_price:"50",line_total:"50"});
   await pool.query("INSERT INTO job_time_logs(tenant_id,job_id,technician_id,started_at) VALUES($1,$2,$3,now()-interval '5 minutes')",[tenantId,job.id,tech.id]);
-  const [foreignJob]=await db.insert(jobsTable).values({tenant_id:foreignId,seq:1,ref:"EX-FOREIGN",status:"in_progress",type:"quick_repair"}).returning();
+  const [foreignJob]=await db.insert(jobsTable).values({tenant_id:foreignId,seq:1,ref:"EX-FOREIGN",status:"on_hold",type:"express_job"}).returning();
   const tokens=new Map<string,string>();
   for(const person of [tech,admin,advisor,other,manager]){
     const token=randomUUID();tokens.set(person.id,token);

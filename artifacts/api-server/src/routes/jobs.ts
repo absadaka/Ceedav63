@@ -593,9 +593,10 @@ router.post("/", async (req, res) => {
     const {
       client_id, vehicle_id, quotation_id, booking_id,
       advisor_id, technician_id, priority, bay,
-      customer_concern, internal_note, mileage_in, type,
+      customer_concern, internal_note, mileage_in, type: requestedType,
       scheduled_date,
     } = req.body as Record<string, string>;
+    const type = requestedType === "quick_repair" ? "express_job" : requestedType;
 
     const validPriority = (["low", "normal", "high", "urgent"] as const).includes(priority as "low" | "normal" | "high" | "urgent")
       ? (priority as "low" | "normal" | "high" | "urgent")

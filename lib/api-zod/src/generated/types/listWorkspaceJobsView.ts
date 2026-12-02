@@ -12,4 +12,5 @@ export type ListWorkspaceJobsView = typeof ListWorkspaceJobsView[keyof typeof Li
 export const ListWorkspaceJobsView = {
   active: 'active',
   history: 'history',
+  archive: 'archive',
 } as const;
