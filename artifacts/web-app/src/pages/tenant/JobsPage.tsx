@@ -15,7 +15,6 @@ import { EXPRESS_CARD_CLASS, EXPRESS_ROW_CLASS } from "@/lib/expressAppearance";
 import { statusClass, statusLabel } from "@/lib/status";
 import StatusTransitionModal, { JOB_STATUSES, EXPRESS_JOB_STATUSES } from "@/components/StatusTransitionModal";
 import JobDrawer from "@/components/JobDrawer";
-import JobCardBookings from "@/components/JobCardBookings";
 import { Button } from "@/components/ui/button";
 
 import { getTenantSlug } from "@/lib/tenant";
@@ -222,18 +221,17 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
                     >
                       {lane.label}
                     </button>
-                    {!(jobType === "service_job" && lane.key === "new") && <span className={cn(
+                    <span className={cn(
                       "text-[10px] font-semibold rounded-full px-1.5 py-0.5 border cursor-pointer",
                       jobs.length > 0 ? lane.color : "bg-muted text-muted-foreground border-border",
-                    )} onClick={() => jobs.length > 0 && setExpandedLane(lane)}>{jobs.length}</span>}
+                    )} onClick={() => jobs.length > 0 && setExpandedLane(lane)}>{jobs.length}</span>
                   </div>
                   <div className={cn(
                     "min-h-[80px] space-y-2 rounded-lg p-1",
-                    jobs.length === 0 && !(jobType === "service_job" && lane.key === "new") && "border border-dashed border-border flex items-center justify-center",
+                    jobs.length === 0 && "border border-dashed border-border flex items-center justify-center",
                   )}>
-                    {jobType === "service_job" && lane.key === "new" && <JobCardBookings tenant={tenant} search={q} />}
                     {jobs.length === 0
-                      ? !(jobType === "service_job" && lane.key === "new") && <p className="text-xs text-muted-foreground/40 py-4">{jobType === "express_job" ? "No Express work" : "No job cards"}</p>
+                      ? <p className="text-xs text-muted-foreground/40 py-4">{jobType === "express_job" ? "No Express work" : "No job cards"}</p>
                       : visible.map(job => <KanbanCard key={job.id} job={job} express={jobType === "express_job"} onClick={() => navigate(`${basePath}/${job.id}?tenant=${encodeURIComponent(tenant)}`)} />)}
                   </div>
                   {extra > 0 && (
@@ -275,10 +273,6 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
         </SheetContent>
       </Sheet>
 
-      {!error && view === "list" && jobType === "service_job" && <div className="mb-4">
-        <h2 className="text-sm font-semibold mb-2">Bookings awaiting check-in</h2>
-        <JobCardBookings tenant={tenant} search={q} />
-      </div>}
       {!error && view === "list" && (
         <div className="rounded-lg border border-border bg-background overflow-hidden">
           <table className="w-full text-sm">
@@ -311,7 +305,7 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
                         <div className="flex flex-col items-center gap-3">
                           <Wrench className="w-10 h-10 text-muted-foreground/20" />
                           <p className="text-[15px] font-medium text-muted-foreground">{jobType === "express_job" ? "No Express work yet" : "No job cards yet"}</p>
-                          <p className="text-sm text-muted-foreground/70">{jobType === "express_job" ? "Select New Express to create your first card." : "New bookings appear above. Choose Confirmed, Cancelled, or Check-in."}</p>
+                          <p className="text-sm text-muted-foreground/70">{jobType === "express_job" ? "Select New Express to create your first card." : "Create a Job Card booking, then check it in to create its job card."}</p>
                         </div>
                       </td>
                     </tr>
