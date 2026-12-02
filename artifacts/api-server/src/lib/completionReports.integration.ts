@@ -41,7 +41,7 @@ try {
   await call("get",`${root}/job/${job.id}`,other).expect(403);
   const created=await call("post",`${root}/job/${job.id}`).send({}).expect(201);
   let report=created.body.report;
-  assert.equal(report.status,"draft");assert.equal(created.body.defaults.inspections.length,8);
+  assert.equal(report.status,"draft");assert.equal(created.body.defaults.inspections.length,0);
   assert.equal(report.body.parts[0].name,"Oil filter");
   assert.doesNotMatch(JSON.stringify(created.body),/PRIVATE-CONTACT|never-send|unit_price|cost_price/);
   const rootReport=`${root}/${report.id}`;
@@ -59,8 +59,8 @@ try {
   const body=report.body;
   body.tasks=[{id:randomUUID(),source_id:null,description:"Engine oil and filter replacement",status:"completed",reason:""}];
   body.parts[0].status="installed";
-  body.inspections[0].status="good";
-  body.inspections[2]={...body.inspections[2],status:"attention",reading:3,unit:"mm",comments:"Front pads measured."};
+  // Legacy optional details remain stored, but Express no longer displays them.
+  body.inspections=[{id:randomUUID(),name:"Brakes",status:"attention",reading:3,unit:"mm",comments:"Front pads measured."}];
   body.findings=[{id:randomUUID(),description:"Front brake pads need attention.",severity:"attention",recommendation:"Replace at next service.",timing:"next_service"}];
   body.photos=[{id:randomUUID(),asset_id:asset,label:"before",caption:"Before inspection",annotation:"Front brake pad",related_id:body.findings[0].id}];
   body.comments="Changed engine oil and filter. Checked for leaks; none observed.";

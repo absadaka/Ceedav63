@@ -1,5 +1,5 @@
 import { pool } from "@workspace/db";
-import { reportBodySchema, type ReportBody } from "../lib/completionReportSchema";
+import { reportBodySchema, expressReportBody, type ReportBody } from "../lib/completionReportSchema";
 import { reportImages } from "./reportEvidence";
 
 export const escapeReportHtml = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]!));
@@ -7,7 +7,7 @@ const text = (value: unknown) => escapeReportHtml(value).replace(/\n/g, "<br>");
 const label = (value: string) => text(value.replaceAll("_", " "));
 const paragraph = (value: string) => `<p style="margin:0 0 8px;font-size:13px;line-height:1.6;">${value}</p>`;
 export function completionReportEmailHtml(body: ReportBody, context: Record<string, string>, version: number): string {
-  body = visibleReportBody(body);
+  body = visibleReportBody(expressReportBody(body, context.job_type));
   const section = (title: string, content: string) => content ? `<h3 style="margin:18px 0 8px;font-size:14px;">${title}</h3>${content}` : "";
   return `<div style="margin:24px 0;padding:16px;border:1px solid #e4e4e7;border-radius:8px;color:#27272a;">
     <h2 style="margin:0 0 8px;font-size:18px;">Job Completion Report</h2>
@@ -25,7 +25,7 @@ export function completionReportEmailHtml(body: ReportBody, context: Record<stri
 export async function approvedInvoiceReport(tenantId: string, jobId: string) {
   const { rows: [report] } = await pool.query("SELECT * FROM job_reports WHERE tenant_id=$1 AND job_id=$2 AND status='approved'", [tenantId, jobId]);
   if (!report) return undefined;
-  const body = reportBodySchema.parse(report.body);
+  const body = expressReportBody(reportBodySchema.parse(report.body), report.context?.job_type);
   const images = await reportImages(pool, tenantId, report);
   return {
     report,

@@ -43,6 +43,7 @@ export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSu
   const qc = useQueryClient();
   const q = useJobReport(jobId, tenant, open);
   const env = q.data, report = env?.report ?? null;
+  const isExpress = env?.context.job_type === "express_job";
   const [body, setBody] = useState<ReportBody | null>(null);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -256,6 +257,10 @@ export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSu
   const ctx = env?.context;
   const errs = body ? [...localErrors(body), ...submissionErrors(body)] : [];
   const status = report?.status;
+  const missingInspectionItems = isExpress && env && body
+    ? [...env.defaults.tasks, ...env.defaults.parts].filter(row => row.source_id &&
+      ![...body.tasks, ...body.parts].some(existing => existing.source_id === row.source_id))
+    : [];
 
   const Container = embedded ? "section" : DialogContent;
   const Title = embedded ? "h2" : DialogTitle;
@@ -308,7 +313,7 @@ export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSu
             {env && !report && <section className="rounded-2xl border-2 border-dashed border-slate-300 bg-white p-8 text-center space-y-3">
               <FileText className="w-10 h-10 mx-auto text-primary" />
               <h3 className="text-lg font-bold text-slate-900">No completion report yet</h3>
-              <p className="text-sm text-slate-500 max-w-md mx-auto">Tasks from the approved quotation, job parts and the inspection checklist will be pre-filled for you to confirm.</p>
+              <p className="text-sm text-slate-500 max-w-md mx-auto">{isExpress ? "Services and parts from Inspection will be pre-filled. New Inspection items will also be added to an existing draft." : "Tasks from the approved quotation, job parts and the inspection checklist will be pre-filled for you to confirm."}</p>
               {env.can_create ? <Button onClick={create} disabled={!!busy} data-testid="button-start-report">{busy === "create" ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}Start completion report</Button>
                 : <p className="text-sm text-slate-500">You don't have permission to start a report for this job.</p>}
             </section>}
@@ -316,11 +321,18 @@ export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSu
             {report && body && <>
               {status === "approved" && <div className="rounded-xl border border-green-200 bg-green-50 p-4 text-green-800 flex items-center gap-2" data-testid="report-already-approved"><ShieldCheck className="w-5 h-5" /><span>This report is already approved. Version {report.version} is read-only.</span></div>}
               {status === "rejected" && (env?.history ?? []).find(h => h.reason) && <div className="rounded-xl border border-red-200 bg-red-50 p-4"><p className="text-sm font-semibold text-red-800">Corrections requested</p><p className="text-sm text-red-700 whitespace-pre-wrap">{[...(env!.history!)].reverse().find(h => h.reason)!.reason}</p></div>}
+              {missingInspectionItems.length > 0 && <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+                <p className="font-semibold">New Inspection items are not yet in this report</p>
+                <ul className="mt-2 list-disc pl-5">{missingInspectionItems.map(row => <li key={row.id}>{"description" in row ? row.description : row.name}</li>)}</ul>
+                <p className="mt-2">{status === "approved" ? "Create an amendment to include these items. The approved version stays unchanged." : status === "submitted" ? "Request corrections to include these items. The submitted version stays unchanged." : "Save or resolve your unsaved changes, then reload the report to see the added items."}</p>
+              </div>}
               <TasksSection body={body} patch={patch} ro={ro} />
               <PartsSection body={body} patch={patch} ro={ro} catalog={(env?.catalog ?? []).filter(c => c.type === "part")} />
-              <InspectionSection body={body} patch={patch} ro={ro} />
-              <FindingsSection body={body} patch={patch} ro={ro} />
-              <PhotosSection body={body} patch={patch} ro={ro} reportId={report.id} tenant={tenant} />
+              {!isExpress && <>
+                <InspectionSection body={body} patch={patch} ro={ro} />
+                <FindingsSection body={body} patch={patch} ro={ro} />
+                <PhotosSection body={body} patch={patch} ro={ro} reportId={report.id} tenant={tenant} />
+              </>}
               <CommentsSection body={body} patch={patch} ro={ro} />
 
               {pdfUrl && <section id="report-pdf-preview" className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 space-y-3">

@@ -3,7 +3,7 @@ import { pool } from "@workspace/db";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { updateWorkTimer } from "../lib/workTimer.js";
 import { quotationItemsMatch } from "./quotationRevision.js";
-import { inspectionNames, customerReportText, submissionErrors, type ReportBody } from "../lib/completionReportSchema.js";
+import { inspectionNames, customerReportText, submissionErrors, expressReportBody, type ReportBody } from "../lib/completionReportSchema.js";
 
 export type Actor = {id:string;tenantId:string;role:string;name:string};
 export const managerRoles=["owner","admin","service_advisor"];
@@ -36,6 +36,8 @@ export async function loadReport(tx:any,actor:Actor,reportId:string) {
   const {rows:[report]}=await tx.query("SELECT * FROM job_reports WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[actor.tenantId,reportId]);
   if(actor.role==="technician" && report.technician_id!==actor.id) deny("This report belongs to another technician.",403);
   report.body=await withoutFinancialItems(tx,actor,job,report.body);
+  await syncExpressInspectionItems(tx,actor,job,report);
+  report.body=expressReportBody(report.body,job.type);
   return {job,report};
 }
 /** Remove accidentally seeded financial lines from existing checklists, not accounting records. */
@@ -89,9 +91,32 @@ export async function contextAndDefaults(tx:any,actor:Actor,job:any) {
     .map((l:any)=>({id:randomUUID(),source_id:l.id,description:l.description,status:"not_completed",reason:""}));
   const defaults:ReportBody={tasks,parts:parts.filter((p:any)=>p.type!=="service"&&p.type!=="labour").map((p:any)=>({
     id:randomUUID(),source_id:p.id,catalog_id:p.catalog_item_id,name:p.description,quantity:Number(p.qty),unit:"",status:"not_installed",
-  })),inspections:inspectionNames.map(name=>({id:randomUUID(),name,status:"not_inspected",reading:null,unit:"",comments:""})),
+  })),inspections:job.type==="express_job"?[]:inspectionNames.map(name=>({id:randomUUID(),name,status:"not_inspected",reading:null,unit:"",comments:""})),
   findings:[],photos:[],comments:""};
-  return {context,defaults,catalog};
+  return {context,defaults:expressReportBody(defaults,job.type),catalog};
+}
+
+/** Append new source items only. Never reset recorded work, custom rows or locked versions. */
+export function mergeExpressInspectionItems(body:ReportBody,defaults:ReportBody) {
+  const tasks=new Set(body.tasks.flatMap(row=>row.source_id?[row.source_id]:[]));
+  const parts=new Set(body.parts.flatMap(row=>row.source_id?[row.source_id]:[]));
+  const addedTasks=defaults.tasks.filter(row=>row.source_id&&!tasks.has(row.source_id));
+  const addedParts=defaults.parts.filter(row=>row.source_id&&!parts.has(row.source_id));
+  return {body:{...body,tasks:[...body.tasks,...addedTasks],parts:[...body.parts,...addedParts]},
+    added:addedTasks.length+addedParts.length};
+}
+async function syncExpressInspectionItems(tx:any,actor:Actor,job:any,report:any,defaults?:ReportBody) {
+  if(job.type!=="express_job"||!["draft","rejected"].includes(report.status)) return;
+  const seed=defaults??(await contextAndDefaults(tx,actor,job)).defaults;
+  const merged=mergeExpressInspectionItems(report.body,seed);
+  if(!merged.added) return;
+  if(merged.body.tasks.length>100||merged.body.parts.length>100) deny("This report has reached its item limit. Review the report before adding more inspection items.",409);
+  report.body=expressReportBody(merged.body,job.type);
+  report.revision++;
+  await tx.query("UPDATE job_reports SET body=$3,revision=$4,updated_at=now() WHERE tenant_id=$1 AND id=$2",
+    [actor.tenantId,report.id,JSON.stringify(report.body),report.revision]);
+  await persistChildren(tx,actor,report,report.body);
+  await history(tx,actor,report,"inspection_items_synced");
 }
 export async function history(tx:any,actor:Actor,report:any,action:string,reason="") {
   await tx.query(`INSERT INTO job_report_history(tenant_id,report_id,version,revision,action,actor_id,actor_name,reason,snapshot)
@@ -142,7 +167,9 @@ export async function envelope(tx:any,actor:Actor,job:any,report:any) {
   const archived=job.type==="quick_repair";
   const canCreate=!archived&&(job.assigned||manager);
   if(!report) return {...base,report:null,can_create:canCreate};
+  await syncExpressInspectionItems(tx,actor,job,report,base.defaults);
   report={...report,body:await withoutFinancialItems(tx,actor,job,report.body)};
+  report.body=expressReportBody(report.body,job.type);
   const {rows:events}=await tx.query("SELECT id,action,actor_name,reason,created_at,version FROM job_report_history WHERE tenant_id=$1 AND report_id=$2 ORDER BY created_at DESC",[actor.tenantId,report.id]);
   const result={...base,context:{...report.context,job_status:job.status},report,history:events,can_create:false,
     can_edit:["draft","rejected"].includes(report.status)&&(manager||report.technician_id===actor.id && job.assigned && technicianReportStageEditable(report,job)),

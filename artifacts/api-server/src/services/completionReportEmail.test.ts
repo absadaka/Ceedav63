@@ -7,6 +7,18 @@ const body = { tasks: [{ id:"11111111-1111-4111-8111-111111111111", description:
   parts:[], inspections:[], findings:[], photos:[], comments:"Checked <script>alert(1)</script>\nAll done" };
 beforeEach(() => vi.clearAllMocks());
 describe("inline invoice completion report", () => {
+  it("omits retired Express sections even from older stored reports", () => {
+    const legacy = { ...body,
+      inspections: [{ id: "inspection", name: "Legacy check", status: "good" as const, reading: null, unit: "", comments: "" }],
+      findings: [{ id: "finding", description: "Legacy finding", severity: "attention" as const, recommendation: "", timing: "next_service" as const }],
+      photos: [{ id: "photo", asset_id: "asset", label: "before" as const, caption: "Legacy photo", annotation: "", related_id: null }],
+    };
+    const html = completionReportEmailHtml(legacy, { job_type: "express_job" }, 1);
+    expect(html).toContain("Replace oil");
+    for (const text of ["Inspection Results", "Additional Findings", "Photos and Evidence", "Legacy check", "Legacy finding", "Legacy photo"]) expect(html).not.toContain(text);
+    expect(completionReportEmailHtml(legacy, { job_type: "service_job" }, 1)).toContain("Legacy check");
+    expect(legacy.photos).toHaveLength(1);
+  });
   it("does not leak hidden sections or final comments into customer HTML", () => {
     const html = completionReportEmailHtml({...body,visibility:{comments:false,inspections:false,findings:false,photos:false}}, {}, 1);
     expect(html).not.toContain("Technician’s Final Comments");

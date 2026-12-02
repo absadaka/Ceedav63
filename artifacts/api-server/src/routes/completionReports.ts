@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import type { AuthRequest } from "../middleware/requireTenant.js";
-import { actionSchema, saveReportSchema } from "../lib/completionReportSchema.js";
+import { actionSchema, saveReportSchema, expressReportBody } from "../lib/completionReportSchema.js";
 import { reportTransaction, authorizedJob, loadReport, contextAndDefaults, envelope, history, persistChildren,
   validateReferences, requireEdit, revisionMatches, reportAction, managerRoles, deny, type Actor } from "../services/completionReports.js";
 import { reserveEvidence, confirmEvidence, evidenceBytes, reportImages } from "../services/reportEvidence.js";
@@ -57,6 +57,7 @@ router.put("/:id",async(req:AuthRequest,res)=>{
   const user=actor(req),id=uuid.parse(req.params.id),input=saveReportSchema.parse(req.body);
   res.json(await reportTransaction(user,async tx=>{
     const {job,report}=await loadReport(tx,user,id);requireEdit(user,report,job);revisionMatches(report,input.revision);
+    input.body=expressReportBody(input.body,job.type);
     await validateReferences(tx,user,report,input.body);
     report.body=input.body;report.revision++;
     await tx.query("UPDATE job_reports SET body=$3,revision=$4,updated_at=now() WHERE tenant_id=$1 AND id=$2",[user.tenantId,id,JSON.stringify(input.body),report.revision]);

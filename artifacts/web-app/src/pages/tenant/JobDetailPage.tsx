@@ -494,7 +494,7 @@ function CatalogDropdown({
 /* ─── AddDiagnosisForm ────────────────────────────────────────────────────── */
 function AddDiagnosisForm({ jobId, onAdded }: { jobId: string; onAdded: () => void }) {
   const [search,   setSearch]   = useState("");
-  const [selected, setSelected] = useState<{ name: string; sku?: string; unit_price?: string } | null>(null);
+  const [selected, setSelected] = useState<{ id: string; name: string; sku?: string; unit_price?: string } | null>(null);
   const [qty,      setQty]      = useState("1");
   const [open,     setOpen]     = useState(false);
   const anchorRef = useRef<HTMLDivElement>(null);
@@ -513,7 +513,7 @@ function AddDiagnosisForm({ jobId, onAdded }: { jobId: string; onAdded: () => vo
   );
 
   const pickItem = useCallback((item: any) => {
-    setSelected({ name: item.name, sku: item.sku ?? "", unit_price: item.unit_price ?? "0" });
+    setSelected({ id: item.id, name: item.name, sku: item.sku ?? "", unit_price: item.unit_price ?? "0" });
     setSearch(item.name);
     setOpen(false);
   }, []);
@@ -526,6 +526,7 @@ function AddDiagnosisForm({ jobId, onAdded }: { jobId: string; onAdded: () => vo
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         description: selected?.name ?? search,
+        catalog_item_id: selected?.id,
         part_number: selected?.sku ?? "",
         qty,
         unit_price: selected?.unit_price ?? "0",
@@ -2244,12 +2245,14 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   {showAddPart && (
                     <AddDiagnosisForm jobId={job.id} onAdded={() => {
                       qc.invalidateQueries({ queryKey: ["job", id] });
+                      qc.invalidateQueries({ queryKey: ["job-report"] });
                       setShowAddPart(false);
                     }} />
                   )}
                   {showAddManualPart && (
                     <AddManualPartForm jobId={job.id} onAdded={() => {
                       qc.invalidateQueries({ queryKey: ["job", id] });
+                      qc.invalidateQueries({ queryKey: ["job-report"] });
                       setShowAddManualPart(false);
                     }} />
                   )}

@@ -92,6 +92,8 @@ function makeChain(result: unknown) {
    Module mocks — vi.mock() is hoisted before any import by vitest
    ────────────────────────────────────────────────────────────────────────── */
 
+// Activity bookkeeping is unrelated to part validation and needs the real session table.
+vi.mock("../lib/accountActivity.js", () => ({ recordAccountActivity: vi.fn() }));
 vi.mock("../services/quotationRevision.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../services/quotationRevision.js")>();
   return {

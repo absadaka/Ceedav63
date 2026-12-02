@@ -2,7 +2,7 @@ import PDFDocument from "pdfkit";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ReportBody } from "../lib/completionReportSchema";
+import { expressReportBody, type ReportBody } from "../lib/completionReportSchema";
 import { reportCarLogo } from "./reportCarLogo";
 
 export interface CompletionReportPdfContext {
@@ -53,6 +53,7 @@ const fix = (t: string) => AR.test(t) ? t.replace(AR_RUN, run => run.split(/ +/)
 const num = (n: number) => Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
 
 export async function renderCompletionReportPdf({ report, context, body, images }: CompletionReportPdfInput): Promise<Buffer> {
+  body = expressReportBody(body, context.job_type);
   const make = context.vehicle_make || context.vehicle?.match(/^(?:Land Rover|Range Rover|Alfa Romeo|Aston Martin|Rolls Royce|Mercedes Benz|General Motors)/i)?.[0] || context.vehicle?.split(" ")[0] || "";
   const carLogo = await reportCarLogo(make);
   const fonts = loadFonts(); // throws explicitly if fonts are not deployed
