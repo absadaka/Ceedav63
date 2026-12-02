@@ -75,6 +75,10 @@ test("pricing includes current offers, allowances, custom plans and feature comp
     assert.ok(html.includes(value), value);
   }
   assert.doesNotMatch(html, /ld-faq-page|Frequently asked questions|ISO 27001/);
+  for (const key of ["growth", "professional"]) {
+    assert.match(html, new RegExp(`data-testid="text-trial-${key}"[^>]*>\\s*14-day free trial`));
+  }
+  assert.doesNotMatch(html, /data-testid="text-trial-enterprise"/);
   const serialized = html.match(/id="public-pricing-data">([\s\S]*?)<\/script>/)![1];
   assert.deepEqual(JSON.parse(serialized), pricing);
   const updated = structuredClone(pricing);

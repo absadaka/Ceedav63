@@ -105,6 +105,9 @@ export default function PricingPage() {
                   )}
                   <h2 className="mt-3 text-[21px] font-bold" data-testid={`text-plan-name-${plan.plan_key}`}>{plan.name}</h2>
                   {plan.description && <p className="mt-1 text-[13px] text-[#667085] leading-relaxed">{plan.description}</p>}
+                  <p className="mt-2 text-[13px] font-semibold text-[#161aff]" data-testid={`text-trial-${plan.plan_key}`}>
+                    14-day free trial
+                  </p>
                   <div className="mt-5 flex items-baseline gap-1.5">
                     <span className="text-[38px] font-bold tabular-nums leading-none" style={{ letterSpacing: "-0.04em" }} data-testid={`text-price-${plan.plan_key}`}>
                       {fmt(price, plan.stripe_currency)}
