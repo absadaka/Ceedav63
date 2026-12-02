@@ -25,6 +25,14 @@ export function requireStageTransition(input: {
   if (input.expectedStatus && input.from !== input.expectedStatus) throw new JobTransitionBlocked(
     "This job has changed since you opened it. Refresh and review the current stage.", "stage_changed");
   if (input.from === input.to) throw new JobTransitionBlocked("The job is already at this stage.", "stage_unchanged");
+  if (input.type === "express_job") {
+    const stages = ["waiting", "on_hold", "completed", "invoiced", "paid"];
+    if (input.to !== "cancelled" && !stages.includes(input.to)) throw new JobTransitionBlocked(
+      "Express Jobs use Checked-in, Inspection, Work Done, Invoiced and Paid only.", "express_job_stage");
+    if (input.to !== "cancelled" && !isBackwardMove(input.from,input.to,input.type) &&
+        stages.indexOf(input.to) !== stages.indexOf(input.from) + 1) throw new JobTransitionBlocked(
+      "Complete the current Express Job stage before moving to the next.", "express_job_stage_order");
+  }
   if (!isBackwardMove(input.from, input.to, input.type)) return;
   if ((input.invoiced || ["invoiced", "paid"].includes(input.from)) && !["owner", "admin"].includes(input.role)) {
     throw new JobTransitionBlocked("Only an Owner or Admin can move a job backward after invoicing.", "backward_role_required", 403);

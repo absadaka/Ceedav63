@@ -55,8 +55,8 @@ export function normalizePath(route: string) {
 export function routeKind(route: string): RouteKind {
   if (Object.hasOwn(PUBLIC_META, route)) return "public";
   if (/^\/auth\/.+$/.test(route)) return "app"; // existing OAuth/reset catch-all
-  if (/^\/(?:dashboard|customers|clients|bookings|quotations|inspections|jobs|quick-repairs|invoices|team|logout)$/.test(route)) return "app";
-  if (/^\/(?:customers|vehicles|bookings|quotations|inspections|jobs|quick-repairs|invoices)\/[^/]+$/.test(route)) return "app";
+  if (/^\/(?:dashboard|customers|clients|bookings|quotations|inspections|jobs|quick-repairs|express-jobs|invoices|team|logout)$/.test(route)) return "app";
+  if (/^\/(?:customers|vehicles|bookings|quotations|inspections|jobs|quick-repairs|express-jobs|invoices)\/[^/]+$/.test(route)) return "app";
   if (/^\/settings(?:\/(?:business|hours|services|team|sales|reporting|billing|comms|support))?$/.test(route)) return "app";
   if (/^\/account\/(?:security|sessions|devices)$/.test(route)) return "app";
   if (/^\/[^/]+\/(?:login|logout|forgot-password|reset-password|verify-email|accept-invite|re-auth)$/.test(route)) return "app";

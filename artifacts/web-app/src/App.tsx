@@ -115,7 +115,7 @@ const PUBLIC_PATHS = ["/", "/pricing", "/features", "/solutions", "/legal", "/ab
 
 const LEGACY_APP_PREFIXES = [
   "dashboard", "customers", "clients", "vehicles", "bookings", "inspections", "quotations", "jobs",
-  "quick-repairs", "invoices", "team", "settings", "account", "logout",
+  "quick-repairs", "express-jobs", "invoices", "team", "settings", "account", "logout",
 ];
 
 const TENANT_AUTH_ACTIONS = [
@@ -238,6 +238,7 @@ function AppRouter() {
       inspections: "jobs",
       jobs: "jobs",
       "quick-repairs": "jobs",
+      "express-jobs": "jobs",
       invoices: "invoices",
       team: "team",
       settings: "settings",
@@ -274,7 +275,9 @@ function AppRouter() {
             <Route path="/inspections"     component={InspectionsPage} />
             {/* Jobs */}
             <Route path="/jobs/:id">{() => <JobDetailPage />}</Route>
-            <Route path="/jobs"    component={JobsPage} />
+            <Route path="/jobs">{() => <JobsPage />}</Route>
+            <Route path="/express-jobs/:id">{() => <JobDetailPage moduleType="express_job" backPath="/express-jobs" backLabel="Express Jobs" />}</Route>
+            <Route path="/express-jobs">{() => <JobsPage jobType="express_job" />}</Route>
             {/* Quick repairs */}
             <Route path="/quick-repairs/:id">{() => <QuickRepairDetailPage />}</Route>
             <Route path="/quick-repairs" component={QuickRepairsPage} />

@@ -380,7 +380,7 @@ export const listWorkspaceJobsQuerySearchMax = 200;
 export const ListWorkspaceJobsQueryParams = zod.object({
   "tenant": zod.coerce.string().optional(),
   "view": zod.enum(['active', 'history']).default(listWorkspaceJobsQueryViewDefault),
-  "type": zod.enum(['service_job', 'quick_repair']).optional(),
+  "type": zod.enum(['service_job', 'quick_repair', 'express_job']).optional(),
   "page": zod.coerce.number().int().min(1).default(listWorkspaceJobsQueryPageDefault),
   "limit": zod.coerce.number().int().min(1).max(listWorkspaceJobsQueryLimitMax).default(listWorkspaceJobsQueryLimitDefault),
   "search": zod.coerce.string().max(listWorkspaceJobsQuerySearchMax).optional()

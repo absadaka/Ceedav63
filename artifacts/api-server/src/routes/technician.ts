@@ -11,6 +11,7 @@ import { notifyCustomerEvent } from "../services/customerEmails.js";
 import { logger } from "../lib/logger.js";
 import { jobTimeLogsTable } from "@workspace/db";
 import { updateWorkTimer, isInspectionLog, openInspectionLog, startInspectionTimer, closeTimeLog } from "../lib/workTimer.js";
+import { parseCheckIn } from "../lib/jobCheckIn.js";
 
 const router = Router();
 const idSchema = z.string().uuid();
@@ -47,11 +48,11 @@ router.get(["/jobs","/jobs/kanban"], async (req: AuthRequest,res) => {
   const tenantId=req.user!.tenantId, userId=req.user!.id;
   const input=z.object({view:z.enum(["active","history"]).default("active"),
     page:z.coerce.number().int().min(1).default(1),limit:z.coerce.number().int().min(1).max(100).default(50),
-    type:z.enum(["service_job","quick_repair"]).optional(),search:z.string().trim().max(200).default("")}).parse(req.query);
+     type:z.enum(["service_job","quick_repair","express_job"]).optional(),search:z.string().trim().max(200).default("")}).parse(req.query);
   const search=input.search ? `%${input.search}%` : undefined;
   const where=and(eq(jobsTable.tenant_id,tenantId),
     input.view==="history"?completedBy(tenantId,userId):and(activeTechnicianStage(),assignedTo(tenantId,userId)),
-    input.type==="quick_repair"?eq(jobsTable.type,"quick_repair"):input.type==="service_job"?or(isNull(jobsTable.type),ne(jobsTable.type,"quick_repair")):undefined,
+     input.type==="quick_repair"?eq(jobsTable.type,"quick_repair"):input.type==="express_job"?eq(jobsTable.type,"express_job"):input.type==="service_job"?or(isNull(jobsTable.type),and(ne(jobsTable.type,"quick_repair"),ne(jobsTable.type,"express_job"))):undefined,
     search?or(ilike(jobsTable.ref,search),ilike(clientsTable.name,search),ilike(vehiclesTable.plate,search),ilike(vehiclesTable.make,search),ilike(vehiclesTable.model,search),ilike(jobsTable.customer_concern,search)):undefined);
   const [totals]=await db.select({total:count()}).from(jobsTable).leftJoin(clientsTable,and(eq(jobsTable.client_id,clientsTable.id),eq(clientsTable.tenant_id,tenantId)))
     .leftJoin(vehiclesTable,and(eq(jobsTable.vehicle_id,vehiclesTable.id),eq(vehiclesTable.tenant_id,tenantId))).where(where);
@@ -90,7 +91,7 @@ router.get("/jobs/:id", async (req: AuthRequest,res) => {
   res.json({job:{...selectFields(job,SAFE_JOB_FIELDS),technician_stage:technicianStage(job.status)},read_only:!active,
     inspection_locked:quote?.status==="approved" || !!quote?.approved_at,
     inspection_status:job.type==="quick_repair"?null:job.status==="qc"?"submitted":timeLogs.some(log=>!log.ended_at&&isInspectionLog(log))?"running":["waiting","on_hold"].includes(job.status)?"not_started":null,
-    can_start:!!active && (quote?.status==="approved" || job.type==="quick_repair" && !link.quotation_id),
+     can_start:job.type!=="express_job" && !!active && (quote?.status==="approved" || job.type==="quick_repair" && !link.quotation_id),
     parts,techNotes:notes,reportNotes:reports,timeLogs,totalMinutes:timeLogs.reduce((sum,log)=>sum+(log.minutes??0),0),photos:[],assignments:[],statusHistory:[]});
 });
 router.get("/settings/catalog",async(req:AuthRequest,res)=>{
@@ -180,6 +181,11 @@ router.post("/jobs/:id/inspection/start",async(req:AuthRequest,res)=>{
     if(job.type==="quick_repair") fail("Express jobs do not use a separate inspection.",400);
     if(input.expected_status && input.expected_status!==job.status) fail("The stage changed. Refresh and try again.",409);
     if(!["waiting","on_hold"].includes(job.status)) fail("Inspection can only start on a checked-in vehicle that is not yet with the estimation.",409);
+    if(job.type==="express_job") {
+      const [intake]=await tx.select({note:jobNotesTable.note}).from(jobNotesTable).where(and(
+        eq(jobNotesTable.job_id,id),eq(jobNotesTable.tenant_id,tenantId),eq(jobNotesTable.type,"check_in"))).limit(1);
+      if(!parseCheckIn(intake?.note)) fail("Ask an Admin or Owner to complete the vehicle check-in first.",409);
+    }
     editable(job,quote);
     if(await openInspectionLog(tx,job)) fail("The inspection is already running.",409);
     const now=new Date();
@@ -196,6 +202,7 @@ router.post("/jobs/:id/inspection/submit",async(req:AuthRequest,res)=>{
   const id=idSchema.parse(req.params.id), tenantId=req.user!.tenantId, input=findingsBody.parse(req.body);
   const job=await db.transaction(async tx=>{
     const {job,quote}=await lockedJob(tx,tenantId,id,req.user!.id);
+    if(job.type==="express_job") fail("Submit the Job Completion Report to finish this Express Job. It has no estimation stage.",409);
     if(job.type==="quick_repair") fail("Express jobs do not use a separate inspection.",400);
     if(input.expected_status && input.expected_status!==job.status) fail("The stage changed. Refresh and try again.",409);
     if(job.status!=="on_hold") fail("Only an inspection in progress can be submitted.",409);

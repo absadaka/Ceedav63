@@ -25,24 +25,24 @@ function LoadState({query}:{query:any}) {
   if(query.error)return <div role="alert" className="rounded-lg border p-4"><p>{query.error.message}</p><Button variant="outline" onClick={()=>query.refetch()}>Retry</Button></div>;
   return null;
 }
-function JobBoard({tenant,express}:{tenant:string;express:boolean}) {
+function JobBoard({tenant,express,expressJobs=false}:{tenant:string;express:boolean;expressJobs?:boolean}) {
   const [search,setSearch]=useState(""),[view,setView]=useState<"active"|"history">("active"),[page,setPage]=useState(1);
-  const result=useQuery({queryKey:["technician-jobs",getSession()?.email,getSession()?.tenantId,tenant,express,view,page,search],
-    queryFn:()=>request(`jobs?view=${view}&page=${page}&limit=50&search=${encodeURIComponent(search)}${view==="active"?`&type=${express?"quick_repair":"service_job"}`:""}`,tenant),refetchInterval:15000});
-  const jobCard=(job:any)=><Link key={job.id} href={`/${job.type==="quick_repair"?"quick-repairs":"jobs"}/${job.id}?tenant=${encodeURIComponent(tenant)}`} className="block rounded-lg border bg-background p-4 space-y-1 hover:border-primary">
-    <p className="text-sm font-mono">{job.ref} · {job.type==="quick_repair"?"Express":"Job Card"}</p><h3 className="font-semibold">{job.client_name||"Customer"}</h3>
+   const result=useQuery({queryKey:["technician-jobs",getSession()?.email,getSession()?.tenantId,tenant,express,expressJobs,view,page,search],
+    queryFn:()=>request(`jobs?view=${view}&page=${page}&limit=50&search=${encodeURIComponent(search)}${view==="active"?`&type=${expressJobs?"express_job":express?"quick_repair":"service_job"}`:""}`,tenant),refetchInterval:15000});
+   const jobCard=(job:any)=><Link key={job.id} href={`/${job.type==="express_job"?"express-jobs":job.type==="quick_repair"?"quick-repairs":"jobs"}/${job.id}?tenant=${encodeURIComponent(tenant)}`} className="block rounded-lg border bg-background p-4 space-y-1 hover:border-primary">
+    <p className="text-sm font-mono">{job.ref} · {job.type==="express_job"?"Express Job":job.type==="quick_repair"?"Express":"Job Card"}</p><h3 className="font-semibold">{job.client_name||"Customer"}</h3>
     <p className="text-sm">{vehicle(job)}</p><p className="text-sm text-muted-foreground">{job.customer_concern}</p>
     {view==="history"&&job.completed_at&&<p className="text-xs text-muted-foreground">Work completed {new Date(job.completed_at).toLocaleString()}</p>}
   </Link>;
-  return <section className="space-y-5"><h1 className="page-title">{express?"Express":"Job Cards"}</h1>
+   return <section className="space-y-5"><h1 className="page-title">{expressJobs?"Express Jobs":express?"Express":"Job Cards"}</h1>
     <div className="flex flex-wrap gap-2"><Button variant={view==="active"?"default":"outline"} onClick={()=>{setView("active");setPage(1);}}>Assigned to me</Button>
       <Button variant={view==="history"?"default":"outline"} onClick={()=>{setView("history");setPage(1);}}>Completed history</Button></div>
     <p className="text-sm text-muted-foreground">{view==="history"?"All Job Cards and Express jobs you completed, including older and delivered jobs.":"Only jobs currently assigned to you are shown."}</p>
     <Input aria-label="Search job cards" placeholder="Search reference, customer, vehicle or issue…" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} />
     <LoadState query={result}/>
-    {view==="history"?<div className="grid md:grid-cols-2 gap-4">{(result.data?.data||[]).map(jobCard)}</div>:<div className="grid md:grid-cols-2 gap-5">{[["on_hold","Inspection"],["in_progress","Work Started"]].map(([stage,label])=>
+    {view==="history"?<div className="grid md:grid-cols-2 gap-4">{(result.data?.data||[]).map(jobCard)}</div>:<div className="grid md:grid-cols-2 gap-5">{(expressJobs?[["waiting","Checked-in"],["on_hold","Inspection"]]:[["on_hold","Inspection"],["in_progress","Work Started"]]).map(([stage,label])=>
       <section key={stage} className="rounded-xl bg-muted/40 p-4 space-y-3"><h2 className="font-semibold">{label}</h2>
-        {(result.data?.data||[]).filter((j:any)=>j.technician_stage===stage).map(jobCard)}
+        {(result.data?.data||[]).filter((j:any)=>(expressJobs?j.status:j.technician_stage)===stage).map(jobCard)}
       </section>)}</div>}
     {result.data?.total===0&&<p className="rounded-lg border p-5">{view==="history"?"No completed jobs found.":"No assigned jobs found."}</p>}
     {result.data&&result.data.total>50&&<div className="flex items-center gap-3">
@@ -68,9 +68,10 @@ function JobView({tenant,id}:{tenant:string;id:string}) {
   if(result.error||!job)return <><Link href={`/jobs?tenant=${encodeURIComponent(tenant)}`}>Back to Job Cards</Link><LoadState query={result}/></>;
   const inspection=job.technician_stage==="on_hold",locked=!!data.inspection_locked,finished=job.technician_stage==="completed",readOnly=!!data.read_only;
   const inspectionStatus=data.inspection_status as "not_started"|"running"|"submitted"|null;
-  const canEdit=inspection&&!locked&&!readOnly&&inspectionStatus!=="not_started", back=job.type==="quick_repair"?"quick-repairs":"jobs";
+   const expressJob=job.type==="express_job";
+   const canEdit=inspection&&!locked&&!readOnly&&inspectionStatus!=="not_started", back=expressJob?"express-jobs":job.type==="quick_repair"?"quick-repairs":"jobs";
   return <section className="space-y-5 max-w-5xl">
-    <Link href={`/${back}?tenant=${encodeURIComponent(tenant)}`} className="text-primary text-sm">Back to {job.type==="quick_repair"?"Express":"Job Cards"}</Link>
+     <Link href={`/${back}?tenant=${encodeURIComponent(tenant)}`} className="text-primary text-sm">Back to {expressJob?"Express Jobs":job.type==="quick_repair"?"Express":"Job Cards"}</Link>
     <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="page-title">{job.ref}</h1><span className="rounded-full bg-muted px-4 py-2">{finished?"Work Completed":inspectionStatus==="submitted"?"Findings submitted":inspection?"Inspection":"Work Started"}</span></div>
     <article className="rounded-xl border bg-background p-5 space-y-2"><h2 className="font-semibold">{job.client_name}</h2><p>{vehicle(job)}</p><p>{job.customer_concern||"No customer request recorded"}</p>
       {job.scheduled_date&&<p className="text-sm">{job.scheduled_date}</p>}{job.bay&&<p className="text-sm">Bay {job.bay}</p>}</article>
@@ -78,8 +79,9 @@ function JobView({tenant,id}:{tenant:string;id:string}) {
     {readOnly&&<p className="rounded-lg border p-4">Read-only job history. Your work reports remain available here.</p>}
     <div className="flex flex-wrap gap-3">
       {inspection&&!readOnly&&!locked&&inspectionStatus==="not_started"&&<Button disabled={mutation.isPending} onClick={()=>mutation.mutate({action:"inspection/start",body:{expected_status:job.status}})}>Start Inspection</Button>}
-      {inspection&&!readOnly&&!locked&&inspectionStatus==="running"&&<Button disabled={mutation.isPending} onClick={()=>setSubmitOpen(true)}>Stop &amp; submit findings</Button>}
-      {inspection&&!readOnly&&(locked||inspectionStatus!=="not_started"&&inspectionStatus!=="running")&&<Button disabled={!data.can_start||mutation.isPending} onClick={()=>mutation.mutate({action:"status",body:{status:"in_progress",expected_status:job.status}})}>Start the Work</Button>}
+      {inspection&&!readOnly&&!locked&&inspectionStatus==="running"&&!expressJob&&<Button disabled={mutation.isPending} onClick={()=>setSubmitOpen(true)}>Stop &amp; submit findings</Button>}
+      {expressJob&&job.status==="on_hold"&&!readOnly&&<Button onClick={()=>setCompleteOpen(true)}>Complete Job Report</Button>}
+      {!expressJob&&inspection&&!readOnly&&(locked||inspectionStatus!=="not_started"&&inspectionStatus!=="running")&&<Button disabled={!data.can_start||mutation.isPending} onClick={()=>mutation.mutate({action:"status",body:{status:"in_progress",expected_status:job.status}})}>Start the Work</Button>}
       {!inspection&&!finished&&!readOnly&&<>
         <Button disabled={mutation.isPending||job.status!=="in_progress"} onClick={()=>setCompleteOpen(true)}>Job completed</Button>
         <Button variant="outline" disabled={mutation.isPending} onClick={()=>setReturnOpen(true)}>Return to Inspection</Button>
@@ -87,9 +89,9 @@ function JobView({tenant,id}:{tenant:string;id:string}) {
       {(finished||readOnly)&&<Button variant="outline" onClick={()=>setCompleteOpen(true)}>Job Completion Report</Button>}
     </div>
     {inspection&&!readOnly&&!locked&&inspectionStatus==="not_started"&&<p className="text-sm text-muted-foreground">Press Start Inspection to begin the timer, then add your findings and the services and parts the vehicle needs.</p>}
-    {inspection&&!readOnly&&inspectionStatus==="running"&&<p role="status" className="rounded-lg border bg-muted p-4">Inspection in progress. Add findings, services and parts, then stop and submit them for the quotation.</p>}
+    {inspection&&!readOnly&&inspectionStatus==="running"&&<p role="status" className="rounded-lg border bg-muted p-4">{expressJob?"Inspection in progress. Add findings, services and parts, then submit the completion report to mark Work Done.":"Inspection in progress. Add findings, services and parts, then stop and submit them for the quotation."}</p>}
     {inspectionStatus==="submitted"&&!locked&&<p role="status" className="rounded-lg border bg-muted p-4">Findings submitted. The Admin or Owner is preparing the quotation; work can start after the customer approves it.</p>}
-    {inspection&&!data.can_start&&!readOnly&&(locked||!inspectionStatus)&&<p className="text-sm text-muted-foreground">Customer approval is required before work can start.</p>}
+    {!expressJob&&inspection&&!data.can_start&&!readOnly&&(locked||!inspectionStatus)&&<p className="text-sm text-muted-foreground">Customer approval is required before work can start.</p>}
     <JobWorkTimer logs={data.timeLogs}/>
     {(data.reportNotes||[]).length>0&&<article className="rounded-xl border bg-background p-5 space-y-4"><h2 className="font-semibold">Work reports</h2>
       <p className="text-sm text-muted-foreground">Shared with Admin and Owner and included on the customer invoice.</p>
@@ -133,5 +135,6 @@ export default function TechnicianWorkspace() {
   const [location]=useLocation(),tenant=getTenantSlug();
   const id=location.split("/").filter(Boolean)[1];
   const express=location.startsWith("/quick-repairs");
-  return id?<JobView key={id} tenant={tenant} id={id}/>:<JobBoard key={String(express)} tenant={tenant} express={express}/>;
+  const expressJobs=location.startsWith("/express-jobs");
+  return id?<JobView key={id} tenant={tenant} id={id}/>:<JobBoard key={`${express}-${expressJobs}`} tenant={tenant} express={express} expressJobs={expressJobs}/>;
 }

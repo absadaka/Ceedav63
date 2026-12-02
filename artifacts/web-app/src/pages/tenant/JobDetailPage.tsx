@@ -34,7 +34,7 @@ import { statusClass, statusLabel } from "@/lib/status";
 import { toast }    from "sonner";
 import { channelArray, showSendResult } from "@/components/DocumentMessaging";
 import JobDrawer, { type JobRow } from "@/components/JobDrawer";
-import { JOB_STATUSES, INSPECTION_STATUSES } from "@/components/StatusTransitionModal";
+import { JOB_STATUSES, INSPECTION_STATUSES, EXPRESS_JOB_STATUSES } from "@/components/StatusTransitionModal";
 import { CheckInDialog } from "@/components/check-in/CheckInDialog";
 import { CheckInRecord } from "@/components/check-in/CheckInRecord";
 
@@ -254,15 +254,17 @@ function ServiceFlowTracker({
   currentStatus,
   statusHistory,
   isInspection,
+  isExpressJob = false,
   onStepClick,
 }: {
   currentStatus: string;
   statusHistory: StatusHistoryEntry[];
   isInspection: boolean;
+  isExpressJob?: boolean;
   onStepClick?: (statusKey: string) => void;
 }) {
-  const stages = (isInspection ? INSPECTION_STATUSES : JOB_STATUSES).filter(
-    (s) => s.key !== "move_to_service_job" && s.key !== "paid"
+  const stages = (isInspection ? INSPECTION_STATUSES : isExpressJob ? EXPRESS_JOB_STATUSES : JOB_STATUSES).filter(
+    (s) => s.key !== "move_to_service_job" && (isExpressJob || s.key !== "paid")
   );
   const reachedAt: Record<string, string> = {};
   for (const entry of statusHistory) {
@@ -782,12 +784,13 @@ function AddPhotoForm({ jobId, onAdded }: { jobId: string; onAdded: () => void }
 
 /* ─── Main component ──────────────────────────────────────────────────────── */
 interface JobDetailPageProps {
-  moduleType?: "inspection" | "service_job";
+  moduleType?: "inspection" | "service_job" | "express_job";
   backPath?: string;
   backLabel?: string;
 }
 
 export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabel = "Job Cards" }: JobDetailPageProps) {
+  const isExpressJob = moduleType === "express_job";
   const { id } = useParams<{ id: string }>();
   const [, navigate] = useLocation();
   const qc = useQueryClient();
@@ -846,7 +849,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   };
   const isTechnician = getSession()?.role === "technician";
   const isFinance = getSession()?.role === "cashier";
-  const useStructuredReport = ["admin", "owner"].includes(getSession()?.role ?? "") && moduleType !== "inspection";
+  const useStructuredReport = ["admin", "owner", ...(isExpressJob ? ["service_advisor"] : [])].includes(getSession()?.role ?? "") && moduleType !== "inspection";
   const [activeTab, setActiveTab] = useState(isTechnician ? "parts" : "work");
   const tabsRef = useRef<HTMLDivElement>(null);
 
@@ -908,9 +911,23 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
     qc: "in_progress", in_progress: "completed",
     completed: "invoiced", invoiced: "delivered", paid: "delivered",
   };
+  if (isExpressJob) {
+    NEXT_STATUS.on_hold = "completed";
+    NEXT_STATUS.invoiced = "paid";
+    delete NEXT_STATUS.paid;
+  }
 
   const validateTransition = (targetStatus: string): boolean => {
     if (!job) return false;
+    if (isExpressJob && targetStatus === "completed") {
+      setActiveTab("report");
+      toast.info("Submit the Job Completion Report to mark this Express Job as Work Done.");
+      return false;
+    }
+    if (isExpressJob && job.status === "waiting" && targetStatus === "on_hold" && !data?.checkIn) {
+      setCheckInOpen(true);
+      return false;
+    }
     if (job.type === "service_job" && targetStatus === "in_progress" &&
         (quotation?.status !== "approved" || quotationOutOfSync)) {
       toast.error("Review the revised quotation and obtain customer approval before starting work.");
@@ -1178,6 +1195,11 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
 
   const jobStatus = (data as any)?.job?.status;
   useEffect(() => {
+    if (!moduleType && data?.job.type === "express_job") {
+      navigate(`/express-jobs/${id}?tenant=${encodeURIComponent(TENANT)}`, { replace: true });
+    }
+  }, [moduleType, data?.job.type, id, navigate]);
+  useEffect(() => {
     if (!detailsEditOpen) return;
     mileageBaseline.current = { job: data?.job.mileage_in ?? null, vehicle: (data?.job as any)?.vehicle_mileage ?? null };
     setMileageOverride(false); setMileageOverrideReason("");
@@ -1407,7 +1429,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   const isInspection = moduleType === "inspection";
   const isInspectionStage = isInspection || job.status === "on_hold";
   const isEstimationStage = job.status === "qc";
-  const statusSet    = isInspection ? INSPECTION_STATUSES : JOB_STATUSES;
+  const statusSet    = isInspection ? INSPECTION_STATUSES : isExpressJob ? EXPRESS_JOB_STATUSES : JOB_STATUSES;
   const currentLane  = statusSet.find(s => s.key === job.status) ?? JOB_STATUSES.find(s => s.key === job.status);
   const partsTotal  = parts.reduce((sum, p) => sum + parseFloat(p.line_total), 0);
 
@@ -1594,6 +1616,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
         currentStatus={job.status}
         statusHistory={statusHistory}
         isInspection={isInspection}
+        isExpressJob={isExpressJob}
         onStepClick={isFinance ? undefined : (key) => moveStatus(key)}
       />
       {job.status === "delivered" && (
@@ -1691,6 +1714,12 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
               paid:          { title: "Ready for Delivery",              desc: "Payment has been received. Prepare the vehicle for handover.",                                               btn: "Mark as Delivered",     icon: <Truck className="w-4 h-4" /> },
               delivered:     { title: "Job Complete",                    desc: "The vehicle has been delivered to the customer. The job card is closed.",                                    btn: "",                      icon: <CheckCircle2 className="w-4 h-4" /> },
             };
+            if (isExpressJob) {
+              NEXT_ACTION.waiting = {title: data?.checkIn ? "Begin Vehicle Inspection" : "Complete Vehicle Check-in", desc: "Record the vehicle arrival, assign a technician and inspect the vehicle.", btn: "Start Inspection", icon: <Eye className="w-4 h-4" />};
+              NEXT_ACTION.on_hold = {title:"Inspect and Complete the Job", desc:"Record findings, services and parts. Submit the completion report to move directly to Work Done; no quotation or customer approval stage is required.",btn:"Complete Job Report",icon:<ClipboardCheck className="w-4 h-4" />};
+              NEXT_ACTION.invoiced = {title:"Awaiting Payment",desc:"Record payment against the invoice to complete this Express Job.",btn:"View invoice / payment",icon:<Receipt className="w-4 h-4" />};
+              NEXT_ACTION.paid = {title:"Express Job Complete",desc:"The invoice has been paid. This is the final Express Job stage.",btn:"",icon:<CheckCircle2 className="w-4 h-4" />};
+            }
             const action = NEXT_ACTION[job.status] ?? { title: "Update Status", desc: "Move this job to the next stage in the workflow.", btn: "Move Status", icon: <ArrowRight className="w-4 h-4" /> };
 
             const isReady = (() => {
@@ -1727,7 +1756,17 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                 </div>
                 {job.status !== "delivered" && !isFinance && (
                   <div className="flex flex-col gap-2 shrink-0 w-44">
-                    {job.status === "on_hold" ? (
+                    {isExpressJob && job.status === "waiting" && !data?.checkIn ? (
+                      <Button onClick={() => setCheckInOpen(true)}>Complete Check-in</Button>
+                    ) : isExpressJob && job.status === "on_hold" ? (
+                      <Button onClick={() => setActiveTab("report")}>Complete Job Report</Button>
+                    ) : isExpressJob && job.status === "paid" ? (
+                      <span className="text-sm font-semibold text-green-700">Express Job complete</span>
+                    ) : isExpressJob && job.status === "invoiced" ? (
+                      <Button disabled={moveStatusMutation.isPending} onClick={() => (invoices as any[])[0]?.status === "paid" ? moveStatus("paid") : setActiveTab("invoices")}>
+                        {(invoices as any[])[0]?.status === "paid" ? "Mark as Paid" : "View invoice / payment"}
+                      </Button>
+                    ) : job.status === "on_hold" ? (
                       <button
                         onClick={() => {
                           moveStatus("qc");
@@ -1998,8 +2037,8 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
             {(() => {
               const s = job.status;
               const showInspection = !["new", "waiting"].includes(s);
-              const showQuotation  = !["new", "waiting", "on_hold"].includes(s) && !isTechnician;
-              const showReport     = !["new", "waiting", "on_hold", "qc"].includes(s);
+              const showQuotation  = !isExpressJob && !["new", "waiting", "on_hold"].includes(s) && !isTechnician;
+              const showReport     = isExpressJob ? s !== "waiting" : !["new", "waiting", "on_hold", "qc"].includes(s);
               const showInvoices   = !["new", "waiting", "on_hold"].includes(s) && !isTechnician;
               return (
                 <TabsList className="mb-4 flex-wrap h-auto gap-1">

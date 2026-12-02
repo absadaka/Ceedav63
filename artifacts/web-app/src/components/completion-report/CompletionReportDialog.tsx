@@ -240,6 +240,8 @@ export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSu
       toast.success({ submit: "Report submitted for review.", approve: "Report approved and finalised.", reject: "Sent back to the technician for corrections.", amend: "Amendment opened. History preserved." }[action]);
       setReasonFor(null); setReason(""); setConfirmed(false); setPdfUrl(null); setPdfBlob(null);
       qc.invalidateQueries({ queryKey: ["technician-job"] }); qc.invalidateQueries({ queryKey: ["technician-jobs"] });
+      qc.invalidateQueries({ queryKey: ["job", jobId] });
+      qc.invalidateQueries({ queryKey: ["jobs"] }); qc.invalidateQueries({ queryKey: ["jobs-kanban"] });
       if (action === "submit") onSubmitted?.();
     } catch (e) { fail(e); } finally { setBusy(null); }
   };

@@ -603,12 +603,13 @@ router.post("/", async (req, res) => {
 
     const actor = (req as AuthRequest).user;
     if (!actor) return res.status(401).json({ error: "Sign in required." });
+    if (type === "express_job" && quotation_id) return res.status(400).json({error:"Express Jobs do not use quotations or customer approval."});
     const job = await withTenantSeqLock(tenant.id, async tx => {
     await reserveJobAllowance(tx, tenant.id);
     const [{ seq }] = await tx.select({ seq: sql<number>`cast(coalesce(max(seq),0)+1 as int)` })
       .from(jobsTable).where(eq(jobsTable.tenant_id, tenant.id));
     const year = new Date().getFullYear();
-    const prefix = type === "inspection" ? "Insp" : type === "quick_repair" ? "QR" : "JC";
+    const prefix = type === "inspection" ? "Insp" : type === "quick_repair" ? "QR" : type === "express_job" ? "EJ" : "JC";
     const ref = `${prefix}-${year}-${String(seq).padStart(4, "0")}`;
     const [job] = await tx
       .insert(jobsTable)
@@ -629,7 +630,7 @@ router.post("/", async (req, res) => {
         customer_concern: customer_concern ?? null,
         internal_note:    internal_note ?? null,
         mileage_in:       mileage_in ?? null,
-        status:       "new",
+        status:       type === "express_job" ? "waiting" : "new",
       })
       .returning();
     if (mileage_in !== undefined && mileage_in !== "") {
@@ -640,7 +641,7 @@ router.post("/", async (req, res) => {
     return job;
     });
 
-    const initialStatus = "new";
+    const initialStatus = job.status;
     await db.insert(jobStatusHistoryTable).values({
       job_id:    job.id,
       tenant_id: tenant.id,
@@ -972,6 +973,15 @@ router.post("/:id/status", async (req, res) => {
       const [currentInvoice] = await tx.select({ id: invoicesTable.id }).from(invoicesTable)
         .where(and(eq(invoicesTable.job_id, existing.id), eq(invoicesTable.tenant_id, tenant.id))).limit(1);
       checkTransition(current.status, !!currentInvoice);
+      if (current.type === "express_job") {
+        if (status === "on_hold" && current.status === "waiting") {
+          const [intake] = await tx.select({note:jobNotesTable.note}).from(jobNotesTable).where(and(
+            eq(jobNotesTable.job_id,current.id),eq(jobNotesTable.tenant_id,tenant.id),eq(jobNotesTable.type,"check_in"))).limit(1);
+          if (!parseCheckIn(intake?.note)) throw new JobTransitionBlocked("Complete the vehicle check-in form before inspection.","check_in_required");
+        }
+        if (status === "completed") throw new JobTransitionBlocked("Submit the Job Completion Report to mark this Express Job as Work Done.","completion_report_required");
+        if (status === "invoiced" && !currentInvoice) throw new JobTransitionBlocked("Create the invoice before moving to Invoiced.","invoice_required");
+      }
       if (existing.type === "service_job" && status === "in_progress") {
         const [lockedJob] = await tx.select().from(jobsTable)
           .where(and(eq(jobsTable.id, existing.id), eq(jobsTable.tenant_id, tenant.id))).for("update");
@@ -983,7 +993,7 @@ router.post("/:id/status", async (req, res) => {
         const lines = await tx.select().from(quoteLineItemsTable).where(eq(quoteLineItemsTable.quotation_id, quote.id));
         if (!quotationItemsMatch(parts, lines)) throw new QuotationRevisionError("Job items differ from the approved quotation. Sync the quotation and obtain customer re-approval before starting work.");
       }
-      if (existing.type === "service_job" && (status === "delivered" || status === "paid")) {
+      if (["service_job","express_job"].includes(existing.type ?? "") && (status === "delivered" || status === "paid")) {
         // Serialize delivery with changes to this job and its latest invoice.
         await tx.select({ id: jobsTable.id }).from(jobsTable)
           .where(and(eq(jobsTable.id, existing.id), eq(jobsTable.tenant_id, tenant.id))).for("update");

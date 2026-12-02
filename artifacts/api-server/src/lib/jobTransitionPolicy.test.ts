@@ -3,6 +3,15 @@ import { isBackwardMove, requireComeback, requireStageTransition, parseComebackL
 
 const backward = { from: "completed", to: "on_hold", type: "service_job", role: "service_advisor", invoiced: false };
 describe("job stage audit and closed-job policy", () => {
+  it.each(["new","qc","in_progress","waiting_parts","delivered"])("keeps removed stage %s out of Express Jobs", to => {
+    expect(()=>requireStageTransition({...backward,type:"express_job",from:"on_hold",to,role:"owner"})).toThrow("Express Jobs use");
+  });
+  it.each([["waiting","on_hold"],["on_hold","completed"],["completed","invoiced"],["invoiced","paid"]])("allows the Express Jobs forward step %s to %s", (from,to) => {
+    expect(()=>requireStageTransition({...backward,type:"express_job",from,to,role:"owner"})).not.toThrow();
+  });
+  it.each([["waiting","completed"],["on_hold","invoiced"],["completed","paid"]])("prevents skipped Express Jobs steps %s to %s", (from,to) => {
+    expect(()=>requireStageTransition({...backward,type:"express_job",from,to,role:"owner"})).toThrow("Complete the current Express Job stage");
+  });
   it.each(["new", "waiting", "on_hold", "qc", "in_progress"])("identifies a backward move to %s", to => {
     expect(isBackwardMove("completed", to, "service_job")).toBe(true);
   });

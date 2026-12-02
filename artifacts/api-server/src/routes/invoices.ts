@@ -440,6 +440,9 @@ router.post("/from-job/:jobId", async (req, res) => {
       .where(and(eq(jobsTable.id, req.params.jobId), eq(jobsTable.tenant_id, tenant.id)))
       .limit(1);
     if (!job) return res.status(404).json({ error: "Job not found" });
+    if (job.type === "express_job" && !["completed","invoiced","paid"].includes(job.status)) {
+      return res.status(409).json({error:"Submit the Express Job completion report before creating an invoice."});
+    }
 
     const taxRate = (req.body as any).tax_rate !== undefined
       ? parseFloat((req.body as any).tax_rate)

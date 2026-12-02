@@ -87,9 +87,9 @@ router.post("/", async (req: AuthRequest, res) => {
   const input = parsed.data;
   try {
     // Validate before storage calls; the transaction rechecks under a row lock.
-    const [current] = await db.select({ status: jobsTable.status }).from(jobsTable).where(jobWhere(jobId, tenantId)).limit(1);
+    const [current] = await db.select({ status: jobsTable.status, type: jobsTable.type }).from(jobsTable).where(jobWhere(jobId, tenantId)).limit(1);
     if (!current) return res.status(404).json({ error: "Job not found" });
-    if (current.status !== "new") return res.status(409).json({ error: "This job has already been checked in or moved. Refresh to see its latest stage." });
+    if (current.status !== "new" && !(current.type === "express_job" && current.status === "waiting")) return res.status(409).json({ error: "This job has already been checked in or moved. Refresh to see its latest stage." });
     if (input.advisorId) {
       const [advisor] = await db.select({ id: usersTable.id }).from(usersTable).where(and(
         eq(usersTable.id, input.advisorId), eq(usersTable.tenant_id, tenantId), eq(usersTable.is_active, true),
@@ -111,7 +111,10 @@ router.post("/", async (req: AuthRequest, res) => {
     const record = await db.transaction(async tx => {
       const [job] = await tx.select().from(jobsTable).where(jobWhere(jobId, tenantId)).for("update");
       if (!job) throw new Error("JOB_NOT_FOUND");
-      if (job.status !== "new") throw new Error("ALREADY_CHECKED_IN");
+      if (job.status !== "new" && !(job.type === "express_job" && job.status === "waiting")) throw new Error("ALREADY_CHECKED_IN");
+      const [existingIntake] = await tx.select({id:jobNotesTable.id}).from(jobNotesTable).where(and(
+        eq(jobNotesTable.job_id,jobId),eq(jobNotesTable.tenant_id,tenantId),eq(jobNotesTable.type,"check_in"))).limit(1);
+      if (existingIntake) throw new Error("ALREADY_CHECKED_IN");
       if (job.type === "inspection" || job.type === "quick_repair") throw new Error("NOT_SERVICE_JOB");
       await applyJobMileage(tx, job, tenantId, req.user!, { ...input, mileage_in: input.mileage });
       const [client] = job.client_id ? await tx.select({ name: clientsTable.name, phone: clientsTable.phone, email: clientsTable.email }).from(clientsTable).where(and(eq(clientsTable.id, job.client_id), eq(clientsTable.tenant_id, tenantId))) : [];
@@ -132,7 +135,7 @@ router.post("/", async (req: AuthRequest, res) => {
         status: "waiting", mileage_in: String(input.mileage), customer_concern: input.concern,
         advisor_id: input.advisorId ?? null, updated_at: now, updated_by: userId,
       }).where(jobWhere(jobId, tenantId));
-      await tx.insert(jobStatusHistoryTable).values({ job_id: jobId, tenant_id: tenantId, from_status: "new", to_status: "waiting", note: "Vehicle checked in; arrival readings and customer authorization recorded.", changed_by: userId });
+      await tx.insert(jobStatusHistoryTable).values({ job_id: jobId, tenant_id: tenantId, from_status: job.status, to_status: "waiting", note: "Vehicle checked in; arrival readings and customer authorization recorded.", changed_by: userId });
       return saved;
     });
     return res.status(201).json({ record, status: "waiting" });
