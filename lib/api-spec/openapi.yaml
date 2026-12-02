@@ -22,10 +22,6 @@ paths:
         - { in: query, name: status, schema: { type: string } }
         - { in: query, name: date_from, schema: { type: string, format: date-time } }
         - { in: query, name: date_to, schema: { type: string, format: date-time } }
-        - in: query
-          name: awaiting_job_card
-          description: Only undeleted pending or confirmed Job Card bookings with no linked job; includes legacy bookings with no type.
-          schema: { type: boolean, default: false }
       responses:
         "200":
           description: Paginated workshop bookings
@@ -58,6 +54,51 @@ paths:
                   summary: { type: array, items: { type: object, additionalProperties: true } }
         "401": { description: Sign in required }
         "403": { description: Workshop access denied }
+  /bookings/{id}/status:
+    post:
+      operationId: changeWorkshopBookingStatus
+      description: Confirming a Job Card booking atomically creates or reuses its linked New Job Card. New bookings remain bookings only until confirmed.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: tenant, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BookingStatusInput"
+      responses:
+        "200":
+          description: Booking status saved; confirmation of Job Card bookings also returns the linked job
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [booking]
+                properties:
+                  booking:
+                    type: object
+                    additionalProperties: true
+                    required: [id, status]
+                    properties:
+                      id: { type: string, format: uuid }
+                      status: { type: string }
+                  job:
+                    type: object
+                    additionalProperties: true
+                    required: [id, ref, type, status]
+                    properties:
+                      id: { type: string, format: uuid }
+                      ref: { type: string }
+                      type: { type: string }
+                      status: { type: string }
+                  emailSent: { type: boolean }
+        "400": { description: Invalid booking status }
+        "401": { description: Sign in required }
+        "403": { description: Access denied }
+        "404": { description: Booking not found }
+        "402": { description: Job allowance reached; booking remains unconfirmed }
+        "409": { description: Booking cannot move to this status }
   /contact:
     post:
       operationId: sendContactEnquiry
@@ -779,6 +820,14 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    BookingStatusInput:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [pending, confirmed, checked_in, in_progress, completed, cancelled, no_show]
+        cancellation_note: { type: string }
     ContactEnquiryInput:
       type: object
       required: [name, email, subject, message, consent]

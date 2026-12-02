@@ -5,6 +5,24 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type BookingStatusInputStatus = typeof BookingStatusInputStatus[keyof typeof BookingStatusInputStatus];
+
+
+export const BookingStatusInputStatus = {
+  pending: 'pending',
+  confirmed: 'confirmed',
+  checked_in: 'checked_in',
+  in_progress: 'in_progress',
+  completed: 'completed',
+  cancelled: 'cancelled',
+  no_show: 'no_show',
+} as const;
+
+export interface BookingStatusInput {
+  status: BookingStatusInputStatus;
+  cancellation_note?: string;
+}
+
 export interface ContactEnquiryInput {
   /**
      * @minLength 1
@@ -491,10 +509,6 @@ q?: string;
 status?: string;
 date_from?: string;
 date_to?: string;
-/**
- * Only undeleted pending or confirmed Job Card bookings with no linked job; includes legacy bookings with no type.
- */
-awaiting_job_card?: boolean;
 };
 
 export type ListWorkshopBookings200RowsItem = {
@@ -525,6 +539,30 @@ export type ListWorkshopBookings200 = {
   page: number;
   limit: number;
   summary?: ListWorkshopBookings200SummaryItem[];
+};
+
+export type ChangeWorkshopBookingStatusParams = {
+tenant?: string;
+};
+
+export type ChangeWorkshopBookingStatus200Booking = {
+  id: string;
+  status: string;
+  [key: string]: unknown;
+ };
+
+export type ChangeWorkshopBookingStatus200Job = {
+  id: string;
+  ref: string;
+  type: string;
+  status: string;
+  [key: string]: unknown;
+ };
+
+export type ChangeWorkshopBookingStatus200 = {
+  booking: ChangeWorkshopBookingStatus200Booking;
+  job?: ChangeWorkshopBookingStatus200Job;
+  emailSent?: boolean;
 };
 
 export type AcceptWorkshopInvitationBody = {

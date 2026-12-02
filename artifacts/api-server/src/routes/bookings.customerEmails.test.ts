@@ -24,8 +24,14 @@ vi.mock("../lib/authCache.js", () => ({ getCachedTenantBySlug: async () => ({ id
 vi.mock("../services/customerEmails.js", () => ({ notifyCustomerEvent: state.notify }));
 vi.mock("../services/email.js", () => ({ sendEmail: state.send, bookingConfirmationEmailHtml: () => "<p>Confirmed</p>" }));
 vi.mock("../services/sms.js", () => ({ sendWhatsApp: vi.fn(), bookingConfirmationSmsBody: () => "", isEventEnabled: async () => true }));
+vi.mock("../lib/bookingCheckIn", () => ({
+  checkInBooking: vi.fn(),
+  confirmBooking: async () => ({ booking: state.saved, job: undefined, previousStatus: state.current.status }),
+}));
 import router from "./bookings.js";
-const app = express(); app.use(express.json()); app.use("/bookings", router);
+const app = express(); app.use(express.json());
+app.use((req: any, _res, next) => { req.user = { id: "owner-1", name: "Fixture owner" }; next(); });
+app.use("/bookings", router);
 
 beforeEach(() => {
   vi.clearAllMocks();

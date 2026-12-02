@@ -33,9 +33,9 @@ try {
   const call = (method: "get" | "post" | "put" | "patch", path: string, person = owner) =>
     request(app)[method](`${path}${path.includes("?") ? "&" : "?"}tenant=${slug}`).set("x-session-token", tokens.get(person.id)!);
 
-  // 1. Booking check-in creates the Job Card at the stage where Vehicle Check-In opens immediately.
+  // 1. Booking confirmation creates a New Job Card; vehicle intake is performed from that card.
   const [booking] = await db.insert(bookingsTable).values({ tenant_id: tenantId, ref: "BK-flow", seq: 1, client_id: customer.id, vehicle_id: vehicle.id, scheduled_at: new Date(), booking_type: "service_job" }).returning();
-  const checkedIn = await call("post", `/bookings/${booking.id}/status`).send({ status: "checked_in" }).expect(200);
+  const checkedIn = await call("post", `/bookings/${booking.id}/status`).send({ status: "confirmed" }).expect(200);
   assert.equal(checkedIn.body.job.type, "service_job");
   assert.equal(needsVehicleIntake(checkedIn.body.job), true, "Vehicle Check-In opens straight after booking check-in");
   assert.equal(needsVehicleIntake({ type: "express_job", status: "waiting" }), false, "Express flow unchanged");

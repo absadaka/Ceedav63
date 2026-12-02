@@ -33,7 +33,7 @@ class BookingRequestError extends Error {
 }
 
 const STATUS_META: Record<string, { label: string; color: string; dot: string }> = {
-  pending:     { label: "Pending",     color: "bg-[#fff0d8] text-[#754513] border-[#f4ca84]", dot: "bg-[#d18a35]" },
+  pending:     { label: "New Booking", color: "bg-[#fff0d8] text-[#754513] border-[#f4ca84]", dot: "bg-[#d18a35]" },
   confirmed:   { label: "Confirmed",   color: "bg-[#d9f2fb] text-[#174e65] border-[#a6d7eb]", dot: "bg-[#4aa5c7]" },
   checked_in:  { label: "Checked In",  color: "bg-[#d6f5ec] text-[#155a4b] border-[#a3dfd1]", dot: "bg-[#40a890]" },
 };
@@ -216,12 +216,24 @@ export default function BookingsPage() {
   const countMonth = monthData?.total  ?? "—";
 
   const transition = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: string }) =>
+    mutationFn: ({ id, status }: { id: string; status: string; openJob?: boolean }) =>
       fetch(`${API}/api/bookings/${id}/status?tenant=${TENANT}`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status }),
-      }).then(r => r.json()),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["bookings"] }); toast.success("Status updated"); },
+      }).then(async r => {
+        const result = await r.json();
+        if (!r.ok) throw new Error(result.error || "Could not update booking status.");
+        return result;
+      }),
+    onSuccess: (result, variables) => {
+      for (const key of ["bookings", "jobs", "jobs-kanban", "dashboard"]) void qc.invalidateQueries({ queryKey: [key] });
+      void qc.invalidateQueries({ queryKey: ["booking", variables.id] });
+      if (variables.status === "confirmed" && result.job?.type === "service_job") {
+        const path = `/jobs/${result.job.id}?tenant=${encodeURIComponent(TENANT)}`;
+        toast.success("Booking confirmed — Job Card ready under New", { action: { label: "View Job Card", onClick: () => navigate(path) } });
+        if (variables.openJob) navigate(path);
+      } else toast.success("Status updated");
+    },
     onError: (e: any) => toast.error(e.message),
   });
 
@@ -531,7 +543,7 @@ export default function BookingsPage() {
                                 Edit booking
                               </DropdownMenuItem>
                               <DropdownMenuSeparator />
-                              {row.status === "confirmed" && (
+                              {row.status === "confirmed" && ["express_job", "quick_repair", "inspection"].includes(row.booking_type ?? "") && (
                                 <DropdownMenuItem onClick={() => transition.mutate({ id: row.id, status: "pending" })}>
                                   Set Pending
                                 </DropdownMenuItem>
@@ -541,7 +553,12 @@ export default function BookingsPage() {
                                   <CheckCircle2 className="w-3.5 h-3.5 mr-2 text-blue-600" />Confirm
                                 </DropdownMenuItem>
                               )}
-                              {["pending", "confirmed", "checked_in"].includes(row.status) && (
+                              {row.status === "confirmed" && !["express_job", "quick_repair", "inspection"].includes(row.booking_type ?? "") && (
+                                <DropdownMenuItem onClick={() => transition.mutate({ id: row.id, status: "confirmed", openJob: true })}>
+                                  Open Job Card
+                                </DropdownMenuItem>
+                              )}
+                              {(["express_job", "quick_repair", "inspection"].includes(row.booking_type ?? "") || row.status === "checked_in") && ["pending", "confirmed", "checked_in"].includes(row.status) && (
                                 <DropdownMenuItem onClick={() => handleCheckIn(row)}>
                                   {row.status === "checked_in" ? "Open / recover job" : "Check in"}
                                 </DropdownMenuItem>

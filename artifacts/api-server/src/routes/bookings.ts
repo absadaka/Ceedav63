@@ -3,14 +3,14 @@ import { sql, eq, and, or, asc, desc, ilike, isNull, gte, lte } from "drizzle-or
 import { alias } from "drizzle-orm/pg-core";
 import {
   db, tenantsTable, clientsTable, vehiclesTable, usersTable,
-  bookingsTable, bookingActivityTable, jobsTable,
+  bookingsTable, bookingActivityTable,
 } from "@workspace/db";
 import { getCachedTenantBySlug } from "../lib/authCache.js";
 import { sendEmail, bookingConfirmationEmailHtml } from "../services/email.js";
 import { sendWhatsApp, bookingConfirmationSmsBody, isEventEnabled } from "../services/sms.js";
 import { notifyCustomerEvent } from "../services/customerEmails.js";
 import { buildCustomerWhatsApp } from "../services/customerWhatsAppTemplates.js";
-import { checkInBooking } from "../lib/bookingCheckIn";
+import { checkInBooking, confirmBooking } from "../lib/bookingCheckIn";
 import { respondJobLimit } from "../lib/jobAllowance";
 import { MileageError } from "../lib/jobMileage";
 
@@ -67,18 +67,11 @@ router.get("/", async (req, res) => {
     const status = req.query.status as string | undefined;
     const dateFrom = req.query.date_from as string | undefined;
     const dateTo   = req.query.date_to   as string | undefined;
-    const awaitingJobCard = req.query.awaiting_job_card === "true";
 
     const advisorAlias = alias(usersTable, "adv");
 
     const conditions = [
       eq(bookingsTable.tenant_id, tenant.id),
-      ...(awaitingJobCard ? [
-        isNull(bookingsTable.deleted_at),
-        sql`${bookingsTable.status} in ('pending', 'confirmed')`,
-        or(eq(bookingsTable.booking_type, "service_job"), isNull(bookingsTable.booking_type)),
-        sql`not exists (select 1 from ${jobsTable} where ${jobsTable.tenant_id} = ${bookingsTable.tenant_id} and ${jobsTable.booking_id} = ${bookingsTable.id})`,
-      ] : []),
       ...(status && VALID_STATUSES.includes(status as BookingStatus)
         ? [eq(bookingsTable.status, status as BookingStatus)] : []),
       ...(dateFrom ? [gte(bookingsTable.scheduled_at, new Date(dateFrom))] : []),
@@ -123,9 +116,7 @@ router.get("/", async (req, res) => {
         .leftJoin(vehiclesTable, eq(vehiclesTable.id, bookingsTable.vehicle_id))
         .leftJoin(advisorAlias, eq(advisorAlias.id, bookingsTable.advisor_id))
         .where(base)
-        .orderBy(...(awaitingJobCard
-          ? [desc(bookingsTable.created_at), desc(bookingsTable.id)]
-          : [desc(bookingsTable.scheduled_at)]))
+        .orderBy(desc(bookingsTable.scheduled_at))
         .limit(limit)
         .offset(offset),
 
@@ -386,24 +377,35 @@ router.post("/:id/status", async (req, res) => {
     }
 
     // Fetch current status before updating
-    const [current] = await db
+    let [current] = await db
       .select({ status: bookingsTable.status })
       .from(bookingsTable)
       .where(and(eq(bookingsTable.id, req.params.id), eq(bookingsTable.tenant_id, tenant.id)))
       .limit(1);
 
+    let booking: typeof bookingsTable.$inferSelect;
+    let job: Awaited<ReturnType<typeof confirmBooking>>["job"] | undefined;
+    if (status === "confirmed") {
+      const actor = (req as any).user;
+      if (!actor) return res.status(401).json({ error: "Sign in required." });
+      const result = await confirmBooking(tenant.id, String(req.params.id), actor);
+      booking = result.booking;
+      job = result.job;
+      current = { status: result.previousStatus };
+    } else {
     const updateFields: Record<string, any> = { status, updated_at: new Date() };
     if (status === "cancelled" && cancellation_note !== undefined) {
       updateFields.cancellation_note = cancellation_note || null;
     }
 
-    const [booking] = await db
+    const [updatedBooking] = await db
       .update(bookingsTable)
       .set(updateFields)
       .where(and(eq(bookingsTable.id, req.params.id), eq(bookingsTable.tenant_id, tenant.id)))
       .returning();
 
-    if (!booking) return res.status(404).json({ error: "Booking not found" });
+    if (!updatedBooking) return res.status(404).json({ error: "Booking not found" });
+    booking = updatedBooking;
 
     // Log activity
     const STATUS_LABELS: Record<string, string> = {
@@ -422,6 +424,7 @@ router.post("/:id/status", async (req, res) => {
         : `Status changed to ${STATUS_LABELS[status] ?? status}`,
       created_by: user_id || null,
     });
+    }
 
     let emailResult = null;
     if (status === "cancelled" && current?.status !== "cancelled") {
@@ -477,9 +480,10 @@ router.post("/:id/status", async (req, res) => {
       }
     }
 
-    res.json({ booking, emailSent: emailResult?.success ?? false });
+    res.json({ booking, job, emailSent: emailResult?.success ?? false });
   } catch (e: any) {
     if (respondJobLimit(e, res)) return;
+    if (e instanceof MileageError) return res.status(e.status).json({ error: e.message, code: e.code });
     console.error("POST /bookings/:id/status", e);
     res.status(500).json({ error: "Unable to update this booking. Please retry. If check-in was interrupted, retrying will safely reuse its job card." });
   }

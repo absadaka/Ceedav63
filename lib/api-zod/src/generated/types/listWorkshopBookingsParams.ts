@@ -21,8 +21,4 @@ q?: string;
 status?: string;
 date_from?: Date;
 date_to?: Date;
-/**
- * Only undeleted pending or confirmed Job Card bookings with no linked job; includes legacy bookings with no type.
- */
-awaiting_job_card?: boolean;
 };

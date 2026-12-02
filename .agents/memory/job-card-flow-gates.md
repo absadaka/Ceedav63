@@ -2,9 +2,9 @@
 name: Job Card flow gates
 description: User-specified rules for booking intake, sending to technician, auto quotations, Start the Work and report vs invoice approval (Job Cards only).
 ---
-- Booking Check in opens the Job Card's Vehicle Check-In immediately; Start Check-in on the job stays only as a backup.
-- Pending and confirmed Job Card bookings appear under New before check-in. Showing them must not create jobs or consume the job allowance; check-in replaces the booking with its linked Job Card without duplicates.
-  **Why:** the user explicitly chose "Show bookings under New" after finding that new bookings were absent from Job Cards.
+- A newly created Job Card booking appears only in Bookings as New Booking (internally pending). Changing its status to Confirmed creates or reuses an actual Job Card under New. Vehicle Check-In is then performed from that card.
+  **Why:** the user clarified the desired confirmation-first flow, replacing the earlier pending-booking projection. Never show unconfirmed booking records on the Job Cards board.
+- Confirmation must atomically save the booking status and linked card, preserving existing cards and preventing duplicates. Job allowance is used when the actual card is created; a failed confirmation must leave the booking unconfirmed.
 - Admin button Checked-in → Inspection is "Send to Technician"; "Start Inspection" is reserved for the technician's timer button.
 - Checked-in → Inspection requires both technician and bay (UI disabled + server 409 "Assign a technician and bay first.").
 - Technician "Stop timer & submit" and manager "Move to Estimation" share one quotation helper: create a draft with catalogue prices, or append only missing items (never duplicate); added items revoke approval.

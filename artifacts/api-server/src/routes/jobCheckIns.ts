@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { Readable } from "node:stream";
 import { and, eq, inArray } from "drizzle-orm";
-import { db, jobsTable, jobNotesTable, jobStatusHistoryTable, clientsTable, vehiclesTable, usersTable } from "@workspace/db";
+import { db, jobsTable, jobNotesTable, jobStatusHistoryTable, clientsTable, vehiclesTable, usersTable, bookingsTable, bookingActivityTable } from "@workspace/db";
 import type { AuthRequest } from "../middleware/requireTenant.js";
 import { ObjectStorageService } from "../lib/objectStorage.js";
 import { InvalidCheckInAttachment, validateCheckInAttachments } from "../lib/checkInUploads.js";
@@ -140,6 +140,16 @@ router.post("/", async (req: AuthRequest, res) => {
         advisor_id: input.advisorId ?? null, updated_at: now, updated_by: userId,
       }).where(jobWhere(jobId, tenantId));
       await tx.insert(jobStatusHistoryTable).values({ job_id: jobId, tenant_id: tenantId, from_status: job.status, to_status: "waiting", note: "Vehicle checked in; arrival readings and customer authorization recorded.", changed_by: userId });
+      if (job.type === "service_job" && job.booking_id) {
+        const [arrived] = await tx.update(bookingsTable).set({ status: "checked_in", updated_at: now })
+          .where(and(eq(bookingsTable.id, job.booking_id), eq(bookingsTable.tenant_id, tenantId), eq(bookingsTable.status, "confirmed")))
+          .returning({ id: bookingsTable.id });
+        if (arrived) await tx.insert(bookingActivityTable).values({
+          tenant_id: tenantId, booking_id: arrived.id, type: "status_changed",
+          from_status: "confirmed", to_status: "checked_in", created_by: userId,
+          note: "Vehicle Check-In completed on the linked Job Card",
+        });
+      }
       return saved;
     });
     return res.status(201).json({ record, status: "waiting" });

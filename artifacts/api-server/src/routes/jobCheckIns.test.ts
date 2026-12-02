@@ -13,6 +13,7 @@ vi.mock("@workspace/db", () => ({
   }) },
   jobsTable: {}, jobNotesTable: {}, jobStatusHistoryTable: {},
   clientsTable: {}, vehiclesTable: {}, usersTable: {},
+  bookingsTable: {}, bookingActivityTable: {},
 }));
 vi.mock("drizzle-orm", () => ({ and: vi.fn(), eq: vi.fn(), inArray: vi.fn() }));
 vi.mock("../lib/objectStorage.js", () => ({
