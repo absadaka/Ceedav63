@@ -189,13 +189,14 @@ function CheckInForm({ jobId, onClose, onSuccess, onBusy }: { jobId: string; onC
   </DialogHeader>;
   if (query.isLoading) return <>{header}<p className="p-6">Loading booking details…</p></>;
   if (query.isError || !job) return <>{header}<div role="alert" className="p-6"><p>{query.error?.message || "Could not load this job."}</p><button className="checkin-outline mt-3" onClick={() => query.refetch()}>Retry</button></div></>;
-  if (job.status !== "new") return <>{header}<div className="p-6"><p>This job is no longer New. Refresh the job to see the latest check-in.</p><button className="checkin-outline mt-3" onClick={onClose}>Close</button></div></>;
+  const initialStage = job.type === "express_job" ? job.status === "waiting" : job.status === "new";
+  if (query.data.record || !initialStage) return <>{header}<div className="p-6"><p>{query.data.record ? "This vehicle already has a saved check-in. Close this dialog to view the recorded check-in." : "This job has moved beyond initial check-in. Close this dialog and refresh the job to see its latest stage."}</p><button className="checkin-outline mt-3" onClick={onClose}>Close</button></div></>;
   return <form onSubmit={submit} className="checkin-form">
     {header}
     <div className="checkin-dialog-body">
     <fieldset disabled={pending} className="m-0 min-w-0 border-0 p-0">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <span className="text-xs text-slate-500">{job.ref} · New › Check In</span>
+        <span className="text-xs text-slate-500">{job.ref} · {job.type === "express_job" ? "Complete initial check-in" : "New › Check In"}</span>
         <Field label="Check-in Date & Time"><input aria-label="Check-in Date & Time" type="datetime-local" required className="checkin-input" value={arrival} onChange={e => setArrival(e.target.value)} /></Field>
       </div>
       <div className="ci-mobile-stack grid grid-cols-[minmax(0,.88fr)_minmax(0,1.12fr)] items-start gap-3">

@@ -10,3 +10,9 @@ Reuse the design and functions of Job Cards, with a subtle amber background and 
 **Why:** The user requested the four-stage flow, removal of the old Express page with read-only history, then the name Express and differently colored cards.
 
 **How to apply:** Route all new Express bookings and job creation into Express Jobs. Preserve old links as redirects to history, block changes to historical records on the server, and keep ordinary Job Cards unchanged. Keep completion-report, financial and role protections without a quotation-approval dependency in Express Jobs.
+
+Starting Express at Checked-in does not mean customer authorization and vehicle condition have already been recorded. A signed initial intake is still required before Inspection, without adding New back to the workflow.
+
+**Why:** The user removed New from Express, then requested that the initial check-in remain usable at its starting stage.
+
+**How to apply:** Treat workflow stage and saved intake as separate facts. Keep form eligibility, attachment uploads and submission aligned, and never reopen an existing signed intake just because the stage is still Checked-in.
