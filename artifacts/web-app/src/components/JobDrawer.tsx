@@ -119,20 +119,24 @@ export default function JobDrawer({ open, onOpenChange, job, defaultClientId, de
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      if (!r.ok) throw new Error("Failed to save job");
+      if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || "Failed to save job");
       return r.json();
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["jobs"] });
       qc.invalidateQueries({ queryKey: ["jobs-kanban"] });
+      qc.invalidateQueries({ queryKey: ["bookings"] });
+      for (const key of ["bookings-initial-day", "bk-count-today", "bk-count-week", "bk-count-month"])
+        qc.invalidateQueries({ queryKey: [key] });
+      qc.invalidateQueries({ queryKey: ["dashboard"] });
       qc.invalidateQueries({ queryKey: ["inspections"] });
       qc.invalidateQueries({ queryKey: ["inspections-kanban"] });
       qc.invalidateQueries({ queryKey: ["quick-repairs"] });
       qc.invalidateQueries({ queryKey: ["quick-repairs-kanban"] });
-      toast.success(isEdit ? "Job updated" : jobType === "inspection" ? "Inspection created" : ["quick_repair","express_job"].includes(jobType ?? "") ? "Express created" : "Job created");
+      toast.success(isEdit ? "Job updated" : jobType === "inspection" ? "Inspection created" : ["quick_repair","express_job"].includes(jobType ?? "") ? "Express created" : "Job Card and linked booking created");
       onOpenChange(false);
     },
-    onError: () => toast.error("Failed to save job"),
+    onError: (error: Error) => toast.error(error.message),
   });
 
   function handleSubmit(e: React.FormEvent) {
@@ -146,7 +150,7 @@ export default function JobDrawer({ open, onOpenChange, job, defaultClientId, de
         <DialogHeader className="px-6 py-5 border-b border-border shrink-0">
           <DialogTitle>{isEdit ? `Edit ${job!.ref}` : jobType === "inspection" ? "New inspection" : ["quick_repair","express_job"].includes(jobType ?? "") ? "New Express" : "New job card"}</DialogTitle>
           <DialogDescription>
-            {isEdit ? "Update job details and assignments." : jobType === "inspection" ? "Create a new inspection card." : ["quick_repair","express_job"].includes(jobType ?? "") ? "Express — Checked-in, Inspection, Work Done and Invoiced. No quotation required." : "Create a new job card for the workshop."}
+            {isEdit ? "Update job details and assignments." : jobType === "inspection" ? "Create a new inspection card." : ["quick_repair","express_job"].includes(jobType ?? "") ? "Express — Checked-in, Inspection, Work Done and Invoiced. No quotation required." : "Create a new Job Card. A confirmed booking is created automatically for today."}
           </DialogDescription>
         </DialogHeader>
 
