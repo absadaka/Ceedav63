@@ -8,8 +8,9 @@ type Line = typeof quoteLineItemsTable.$inferSelect;
 type CatalogItem = typeof catalogItemsTable.$inferSelect;
 
 const key = (value?: string | null) => (value ?? "").trim().toLowerCase();
-const sameItem = (part: Pick<Part, "description" | "part_number">, line: Pick<Line, "description" | "part_number">) =>
-  key(part.description) === key(line.description) && key(part.part_number) === key(line.part_number);
+const sameItem = (part: Pick<Part, "description" | "part_number" | "catalog_item_id">, line: Pick<Line, "description" | "part_number" | "catalog_item_id">) =>
+  key(part.description) === key(line.description) && key(part.part_number) === key(line.part_number)
+  && (!part.catalog_item_id || !line.catalog_item_id || part.catalog_item_id === line.catalog_item_id);
 
 /** Inspection items that already have a quotation line, matched one-for-one so repeated items are not merged. */
 export function missingQuotationItems(parts: Part[], lines: Line[]): Part[] {
@@ -22,19 +23,23 @@ export function missingQuotationItems(parts: Part[], lines: Line[]): Part[] {
   });
 }
 
-/** Catalogue price: the selected catalogue item first, then SKU/part number, then the exact name. */
+/** Never substitute a different selected item or choose arbitrarily between duplicate names/SKUs. */
 export function catalogMatch(part: Part, catalog: CatalogItem[]): CatalogItem | undefined {
-  return (part.catalog_item_id ? catalog.find(item => item.id === part.catalog_item_id) : undefined)
-    ?? (part.part_number ? catalog.find(item => key(item.sku) && key(item.sku) === key(part.part_number)) : undefined)
-    ?? catalog.find(item => key(item.name) === key(part.description));
+  if (part.catalog_item_id) return catalog.find(item => item.id === part.catalog_item_id);
+  const bySku = part.part_number ? catalog.filter(item => key(item.sku) && key(item.sku) === key(part.part_number)) : [];
+  if (bySku.length) return bySku.length === 1 ? bySku[0] : undefined;
+  const byName = catalog.filter(item => key(item.name) === key(part.description));
+  return byName.length === 1 ? byName[0] : undefined;
 }
 
 export function quotationLine(part: Part, catalog: CatalogItem[], quotationId: string, sortOrder: number) {
   const matched = catalogMatch(part, catalog);
-  // Unmatched items keep any price already set on the inspection item instead of silently becoming free.
-  const unitPrice = matched ? matched.unit_price : part.unit_price ?? "0.00";
+  // A saved job price wins over current catalog pricing, including manual price overrides.
+  // Zero is the existing unpriced technician-inspection placeholder; only an unambiguous
+  // catalog match may price that placeholder. Reusing a quotation never reprices its existing lines.
+  const unitPrice = Number(part.unit_price) !== 0 ? part.unit_price : matched?.unit_price ?? part.unit_price;
   return {
-    quotation_id: quotationId, sort_order: sortOrder, catalog_item_id: matched?.id ?? null,
+    quotation_id: quotationId, sort_order: sortOrder, catalog_item_id: part.catalog_item_id ?? matched?.id ?? null,
     type: matched?.type ?? "labour", description: part.description, part_number: part.part_number ?? null,
     qty: part.qty, unit_price: unitPrice, line_total: (Number(part.qty) * Number(unitPrice)).toFixed(2),
   };
