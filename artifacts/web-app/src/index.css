@@ -176,7 +176,7 @@
   --primary-foreground: 20 75% 10%;
   --ring: 21.6471 100% 50%;
 }
-.express-theme { background-color: #fff8f3; }
+.express-theme { background-color: #ffffff; }
 .express-theme [class~="bg-[#f2f3ff]"] { background-color: #fff3eb; }
 .express-theme [class~="to-[#f2f3ff]"] { --tw-gradient-to: #fff3eb; }
 .express-theme [class~="bg-[#161aff]"] { background-color: #ff5c00; color: #2d1000; }
