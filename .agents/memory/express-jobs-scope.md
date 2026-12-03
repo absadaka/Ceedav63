@@ -21,6 +21,10 @@ Keep the outer sides of Express pages white, not amber.
 
 **Why:** The user explicitly corrected the outer-page background; orange remains the content accent.
 
+Do not show or edit the estimated completion date/time on Express cards.
+
+**Why:** The user explicitly requested removing estimated completion from the Express card page, matching Job Cards.
+
 Express job card boxes also have white backgrounds; retain orange borders and accents.
 
 **Why:** The user explicitly requested white card boxes in addition to white page sides.
