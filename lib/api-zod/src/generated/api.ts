@@ -912,6 +912,7 @@ export const UpdateJobStageBody = zod.object({
   "reason": zod.string().max(updateJobStageBodyReasonMax).optional(),
   "confirmed": zod.boolean().optional(),
   "expected_status": zod.string().optional(),
+  "force_start": zod.boolean().optional().describe('Owner/Admin override for dispatched, approved Job Cards awaiting technician start. Requires a nonblank note, confirmed true, expected_status qc and target in_progress. Starts the existing work timer and records the named actor and reason.'),
   "cancellation_note": zod.string().max(updateJobStageBodyCancellationNoteMax).optional()
 })
 

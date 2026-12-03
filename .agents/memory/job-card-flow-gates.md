@@ -11,6 +11,8 @@ description: User-specified rules for booking intake, sending to technician, aut
   **Why:** the user specified approval → send to technician → technician starts, with an obvious live timer, rather than the manager's approval action starting time.
 - Handoffs must apply to the current approval and uninterrupted Estimation stage. Re-approval or a new Estimation cycle requires a fresh handoff; retrying an unchanged handoff must not duplicate it.
   **Why:** a previous handoff must not authorize a revised scope or a new inspection cycle.
+- While awaiting technician start, show Admin/Owner "Force Start Work" below the waiting message. Require a reason in a dialog and record the named manager and reason in history; start the existing work timer without bypassing current quotation approval or scope checks.
+  **Why:** the user requested an admin override with a reason after handing work to the technician.
 - Technician "Stop timer & submit" and manager "Move to Estimation" share one quotation helper: create a draft with catalogue prices, or append only missing items (never duplicate); added items revoke approval.
 - Invoice creation/sending at Work Done never depends on report approval; customer report sharing requires approval ("Report must be approved before sharing.").
 **Why:** the user's six-issue Job Card fix list (2026-12-02), with "Do not change anything else" — Express labels/flow were deliberately left unchanged.

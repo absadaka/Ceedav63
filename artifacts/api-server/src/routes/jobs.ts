@@ -920,7 +920,13 @@ router.post("/:id/status", async (req, res) => {
     if (!actor) return res.status(401).json({ error: "Sign in required." });
     const parsed = UpdateJobStageBody.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: "Invalid stage change details." });
-    const { status, note, cancellation_note, confirmed, expected_status } = parsed.data;
+    const { status, note, cancellation_note, confirmed, expected_status, force_start } = parsed.data;
+    if (force_start) {
+      if (!["owner", "admin"].includes(actor.role)) return res.status(403).json({ error: "Only an Admin or Owner can force start work." });
+      if (!note?.trim()) return res.status(400).json({ error: "A reason is required to force start work." });
+      if (status !== "in_progress" || expected_status !== "qc" || confirmed !== true)
+        return res.status(400).json({ error: "Confirm Force Start Work for a Job Card awaiting technician start." });
+    }
     const changed_by = actor.id;
     const [existingInvoice] = await db.select({ id: invoicesTable.id }).from(invoicesTable)
       .where(and(eq(invoicesTable.job_id, existing.id), eq(invoicesTable.tenant_id, tenant.id))).limit(1);
@@ -1014,6 +1020,9 @@ router.post("/:id/status", async (req, res) => {
       const [currentInvoice] = await tx.select({ id: invoicesTable.id }).from(invoicesTable)
         .where(and(eq(invoicesTable.job_id, existing.id), eq(invoicesTable.tenant_id, tenant.id))).limit(1);
       checkTransition(current.status, !!currentInvoice);
+      if (force_start && (current.type !== "service_job" || current.status !== "qc" || !current.technician_id || !current.bay?.trim())) {
+        throw new JobTransitionBlocked("Only assigned Job Cards awaiting technician start can be force started.", "force_start_unavailable");
+      }
       if (current.type === "service_job" && current.status === "waiting" && status === "on_hold" && (!current.technician_id || !current.bay?.trim())) {
         throw new JobTransitionBlocked("Assign a technician and bay first.", "technician_and_bay_required");
       }
@@ -1036,6 +1045,8 @@ router.post("/:id/status", async (req, res) => {
         const parts = await tx.select().from(jobPartsTable).where(and(eq(jobPartsTable.job_id, existing.id), eq(jobPartsTable.tenant_id, tenant.id)));
         const lines = await tx.select().from(quoteLineItemsTable).where(eq(quoteLineItemsTable.quotation_id, quote.id));
         if (!quotationItemsMatch(parts, lines)) throw new QuotationRevisionError("Job items differ from the approved quotation. Sync the quotation and obtain customer re-approval before starting work.");
+        if (force_start && !await getWorkDispatch(tx, current, quote))
+          throw new JobTransitionBlocked("Assign to Start before forcing work to start.", "work_dispatch_required");
       }
       if (["service_job","express_job"].includes(existing.type ?? "") && (status === "delivered" || status === "paid")) {
         // Serialize delivery with changes to this job and its latest invoice.
@@ -1051,7 +1062,7 @@ router.post("/:id/status", async (req, res) => {
         .where(and(eq(jobsTable.id, req.params.id), eq(jobsTable.tenant_id, tenant.id))).returning();
       await tx.insert(jobStatusHistoryTable).values({
         job_id: updated.id, tenant_id: tenant.id, from_status: current.status as any,
-        to_status: status, note: note?.trim() ?? null, changed_by,
+        to_status: status, note: force_start ? `Force Start Work by ${actor.name}: ${note!.trim()}` : note?.trim() ?? null, changed_by,
       });
       return updated;
     });

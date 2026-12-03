@@ -14,7 +14,8 @@ async function fixturePage(browser, state) {
   await page.setViewport({ width: 1360, height: 950 });
   await page.evaluateOnNewDocument(({ state, JOB, BOOKING }) => {
     localStorage.setItem("ceeda_session", JSON.stringify({ sessionToken: "fictional", tenantId: "fixture",
-      tenantSlug: "demo-workshop", role: "owner", name: "Flow tester", email: "flow@example.invalid" }));
+      tenantSlug: "demo-workshop", role: state.sessionRole ?? "owner", name: "Flow tester", email: "flow@example.invalid" }));
+    if (state.sent) sessionStorage.setItem("fixture_dispatched", "true");
     const job = { id: JOB, ref: "JC-FIXTURE", type: "service_job", status: state.jobStatus ?? "new", priority: "normal",
       client_name: "Fictional Customer", technician_id: state.technician ?? null, bay: state.bay ?? null, vin: "VIN", mileage_in: "100" };
     if (sessionStorage.getItem("fixture_work_started")) job.status = "in_progress";
@@ -28,6 +29,12 @@ async function fixturePage(browser, state) {
       if (url.pathname === `/api/jobs/${JOB}/dispatch-work` && init?.method === "POST") {
         sessionStorage.setItem("fixture_dispatched", "true");
         result = { workDispatch: { sent_at: new Date().toISOString(), sent_by: "owner" } };
+      } else if (url.pathname === `/api/jobs/${JOB}/status` && init?.method === "POST") {
+        const body = JSON.parse(init.body);
+        window.__forceRequests = [...(window.__forceRequests ?? []), body];
+        if (window.__forceFailure) return new Response(JSON.stringify({ error: "Fixture start was refused" }), { status: 409, headers: { "Content-Type": "application/json" } });
+        window.__startTechnicianWork();
+        result = { job };
       } else if (url.pathname === "/api/quotations/44444444-4444-4444-8444-444444444444")
         result = { quotation: { ...state.quotation, id: "44444444-4444-4444-8444-444444444444", created_at: new Date().toISOString(), total: "100", subtotal: "100" },
           linkedJobId: JOB, lineItems: [], advancePayments: [], approvalChanges: [], totalPaid: 0, balance: 100 };
@@ -55,6 +62,56 @@ async function fixturePage(browser, state) {
   return { page, errors };
 }
 const text = page => page.evaluate(() => document.body.innerText);
+
+test("Force Start Work asks an admin for a reason, preserves errors and starts the highlighted timer", { timeout: 120_000 }, async () => {
+  const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium",
+    headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const state = { jobStatus: "qc", technician: "technician", bay: "Bay 1", sent: true,
+      quotation: { ref: "QT-FIXTURE", status: "approved" } };
+    const { page, errors } = await fixturePage(browser, state);
+    const open = async () => {
+      await (await page.waitForSelector("xpath/.//button[normalize-space(.)='Force Start Work']")).click();
+      await page.waitForSelector('[role="dialog"] textarea');
+      await page.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))));
+    };
+    const confirm = () => page.waitForSelector("xpath/.//*[@role='dialog']//button[normalize-space(.)='Force Start Work']");
+    await page.goto(`http://localhost:80/jobs/${JOB}?tenant=demo-workshop`, { waitUntil: "networkidle0" });
+    await open();
+    assert.equal(await (await confirm()).evaluate(button => button.disabled), true);
+    await page.type('[role="dialog"] textarea', "   ");
+    assert.equal(await (await confirm()).evaluate(button => button.disabled), true);
+    await page.type('[role="dialog"] textarea', "Cancel this reason");
+    await (await page.waitForSelector("xpath/.//*[@role='dialog']//button[normalize-space(.)='Cancel']")).click();
+    await page.waitForSelector('[role="dialog"]', { hidden: true });
+    assert.equal(await page.evaluate(() => (window.__forceRequests ?? []).length), 0);
+    await open();
+    assert.equal(await page.$eval('[role="dialog"] textarea', field => field.value), "");
+    const reason = "Technician began offline; admin is recording the start.";
+    await page.type('[role="dialog"] textarea', reason);
+    await page.evaluate(() => { window.__forceFailure = true; });
+    await (await confirm()).click();
+    await page.waitForFunction(() => document.body.innerText.includes("Fixture start was refused"));
+    assert.equal(await page.$eval('[role="dialog"] textarea', field => field.value), reason);
+    assert.equal(await page.$('[data-testid="running-work-timer"]'), null);
+    await page.evaluate(() => { window.__forceFailure = false; });
+    await (await confirm()).click();
+    await page.waitForSelector('[data-testid="running-work-timer"]');
+    await page.waitForSelector('[role="dialog"]', { hidden: true });
+    const payloads = await page.evaluate(() => window.__forceRequests);
+    assert.equal(payloads.length, 2);
+    assert.deepEqual(payloads[1], { status: "in_progress", force_start: true, confirmed: true, expected_status: "qc", note: reason });
+    await page.reload({ waitUntil: "networkidle0" });
+    await page.waitForSelector('[data-testid="running-work-timer"]');
+    assert.deepEqual(errors, []); await page.close();
+
+    const advisor = await fixturePage(browser, { ...state, sessionRole: "service_advisor" });
+    await advisor.page.goto(`http://localhost:80/jobs/${JOB}?tenant=demo-workshop`, { waitUntil: "networkidle0" });
+    await advisor.page.waitForFunction(() => document.body.innerText.includes("Waiting for the technician to start."));
+    assert.equal(await advisor.page.$("xpath/.//button[normalize-space(.)='Force Start Work']"), null);
+    assert.deepEqual(advisor.errors, []); await advisor.page.close();
+  } finally { await browser.close(); }
+});
 
 test("approved quotation hands work to the technician; only technician start opens the highlighted live timer", { timeout: 120_000 }, async () => {
   const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium",
