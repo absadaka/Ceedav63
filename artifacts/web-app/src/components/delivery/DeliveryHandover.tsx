@@ -10,12 +10,11 @@ import { getTenantSlug } from "@/lib/tenant";
 const API = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 export interface HandoverPayload {
-  customerPaid: true; conditionConfirmed: true; keysReturned: true;
+  conditionConfirmed: true; keysReturned: true;
   rating: number; feedback: string; signature: string;
 }
 
 const CHECKS = [
-  { key: "customerPaid", label: "Customer paid", hint: "The invoice is fully paid." },
   { key: "conditionConfirmed", label: "Vehicle condition confirmed", hint: "The customer inspected the vehicle and accepts its condition." },
   { key: "keysReturned", label: "Keys returned", hint: "All keys and remotes were handed back." },
 ] as const;
@@ -26,7 +25,7 @@ export function DeliveryHandoverDialog({ open, invoicePaid, pending, onClose, on
   open: boolean; invoicePaid: boolean; pending: boolean;
   onClose: () => void; onSubmit: (payload: HandoverPayload) => void;
 }) {
-  const [checks, setChecks] = useState<Record<CheckKey, boolean>>({ customerPaid: false, conditionConfirmed: false, keysReturned: false });
+  const [checks, setChecks] = useState<Record<CheckKey, boolean>>({ conditionConfirmed: false, keysReturned: false });
   const [rating, setRating] = useState(0);
   const [feedback, setFeedback] = useState("");
   const [signed, setSigned] = useState(false);
@@ -36,7 +35,7 @@ export function DeliveryHandoverDialog({ open, invoicePaid, pending, onClose, on
 
   useEffect(() => {
     if (!open) return;
-    setChecks({ customerPaid: false, conditionConfirmed: false, keysReturned: false });
+    setChecks({ conditionConfirmed: false, keysReturned: false });
     setRating(0); setFeedback(""); setSigned(false); setError("");
   }, [open]);
 
@@ -45,13 +44,13 @@ export function DeliveryHandoverDialog({ open, invoicePaid, pending, onClose, on
     return { x: (e.clientX - r.left) * c.width / r.width, y: (e.clientY - r.top) * c.height / r.height };
   };
   const clear = () => { const c = canvas.current; c?.getContext("2d")?.clearRect(0, 0, c.width, c.height); setSigned(false); };
-  const ready = checks.customerPaid && checks.conditionConfirmed && checks.keysReturned && rating > 0 && signed;
+  const ready = checks.conditionConfirmed && checks.keysReturned && rating > 0 && signed;
 
   const submit = () => {
     if (!invoicePaid) return setError("The invoice must be paid before delivering the vehicle.");
     if (!ready || !canvas.current) return setError("Tick every check, choose a customer rating and collect the customer's signature.");
     setError("");
-    onSubmit({ customerPaid: true, conditionConfirmed: true, keysReturned: true, rating, feedback: feedback.trim(), signature: canvas.current.toDataURL("image/png") });
+    onSubmit({ conditionConfirmed: true, keysReturned: true, rating, feedback: feedback.trim(), signature: canvas.current.toDataURL("image/png") });
   };
 
   return (
@@ -64,14 +63,13 @@ export function DeliveryHandoverDialog({ open, invoicePaid, pending, onClose, on
 
         <div className="space-y-2">
           {CHECKS.map(({ key, label, hint }) => {
-            const disabled = key === "customerPaid" && !invoicePaid;
             return (
-              <label key={key} className={cn("flex items-start gap-3 rounded-lg border p-3 cursor-pointer transition-colors", checks[key] ? "border-[#161aff]/50 bg-[#161aff]/5" : "border-border", disabled && "opacity-60 cursor-not-allowed")}>
-                <Checkbox className="mt-0.5" checked={checks[key]} disabled={disabled || pending} data-testid={`check-${key}`}
+              <label key={key} className={cn("flex items-start gap-3 rounded-lg border p-3 cursor-pointer transition-colors", checks[key] ? "border-[#161aff]/50 bg-[#161aff]/5" : "border-border")}>
+                <Checkbox className="mt-0.5" checked={checks[key]} disabled={pending} data-testid={`check-${key}`}
                   onCheckedChange={v => setChecks(c => ({ ...c, [key]: v === true }))} />
                 <span>
                   <span className="block text-sm font-medium">{label}</span>
-                  <span className="block text-xs text-muted-foreground">{disabled ? "The invoice is not fully paid yet." : hint}</span>
+                  <span className="block text-xs text-muted-foreground">{hint}</span>
                 </span>
               </label>
             );
@@ -148,7 +146,7 @@ export function DeliveryHandoverRecord({ jobId, record, showSignature }: {
     <div className="rounded-xl border border-green-200 bg-green-50/60 p-4 space-y-2 text-sm" data-testid="delivery-handover-record">
       <p className="font-semibold text-green-900 flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4" />Vehicle handover</p>
       <ul className="text-green-900 text-xs space-y-0.5">
-        <li>✓ Customer paid</li><li>✓ Vehicle condition confirmed</li><li>✓ Keys returned</li>
+        <li>✓ Vehicle condition confirmed</li><li>✓ Keys returned</li>
       </ul>
       <div className="flex items-center gap-1">
         {[1, 2, 3, 4, 5].map(n => <Star key={n} className={cn("w-4 h-4", n <= record.rating ? "fill-amber-400 text-amber-400" : "text-slate-300")} />)}
