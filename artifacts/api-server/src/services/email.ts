@@ -520,11 +520,17 @@ export function invoiceEmailHtml(opts: {
   vehicleInfo?: string;
   notes?: string | null;
   paymentUrl?: string | null;
+  paymentStatus?: "paid" | "unpaid";
+  paidAmount?: string;
   jobReport?: string[];
   completionReportHtml?: string;
   advanceFromQuotation?: string;
 }): string {
-  const payNowButton = opts.paymentUrl ? `
+  const total = Number(opts.total), paid = Number(opts.paidAmount ?? "0"), advance = Number(opts.advanceFromQuotation ?? "0");
+  const validBalance = [total, paid, advance].every(value => Number.isFinite(value) && value >= 0);
+  const balanceDue = validBalance ? Math.max(0, Math.round(total * 100) - Math.round(paid * 100) - Math.round(advance * 100)) / 100 : 0;
+  const isPaid = opts.paymentStatus === "paid" || (validBalance && balanceDue === 0);
+  const payNowButton = isPaid ? `<p style="margin:0 0 24px;text-align:center;color:#15803d;font-size:16px;font-weight:600;">Paid</p>` : opts.paymentUrl && validBalance ? `
     <table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;">
       <tr>
         <td align="center">
@@ -565,14 +571,18 @@ export function invoiceEmailHtml(opts: {
       <tr><td style="padding:12px 16px;background:#f4f4f5;border-radius:8px;">
         <table width="100%" cellpadding="0" cellspacing="0">
           ${renderSummaryRows({ subtotal: opts.subtotal, discount: opts.discount, taxRate: opts.taxRate, taxAmount: opts.taxAmount, total: opts.total, currency: opts.currency })}
-          ${opts.advanceFromQuotation && parseFloat(opts.advanceFromQuotation) > 0 ? `
+          ${paid > 0 ? `<tr>
+            <td style="font-size:13px;color:#16a34a;padding:4px 0;">Payments Received</td>
+            <td align="right" style="font-size:13px;font-weight:600;color:#16a34a;padding:4px 0;">−${formatCurrency(String(paid), opts.currency)}</td>
+          </tr>` : ""}
+          ${advance > 0 ? `
           <tr>
             <td style="font-size:13px;color:#16a34a;padding:4px 0;">Advance Paid</td>
-            <td align="right" style="font-size:13px;font-weight:600;color:#16a34a;padding:4px 0;">−${formatCurrency(opts.advanceFromQuotation, opts.currency)}</td>
-          </tr>
-          <tr>
+            <td align="right" style="font-size:13px;font-weight:600;color:#16a34a;padding:4px 0;">−${formatCurrency(String(advance), opts.currency)}</td>
+          </tr>` : ""}
+          ${advance > 0 || paid > 0 || isPaid ? `<tr>
             <td style="font-size:14px;font-weight:700;color:#0a0a0a;padding:8px 0 4px;border-top:1px solid #e4e4e7;">Balance Due</td>
-            <td align="right" style="font-size:14px;font-weight:700;color:#0a0a0a;padding:8px 0 4px;border-top:1px solid #e4e4e7;">${formatCurrency(String(Math.max(0, parseFloat(opts.total) - parseFloat(opts.advanceFromQuotation))), opts.currency)}</td>
+            <td align="right" style="font-size:14px;font-weight:700;color:#0a0a0a;padding:8px 0 4px;border-top:1px solid #e4e4e7;">${formatCurrency(String(isPaid ? 0 : balanceDue), opts.currency)}</td>
           </tr>` : ""}
         </table>
       </td></tr>
