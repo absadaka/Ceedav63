@@ -35,9 +35,9 @@ class BookingRequestError extends Error {
 
 const STATUS_META: Record<string, { label: string; color: string; dot: string }> = {
   pending:     { label: "New Booking", color: "bg-[#fff0d8] text-[#754513] border-[#f4ca84]", dot: "bg-[#d18a35]" },
-  confirmed:   { label: "Confirmed",   color: "bg-[#fce7f3] text-[#831843] border-[#db2777]", dot: "bg-[#db2777]" },
+  confirmed:   { label: "Confirmed",   color: "bg-[#1d4ed8] text-white border-[#1e40af]", dot: "bg-[#1d4ed8]" },
   checked_in:  { label: "Checked In",  color: "bg-[#cfdcfb] text-[#1d3a78] border-[#4f7fe0]", dot: "bg-[#4f7fe0]" },
-  completed:   { label: "Completed",   color: "bg-[#8fdcab] text-[#0b3d1e] border-[#15803d]", dot: "bg-[#15803d]" },
+  completed:   { label: "Completed",   color: "bg-[#e5e7eb] text-[#374151] border-[#9ca3af]", dot: "bg-[#6b7280]" },
   cancelled:   { label: "Cancelled",   color: "bg-[#fcd4d4] text-[#7f1d1d] border-[#dc2626]", dot: "bg-[#dc2626]" },
 };
 
