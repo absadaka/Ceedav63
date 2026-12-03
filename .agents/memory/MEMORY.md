@@ -41,4 +41,4 @@
 - [Starter monthly allowance](starter-job-allowance.md) — permit 30 jobs monthly; further creation requires a paid upgrade, not merely plan selection.
 - [Checkout concurrency](checkout-concurrency.md) — tenant locks do not stop a customer paying on Stripe; account for completion during checkout reuse or replacement.
 - [Express Jobs scope](express-jobs-scope.md) — sole operational Express section; four stages ending at Invoiced; old Express records remain read-only history without stage migration.
-- [Job Card flow gates](job-card-flow-gates.md) — booking intake opens immediately; Send to Technician needs tech+bay; shared auto-quotation; invoice independent of report approval.
+- [Job Card flow gates](job-card-flow-gates.md) — booking intake opens immediately; Send to Technician needs tech+bay; shared auto-quotation; invoice sending needs an approved report.

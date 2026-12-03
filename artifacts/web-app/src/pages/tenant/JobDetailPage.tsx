@@ -47,6 +47,7 @@ import CarBrandLogo from "@/components/CarBrandLogo";
 
 import { getTenantSlug } from "@/lib/tenant";
 import { ReportEntry, CompletionReportPanel } from "@/components/completion-report/CompletionReportDialog";
+import { useJobReport } from "@/lib/completionReport";
 const TENANT = getTenantSlug();
 const API     = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -1101,7 +1102,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ channels: typeof request === "string" ? [] : channelArray(request.channels) }),
-    }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
+    }).then(async r => { if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || "Failed to send invoice"); return r.json(); }),
     onSuccess: (result, request) => {
       qc.invalidateQueries({ queryKey: ["job", id] });
       qc.invalidateQueries({ queryKey: ["invoices"] });
@@ -1111,7 +1112,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
       qc.invalidateQueries({ queryKey: ["message-log"] });
       showSendResult(result);
     },
-    onError: () => toast.error("Failed to send invoice"),
+    onError: (e: Error) => toast.error(e.message || "Failed to send invoice"),
   });
 
   const syncInvoiceMutation = useMutation({
@@ -1202,6 +1203,8 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   });
 
   const jobStatus = (data as any)?.job?.status;
+  // Invoices go out with the approved completion report, so sending waits for approval.
+  const billingReportQ = useJobReport(id ?? "", TENANT, !!id && ["completed", "invoiced", "paid"].includes(jobStatus));
   useEffect(() => {
     if (data?.job.type === "quick_repair") {
       navigate(`/express-jobs/history/${id}?tenant=${encodeURIComponent(TENANT)}`, { replace: true });
@@ -1834,6 +1837,9 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                       );
                     })() : job.status === "completed" ? (() => {
                       const inv = (invoices as any[])[0];
+                      const rStatus = billingReportQ.data?.report?.status;
+                      const reportOk = rStatus ? rStatus === "approved"
+                        : billingReportQ.isSuccess && (!["service_job", "express_job"].includes(job.type) || reportNotes.length > 0);
                       const hasInvoice = !!inv;
                       const isSent = hasInvoice && inv.status !== "draft";
                       return (
@@ -1848,7 +1854,19 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                               <span className="text-xs font-bold">{moveStatusMutation.isPending ? "Updating…" : inv.status === "paid" ? "Move to Invoiced" : "Invoice Sent"}</span>
                             </button>
                           )}
-                          <button
+                          {!reportOk && !isSent ? (
+                            <>
+                              <button
+                                onClick={() => { setActiveTab("report"); setTimeout(() => tabsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); }}
+                                className="w-full h-10 rounded-xl border-2 border-[#161aff] bg-[#161aff] text-white transition-colors flex items-center justify-center gap-2 hover:bg-[#1014cc] hover:border-[#1014cc] hover:shadow-lg hover:scale-[1.03]"
+                                data-testid="button-approve-report-first"
+                              >
+                                <ClipboardCheck className="w-4 h-4" />
+                                <span className="text-xs font-bold">Approve Report First</span>
+                              </button>
+                              <p className="text-[11px] text-muted-foreground leading-snug">The invoice can be sent after the Job Completion Report is approved.</p>
+                            </>
+                          ) : <button
                             onClick={() => {
                               if (hasInvoice) {
                                 setShareChannels({ whatsapp: false, email: false });
@@ -1869,7 +1887,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                             <span className="text-xs font-bold">
                               {createInvoiceMutation.isPending ? "Creating…" : sendInvoiceMutation.isPending ? "Sending…" : isSent ? "Resend Invoice" : hasInvoice ? "Send Invoice" : "Create Invoice"}
                             </span>
-                          </button>
+                          </button>}
                         </div>
                       );
                     })() : job.status === "invoiced" ? (() => {

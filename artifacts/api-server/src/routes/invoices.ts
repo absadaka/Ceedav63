@@ -946,6 +946,18 @@ router.post("/:id/send", async (req, res) => {
 
     if (!inv) return res.status(404).json({ error: "Invoice not found" });
     if (inv.status === "void") return res.status(409).json({ error: "Void invoices cannot be sent" });
+    if (inv.job_id) {
+      // The customer receives the approved completion report with the invoice, so it must be approved first.
+      const { rows: [gate] } = await db.execute(sql`
+        SELECT j.type, r.status AS report_status,
+          EXISTS (SELECT 1 FROM job_notes n WHERE n.tenant_id = ${tenant.id} AND n.job_id = j.id AND n.type = 'report') AS legacy_report
+        FROM jobs j LEFT JOIN job_reports r ON r.tenant_id = j.tenant_id AND r.job_id = j.id
+        WHERE j.tenant_id = ${tenant.id} AND j.id = ${inv.job_id}`) as { rows: { type: string | null; report_status: string | null; legacy_report: boolean }[] };
+      const needsReport = gate && (gate.report_status
+        ? gate.report_status !== "approved"
+        : ["service_job", "express_job"].includes(gate.type ?? "") && !gate.legacy_report);
+      if (needsReport) return res.status(409).json({ error: "Approve the Job Completion Report before sending the invoice.", code: "report_approval_required" });
+    }
     const context = { tenantId: tenant.id, documentType: "invoice" as const, documentId: inv.id };
 
     const [client] = inv.client_id
