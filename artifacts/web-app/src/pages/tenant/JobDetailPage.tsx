@@ -1796,7 +1796,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
             };
             if (isExpressJob) {
               NEXT_ACTION.waiting = data?.checkIn
-                ? {title: "Record Work & Create Invoice", desc: "Add the services and parts used, then write the work summary (AI can draft it). Create Invoice marks the work done and builds the invoice from these items.", btn: "Create Invoice", icon: <Receipt className="w-4 h-4" />}
+                ? {title: "Record Work & Create Invoice", desc: "Add the services and parts used, then write the work summary (AI can draft it from the items). Create Invoice marks the work done and builds the invoice from these items.", btn: "Create Invoice", icon: <Receipt className="w-4 h-4" />}
                 : {title: "Complete Vehicle Check-in", desc: "Complete the vehicle check-in form to start the work.", btn: "Complete Check-in", icon: <ClipboardCheck className="w-4 h-4" />};
               NEXT_ACTION.on_hold = NEXT_ACTION.waiting;
               if (!invoices.length) NEXT_ACTION.completed = {title: "Work Done — Create Invoice", desc: "Check the services, parts and work summary, then create the invoice from these items.", btn: "Create Invoice", icon: <Receipt className="w-4 h-4" />};
@@ -2314,14 +2314,6 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
 
             {/* ── Parts / Diagnosis tab ────────────────────────────────── */}
             <TabsContent value="parts" className="mt-0">
-              {isExpressJob && <div className="space-y-3 mb-4 rounded-lg border p-4">
-                <h3 className="text-sm font-semibold">Work notes</h3>
-                {techNotes.map((entry: TechNote) => <p key={entry.id} className="text-sm whitespace-pre-wrap">{entry.note}</p>)}
-                {isInspectionStage && !isFinance && <>
-                  <Textarea aria-label="Express work note" placeholder="Add an optional note about the work…" value={newNote} onChange={e => setNewNote(e.target.value)} maxLength={5000} />
-                  <Button variant="outline" disabled={!newNote.trim() || addNoteMutation.isPending} onClick={() => addNoteMutation.mutate(newNote.trim())}>Save Note</Button>
-                </>}
-              </div>}
               {isExpressJob && <div id="express-work-items" className="scroll-mt-24" />}
               {isInspectionStage && !isFinance && (
                 <div className="grid grid-cols-2 gap-3 mb-4">
