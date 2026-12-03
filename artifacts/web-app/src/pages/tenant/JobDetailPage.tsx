@@ -1250,17 +1250,18 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
       fetch(`${API}/api/jobs/${id}/status?tenant=${TENANT}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "cancelled", cancellation_note: note.trim() || undefined }),
-      }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
+        body: JSON.stringify({ status: "cancelled", cancellation_note: note.trim() }),
+      }).then(async r => { if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || "Failed to cancel job"); return r.json(); }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["job", id] });
       qc.invalidateQueries({ queryKey: ["jobs"] });
       qc.invalidateQueries({ queryKey: ["jobs-kanban"] });
-      toast.success("Job cancelled");
+      qc.invalidateQueries({ queryKey: ["bookings"] });
+      toast.success(job?.booking_id ? "Job cancelled. The linked booking is now marked Cancelled." : "Job cancelled");
       setCancelOpen(false);
       setCancelNote("");
     },
-    onError: () => toast.error("Failed to cancel job"),
+    onError: (e: Error) => toast.error(e.message || "Failed to cancel job"),
   });
 
   const removePartMutation = useMutation({
@@ -3193,24 +3194,27 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
           <DialogHeader>
             <DialogTitle>Cancel {job.ref}?</DialogTitle>
             <DialogDescription>
-              The job will be marked as cancelled. You can optionally provide a reason.
+              The job will be marked as cancelled{job.booking_id ? " and its booking will turn red as Cancelled" : ""}. A reason is required.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
-            <Label htmlFor="cancel-note">Reason (optional)</Label>
+            <Label htmlFor="cancel-note">Reason <span className="text-destructive">*</span></Label>
             <Textarea
               id="cancel-note"
               placeholder="e.g. Customer requested cancellation…"
               value={cancelNote}
               onChange={e => setCancelNote(e.target.value)}
               rows={3}
+              maxLength={2000}
+              required
+              data-testid="input-cancel-reason"
             />
           </div>
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setCancelOpen(false)}>Back</Button>
             <Button
               variant="destructive"
-              disabled={cancelMutation.isPending}
+              disabled={cancelMutation.isPending || !cancelNote.trim()}
               onClick={() => cancelMutation.mutate(cancelNote)}
             >
               {cancelMutation.isPending ? "Cancelling…" : "Cancel job"}

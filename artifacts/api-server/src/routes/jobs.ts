@@ -961,6 +961,8 @@ router.post("/:id/status", async (req, res) => {
     });
     checkTransition(existing.status, !!existingInvoice);
     const rewinding = isBackwardMove(existing.status, status, existing.type);
+    if (status === "cancelled" && !cancellation_note?.trim())
+      return res.status(400).json({ error: "Enter a reason for cancelling this job.", code: "cancellation_reason_required" });
 
     if (!VALID_STATUSES.includes(status)) {
       return res.status(400).json({ error: `Invalid status. Must be one of: ${VALID_STATUSES.join(", ")}` });
@@ -1035,7 +1037,7 @@ router.post("/:id/status", async (req, res) => {
       }
     }
     if (status === "cancelled") {
-      updates.cancellation_note = cancellation_note ?? null;
+      updates.cancellation_note = cancellation_note!.trim();
     }
 
     // Job Cards are handed over with a signed checklist (payment, condition, keys, customer rating).
@@ -1119,6 +1121,21 @@ router.post("/:id/status", async (req, res) => {
             tenant_id: tenant.id, booking_id: updated.booking_id, type: "status_changed",
             from_status: open.status, to_status: "completed", created_by: changed_by,
             note: "Vehicle delivered on the linked Job Card",
+          });
+        }
+      }
+      if (status === "cancelled" && current.status !== "cancelled" && updated.booking_id) {
+        // Cancelling the Job Card cancels its linked booking, with the same reason.
+        const [open] = await tx.select({ status: bookingsTable.status }).from(bookingsTable)
+          .where(and(eq(bookingsTable.id, updated.booking_id), eq(bookingsTable.tenant_id, tenant.id))).for("update");
+        if (open && !["cancelled", "completed", "no_show"].includes(open.status)) {
+          const reason = cancellation_note!.trim();
+          await tx.update(bookingsTable).set({ status: "cancelled", cancellation_note: reason, updated_at: now })
+            .where(and(eq(bookingsTable.id, updated.booking_id), eq(bookingsTable.tenant_id, tenant.id)));
+          await tx.insert(bookingActivityTable).values({
+            tenant_id: tenant.id, booking_id: updated.booking_id, type: "status_changed",
+            from_status: open.status, to_status: "cancelled", created_by: changed_by,
+            note: `Job Card ${updated.ref} cancelled: ${reason}`,
           });
         }
       }

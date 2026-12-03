@@ -19,7 +19,7 @@
 - [Tenant preview authentication](tenant-preview-auth.md) — protected tenant shell renders in app preview without session, but API returns 401; data-filled UI needs separate verification
 - [Preview live updates](preview-live-updates.md) — healthy HTTP preview can still show stale UI when Vite’s separate HMR port is not proxied
 - [Standalone JSX builds](standalone-jsx-builds.md) — preview-triggered production bundles must explicitly align the JSX transform with the bundled React runtime.
-- [Bookings visual language](bookings-visual-language.md) — CEEDA blue page chrome with cards colored by status (Pending amber, Confirmed green, Checked In blue, Completed deep green); avoid green page theme
+- [Bookings visual language](bookings-visual-language.md) — CEEDA blue page chrome with cards colored by status (Pending amber, Confirmed green, Checked In blue, Completed deep green, Cancelled red); avoid green page theme
 - [Audits and local security patches](local-security-patches.md) — version-based warnings can persist after a verified local fix; keep them visible until upstream publishes a fix
 - [Shell output parsing](shell-output-parsing.md) — normalize callback output line endings before parsing Git objects; verify tag contents before publishing a reference
 - [Slack alert policy](slack-alert-policy.md) — six private, production-only event channels; first anonymous browser visit, not every page view or a verified person
