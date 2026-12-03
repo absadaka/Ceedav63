@@ -21,7 +21,7 @@ describe("inline invoice completion report", () => {
   });
   it("does not leak hidden sections or final comments into customer HTML", () => {
     const html = completionReportEmailHtml({...body,visibility:{comments:false,inspections:false,findings:false,photos:false}}, {}, 1);
-    expect(html).not.toContain("Technician’s Final Comments");
+    expect(html).not.toContain("Work Summary");
     expect(html).not.toContain("alert(1)");
     expect(html).toContain("Replace oil");
   });
@@ -33,7 +33,7 @@ describe("inline invoice completion report", () => {
     const html = completionReportEmailHtml(body, {vehicle:"BMW X5", technician_name:"A & B",job_ref:"JC-1"},1);
     expect(html).toContain("Work Performed");
     expect(html).toContain("Replace oil");
-    expect(html).toContain("Technician’s Final Comments");
+    expect(html).toContain("Work Summary");
     expect(html).toContain("&lt;script&gt;");
     expect(html).toContain("<br>All done");
     expect(html).not.toContain("<script>");

@@ -28,7 +28,7 @@ export async function summarizeReport(body: ReportBody, vehicle: string) {
     model: "gpt-5.6-luna",
     max_completion_tokens: 800,
     messages: [
-      { role: "system", content: "You write the technician's final comments for a vehicle job completion report shown to the customer. Write 2-4 short, plain sentences in first person as the technician. Summarise the work done, anything incomplete and any recommendations. Use only the facts given; do not invent work, parts, prices or measurements. No headings, bullet points or greetings." },
+      { role: "system", content: "You write the work summary for a vehicle job completion report shown to the customer. Write 2-4 short, plain sentences in an impersonal, professional voice about the job and the vehicle (for example \"The job was completed...\", \"The front brake pads were replaced...\"). Never use first person (I, we, my, our) and do not refer to the technician. Summarise the work done, anything incomplete and any recommendations. Use only the facts given; do not invent work, parts, prices or measurements. No headings, bullet points or greetings." },
       { role: "user", content: reportFacts(body, vehicle) },
     ],
   });
