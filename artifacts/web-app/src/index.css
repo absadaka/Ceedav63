@@ -168,3 +168,24 @@
 
 /* Job and vehicle numbers on Job Card / Express cards. Consolas ships with Windows/Office; others fall back to a similar monospace. */
 .font-consolas { font-family: Consolas, "Lucida Console", "Courier New", ui-monospace, monospace; }
+
+/* Express-only accent, including portalled dialogs; resets on route changes.
+   Dark text on vivid orange keeps primary action labels readable. */
+:root:has(.express-theme) {
+  --primary: 21.6471 100% 50%; /* #FF5C00 */
+  --primary-foreground: 20 75% 10%;
+  --ring: 21.6471 100% 50%;
+}
+.express-theme { background-color: #fff8f3; }
+.express-theme [class~="bg-[#f2f3ff]"] { background-color: #fff3eb; }
+.express-theme [class~="to-[#f2f3ff]"] { --tw-gradient-to: #fff3eb; }
+.express-theme [class~="bg-[#161aff]"] { background-color: #ff5c00; color: #2d1000; }
+.express-theme [class~="hover:bg-[#1014cc]"]:hover { background-color: #e65300; }
+.express-theme [class~="bg-blue-50"] { background-color: #fff3eb; }
+.express-theme [class~="border-blue-100"] { border-color: #ffd6bf; }
+.express-theme [class~="text-[#161aff]"] { color: #b34000; }
+.express-theme [class~="border-[#161aff]"] { border-color: #ff5c00; }
+.express-theme [class~="border-[#161aff]/40"] { border-color: #ff5c0066; }
+.express-theme [class~="hover:border-[#161aff]"]:hover,
+.express-theme [class~="hover:border-[#1014cc]"]:hover { border-color: #e65300; }
+.express-theme [class~="hover:bg-[#161aff]/5"]:hover { background-color: #ff5c000d; }
