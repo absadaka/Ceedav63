@@ -5,6 +5,28 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface StorageUploadInput {
+  /** @maxLength 255 */
+  name?: string;
+  /**
+     * @minimum 1
+     * @maximum 10485760
+     */
+  size: number;
+  /**
+     * @minLength 1
+     * @maxLength 127
+     * @pattern ^[a-zA-Z0-9!#$&^_.+-]+/[a-zA-Z0-9!#$&^_.+-]+$
+     */
+  contentType: string;
+}
+
+export interface StorageUploadReservation {
+  uploadURL: string;
+  objectPath: string;
+  metadata: StorageUploadInput;
+}
+
 export interface TeamMemberDetailsInput {
   /**
      * @minLength 1
@@ -538,6 +560,17 @@ export interface JobCheckInInput {
 export interface HealthStatus {
   status: string;
 }
+
+export type ReserveStorageUploadParams = {
+tenant: string;
+};
+
+export type PutReservedStorageUploadParams = {
+/**
+ * @pattern ^[a-f0-9]{64}$
+ */
+token: string;
+};
 
 export type UpdateTeamMemberDetailsParams = {
 tenant?: string;

@@ -9,6 +9,68 @@ import * as zod from 'zod';
 
 
 /**
+ * Requires workshop membership. Reserves declared bytes before issuing a
+ * single-use, five-minute API PUT URL. Per-user and per-workshop minute,
+ * daily and monthly budgets include unused and failed reservations.
+ * Maximum file size is 10 MiB. Upload using the returned URL unchanged.
+ */
+export const ReserveStorageUploadQueryParams = zod.object({
+  "tenant": zod.coerce.string()
+})
+
+export const reserveStorageUploadBodyNameMax = 255;
+
+export const reserveStorageUploadBodySizeMax = 10485760;
+
+export const reserveStorageUploadBodyContentTypeMax = 127;
+
+
+export const reserveStorageUploadBodyContentTypeRegExp = new RegExp('^[a-zA-Z0-9!#$&^_.+-]+/[a-zA-Z0-9!#$&^_.+-]+$');
+
+
+export const ReserveStorageUploadBody = zod.object({
+  "name": zod.string().max(reserveStorageUploadBodyNameMax).optional(),
+  "size": zod.int().min(1).max(reserveStorageUploadBodySizeMax),
+  "contentType": zod.string().min(1).max(reserveStorageUploadBodyContentTypeMax).regex(reserveStorageUploadBodyContentTypeRegExp)
+})
+
+export const reserveStorageUploadResponseMetadataNameMax = 255;
+
+export const reserveStorageUploadResponseMetadataSizeMax = 10485760;
+
+export const reserveStorageUploadResponseMetadataContentTypeMax = 127;
+
+
+export const reserveStorageUploadResponseMetadataContentTypeRegExp = new RegExp('^[a-zA-Z0-9!#$&^_.+-]+/[a-zA-Z0-9!#$&^_.+-]+$');
+
+
+export const ReserveStorageUploadResponse = zod.object({
+  "uploadURL": zod.string(),
+  "objectPath": zod.string(),
+  "metadata": zod.object({
+  "name": zod.string().max(reserveStorageUploadResponseMetadataNameMax).optional(),
+  "size": zod.int().min(1).max(reserveStorageUploadResponseMetadataSizeMax),
+  "contentType": zod.string().min(1).max(reserveStorageUploadResponseMetadataContentTypeMax).regex(reserveStorageUploadResponseMetadataContentTypeRegExp)
+})
+})
+
+
+/**
+ * Send exactly the reserved bytes and Content-Type to this URL.
+ * Token is a single-use capability; no session headers are required.
+ * No file reaches storage until its actual size has been checked.
+ */
+export const putReservedStorageUploadQueryTokenRegExp = new RegExp('^[a-f0-9]{64}$');
+
+
+export const PutReservedStorageUploadQueryParams = zod.object({
+  "token": zod.coerce.string().regex(putReservedStorageUploadQueryTokenRegExp)
+})
+
+export const PutReservedStorageUploadResponse = zod.unknown()
+
+
+/**
  * Owners and Admins can update another member's name, sign-in email and
  * phone. Owner accounts are protected; only an Owner can edit an Admin.
  * Changing email revokes sessions and old recovery links. A pending

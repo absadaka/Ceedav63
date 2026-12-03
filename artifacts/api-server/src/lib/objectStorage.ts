@@ -128,6 +128,21 @@ export class ObjectStorageService {
     });
   }
 
+  /** General uploads never expose a reusable, unbounded cloud PUT capability. */
+  async saveReservedUpload(objectPath: string, bytes: Buffer, contentType: string): Promise<void> {
+    if (bytes.length === 0 || bytes.length > 10 * 1024 * 1024) {
+      throw new Error("Upload exceeds the storage size limit");
+    }
+    const file = this.getObjectEntityReference(objectPath);
+    await file.save(bytes, {
+      resumable: false,
+      contentType,
+      preconditionOpts: { ifGenerationMatch: 0 },
+      timeout: 30_000,
+      metadata: { cacheControl: "private, no-store" },
+    });
+  }
+
   // A reference only: callers must fetch metadata/content to verify existence.
   getObjectEntityReference(objectPath: string): File {
     if (!objectPath.startsWith("/objects/")) {

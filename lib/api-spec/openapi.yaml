@@ -11,6 +11,51 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /storage/uploads/request-url:
+    post:
+      operationId: reserveStorageUpload
+      description: |
+        Requires workshop membership. Reserves declared bytes before issuing a
+        single-use, five-minute API PUT URL. Per-user and per-workshop minute,
+        daily and monthly budgets include unused and failed reservations.
+        Maximum file size is 10 MiB. Upload using the returned URL unchanged.
+      parameters:
+        - { in: query, name: tenant, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StorageUploadInput" }
+      responses:
+        "200":
+          description: Reserved upload
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StorageUploadReservation" }
+        "400": { description: Invalid file metadata }
+        "401": { description: Workshop sign-in required }
+        "429": { description: Upload budget exhausted }
+        "503": { description: Upload reservation unavailable }
+  /storage/uploads/content:
+    put:
+      operationId: putReservedStorageUpload
+      description: |
+        Send exactly the reserved bytes and Content-Type to this URL.
+        Token is a single-use capability; no session headers are required.
+        No file reaches storage until its actual size has been checked.
+      parameters:
+        - { in: query, name: token, required: true, schema: { type: string, pattern: "^[a-f0-9]{64}$" } }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "200": { description: Uploaded }
+        "400": { description: Size or type mismatch }
+        "403": { description: "Invalid, expired or used capability" }
+        "413": { description: Actual bytes exceed reservation }
+        "503": { description: Upload temporarily unavailable }
   /team/{userId}/details:
     patch:
       operationId: updateTeamMemberDetails
@@ -878,6 +923,20 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    StorageUploadInput:
+      type: object
+      required: [size, contentType]
+      properties:
+        name: { type: string, maxLength: 255 }
+        size: { type: integer, minimum: 1, maximum: 10485760 }
+        contentType: { type: string, minLength: 1, maxLength: 127, pattern: '^[a-zA-Z0-9!#$&^_.+-]+/[a-zA-Z0-9!#$&^_.+-]+$' }
+    StorageUploadReservation:
+      type: object
+      required: [uploadURL, objectPath, metadata]
+      properties:
+        uploadURL: { type: string }
+        objectPath: { type: string }
+        metadata: { $ref: "#/components/schemas/StorageUploadInput" }
     TeamMemberDetailsInput:
       type: object
       additionalProperties: false

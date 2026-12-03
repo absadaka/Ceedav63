@@ -78,10 +78,12 @@ import type {
   PreviewCompletionReportParams,
   PricingContent,
   ProfessionalUpgradeInput,
+  PutReservedStorageUploadParams,
   ReadReportEvidenceParams,
   ReserveReportEvidence200,
   ReserveReportEvidenceBody,
   ReserveReportEvidenceParams,
+  ReserveStorageUploadParams,
   SaveCompletionReport200,
   SaveCompletionReportBody,
   SaveCompletionReportParams,
@@ -89,6 +91,8 @@ import type {
   ShareCompletionReportBody,
   ShareCompletionReportParams,
   StartProfessionalUpgrade200,
+  StorageUploadInput,
+  StorageUploadReservation,
   TeamMemberDetailsInput,
   TeamMemberDetailsResult,
   UpdateJobDetailsParams,
@@ -123,6 +127,197 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getReserveStorageUploadUrl = (params: ReserveStorageUploadParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/storage/uploads/request-url?${stringifiedParams}` : `/api/storage/uploads/request-url`
+}
+
+/**
+ * Requires workshop membership. Reserves declared bytes before issuing a
+ * single-use, five-minute API PUT URL. Per-user and per-workshop minute,
+ * daily and monthly budgets include unused and failed reservations.
+ * Maximum file size is 10 MiB. Upload using the returned URL unchanged.
+ */
+export const reserveStorageUpload = async (storageUploadInput: StorageUploadInput,
+    params: ReserveStorageUploadParams, options?: Parameters<typeof customFetch>[1]): Promise<StorageUploadReservation> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<StorageUploadReservation>(getReserveStorageUploadUrl(params),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(storageUploadInput)
+  }
+);}
+
+
+
+
+
+export const getReserveStorageUploadMutationKey = () => ['reserveStorageUpload'] as const;
+
+export const getReserveStorageUploadMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reserveStorageUpload>>, TError,ReserveStorageUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reserveStorageUpload>>, TError,ReserveStorageUploadMutationVariables, TContext> => {
+
+const mutationKey = getReserveStorageUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reserveStorageUpload>>, ReserveStorageUploadMutationVariables> = (props) => {
+          const {data,params} = props ?? {};
+
+          return  reserveStorageUpload(data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReserveStorageUploadMutationResult = NonNullable<Awaited<ReturnType<typeof reserveStorageUpload>>>
+    export type ReserveStorageUploadMutationBody = BodyType<StorageUploadInput>
+    export type ReserveStorageUploadMutationError = ErrorType<void>
+    export type ReserveStorageUploadMutationVariables = {data: BodyType<StorageUploadInput>;params: ReserveStorageUploadParams}
+
+    export const useReserveStorageUpload = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reserveStorageUpload>>, TError,ReserveStorageUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof reserveStorageUpload>>,
+        TError,
+        ReserveStorageUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReserveStorageUploadMutationOptions(options));
+    }
+
+export const getPutReservedStorageUploadUrl = (params: PutReservedStorageUploadParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/storage/uploads/content?${stringifiedParams}` : `/api/storage/uploads/content`
+}
+
+/**
+ * Send exactly the reserved bytes and Content-Type to this URL.
+ * Token is a single-use capability; no session headers are required.
+ * No file reaches storage until its actual size has been checked.
+ */
+export const putReservedStorageUpload = async (putReservedStorageUploadBody: Blob,
+    params: PutReservedStorageUploadParams, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<void>(getPutReservedStorageUploadUrl(params),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/octet-stream', ...getHeaders(options?.headers) },
+    body: putReservedStorageUploadBody
+  }
+);}
+
+
+
+
+
+export const getPutReservedStorageUploadMutationKey = () => ['putReservedStorageUpload'] as const;
+
+export const getPutReservedStorageUploadMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putReservedStorageUpload>>, TError,PutReservedStorageUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof putReservedStorageUpload>>, TError,PutReservedStorageUploadMutationVariables, TContext> => {
+
+const mutationKey = getPutReservedStorageUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof putReservedStorageUpload>>, PutReservedStorageUploadMutationVariables> = (props) => {
+          const {data,params} = props ?? {};
+
+          return  putReservedStorageUpload(data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PutReservedStorageUploadMutationResult = NonNullable<Awaited<ReturnType<typeof putReservedStorageUpload>>>
+    export type PutReservedStorageUploadMutationBody = BodyType<Blob>
+    export type PutReservedStorageUploadMutationError = ErrorType<void>
+    export type PutReservedStorageUploadMutationVariables = {data: BodyType<Blob>;params: PutReservedStorageUploadParams}
+
+    export const usePutReservedStorageUpload = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putReservedStorageUpload>>, TError,PutReservedStorageUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof putReservedStorageUpload>>,
+        TError,
+        PutReservedStorageUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPutReservedStorageUploadMutationOptions(options));
+    }
 
 export const getUpdateTeamMemberDetailsUrl = (userId: string,
     params?: UpdateTeamMemberDetailsParams,) => {
