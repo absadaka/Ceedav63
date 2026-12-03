@@ -3,33 +3,40 @@ import { Readable } from "stream";
 import { z } from "zod";
 import { ObjectStorageService, ObjectNotFoundError } from "../lib/objectStorage";
 import type { AuthRequest } from "../middleware/requireTenant";
+import { MAX_UPLOAD_BYTES, reserveUpload, UploadLimitError } from "../lib/uploadBudget.js";
 
 const router: IRouter = Router();
 const objectStorageService = new ObjectStorageService();
 
 const RequestUploadUrlBody = z.object({
-  name: z.string().optional(),
-  size: z.number().optional(),
-  contentType: z.string().optional(),
+  name: z.string().max(255).optional(),
+  size: z.number().int().min(1).max(MAX_UPLOAD_BYTES),
+  contentType: z.string().min(1).max(127).regex(/^[a-zA-Z0-9!#$&^_.+-]+\/[a-zA-Z0-9!#$&^_.+-]+$/).transform(value => value.toLowerCase()),
 });
 
 router.post("/storage/uploads/request-url", async (req: Request, res: Response) => {
+  const user = (req as AuthRequest).user;
+  if (!user?.id || !user.tenantId) return res.status(401).json({ error: "Not authenticated." });
   const parsed = RequestUploadUrlBody.safeParse(req.body ?? {});
   if (!parsed.success) {
     return res.status(400).json({ error: "Invalid request body" });
   }
 
   try {
-    const uploadURL = await objectStorageService.getObjectEntityUploadURL();
-    const objectPath = objectStorageService.normalizeObjectEntityPath(uploadURL);
+    const { token, objectPath } = await reserveUpload(user.tenantId, user.id, parsed.data.size, parsed.data.contentType);
+    const uploadURL = `/api/storage/uploads/content?token=${token}`;
+    res.setHeader("Cache-Control", "no-store");
     return res.json({
       uploadURL,
       objectPath,
       metadata: parsed.data,
     });
   } catch (error) {
-    console.error("storage/uploads/request-url", error);
-    return res.status(500).json({ error: "Failed to generate upload URL" });
+    if (error instanceof UploadLimitError) {
+      res.setHeader("Retry-After", "60");
+      return res.status(429).json({ error: error.message });
+    }
+    return res.status(503).json({ error: "Failed to prepare upload. Please try again later." });
   }
 });
 

@@ -149,7 +149,7 @@ export default function BusinessPage() {
         body: JSON.stringify({ name: file.name, size: file.size, contentType: file.type }),
       });
       if (!r1.ok) throw new Error("Failed to prepare upload");
-      const { uploadURL } = await r1.json();
+      const { uploadURL, objectPath } = await r1.json();
 
       // 2. Upload the file directly
       const r2 = await fetch(uploadURL, {
@@ -163,7 +163,7 @@ export default function BusinessPage() {
       const r3 = await fetch(`${API}/api/settings/logo?tenant=${TENANT}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ logoPath: uploadURL }),
+        body: JSON.stringify({ logoPath: objectPath }),
       });
       const d3 = await r3.json();
       if (!r3.ok) throw new Error(d3.error ?? "Failed to save logo");

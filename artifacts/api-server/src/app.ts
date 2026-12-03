@@ -14,6 +14,7 @@ import pinoHttp from "pino-http";
 import { logger } from "./lib/logger.js";
 import { tenantMiddleware } from "./middleware/requireTenant.js";
 import { adminBlogRouter, publicBlogRouter } from "./routes/blog";
+import { storageUploadRouter } from "./routes/storageUpload.js";
 
 const app: Express = express();
 
@@ -36,6 +37,7 @@ app.use(pinoHttp({
 }));
 
 // Raw body for Stripe webhook
+app.use("/api", storageUploadRouter);
 app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), handleStripeWebhook);
 
 app.use("/api/admin/blog", express.json({ limit: "4mb" }));

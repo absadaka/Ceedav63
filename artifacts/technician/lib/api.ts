@@ -339,23 +339,25 @@ export async function uploadAsset(
   uri: string,
   contentType: string,
 ): Promise<string> {
-  // Step 1 — request presigned URL
-  const res = await apiFetch<{ uploadURL: string; objectPath: string }>(
-    "/storage/uploads/request-url",
-    {
-      method: "POST",
-      body: JSON.stringify({ contentType }),
-    },
-  );
-
-  // Step 2 — fetch the local file bytes and PUT to GCS
+  // Read the file first so the server can reserve its exact size.
   const fileRes = await fetch(uri);
   if (!fileRes.ok) {
     throw new Error(`Couldn't read file (${fileRes.status})`);
   }
   const blob = await fileRes.blob();
+  // Step 1 — request a single-use upload URL
+  const res = await apiFetch<{ uploadURL: string; objectPath: string }>(
+    "/storage/uploads/request-url",
+    {
+      method: "POST",
+      body: JSON.stringify({ contentType, size: blob.size }),
+    },
+  );
 
-  const putRes = await fetch(res.uploadURL, {
+  // Native fetch needs an absolute URL; web can use the same resolved API origin.
+  const uploadUrl = API_BASE.startsWith("https://")
+    ? new URL(res.uploadURL, API_BASE).toString() : res.uploadURL;
+  const putRes = await fetch(uploadUrl, {
     method: "PUT",
     headers: { "Content-Type": contentType },
     body: blob,
