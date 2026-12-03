@@ -1579,6 +1579,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
               </div>
             </div>
 
+            {job.type !== "service_job" && <>
             <div className="w-px bg-border mx-4 hidden sm:block" />
 
             {/* EST. COMPLETION — static */}
@@ -1596,6 +1597,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                 </p>
               </div>
             </div>
+            </>}
 
           </div>
         </div>
@@ -2180,7 +2182,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
               </div>
               )}
 
-              {/* VIN / Mileage / Bay / Est. Completion / Technician — read-only with Edit button */}
+              {/* Vehicle and job details — read-only with Edit button */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Vehicle & Job Details</p>
@@ -2205,7 +2207,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   </Button>
                   )}
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                <div className={cn("grid grid-cols-2 gap-3", job.type === "service_job" ? "sm:grid-cols-4" : "sm:grid-cols-5")}>
                   <div className={cn("border rounded-lg bg-background p-3 space-y-1.5", needsVin && "border-red-300 bg-red-50/50")}>
                     <p className={cn("text-[10px] font-semibold uppercase tracking-wide", needsVin ? "text-red-600" : "text-muted-foreground")}>VIN{needsVin ? " *" : ""}</p>
                     <p className={cn("text-sm font-semibold truncate", job.vin ? "text-foreground" : "text-muted-foreground/50 italic")}>{job.vin || "Not set"}</p>
@@ -2220,7 +2222,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                     <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Bay</p>
                     <p className={cn("text-sm font-semibold", job.bay ? "text-foreground" : "text-muted-foreground/50 italic")}>{job.bay || "Not set"}</p>
                   </div>}
-                  <div className="border border-border rounded-lg bg-background p-3 space-y-1.5">
+                  {job.type !== "service_job" && <div className="border border-border rounded-lg bg-background p-3 space-y-1.5">
                     <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Est. Completion</p>
                     <p className={cn("text-sm font-semibold", job.scheduled_date ? "text-foreground" : "text-muted-foreground/50 italic")}>
                       {job.scheduled_date ? (() => {
@@ -2231,7 +2233,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                           : fmtDate(job.scheduled_date);
                       })() : "Not set"}
                     </p>
-                  </div>
+                  </div>}
                   {job.status !== "new" && <div className={cn("border rounded-lg bg-background p-3 space-y-1.5", needsAssignment && "border-red-300 bg-red-50/50")}>
                     <p className={cn("text-[10px] font-semibold uppercase tracking-wide", needsAssignment ? "text-red-600" : "text-muted-foreground")}>Technician{needsAssignment ? " *" : ""}</p>
                     <p className={cn("text-sm font-semibold", job.technician_name ? "text-foreground" : "text-muted-foreground/50 italic")}>{job.technician_name || "Not assigned"}</p>
@@ -2930,7 +2932,9 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
           <DialogHeader>
             <DialogTitle>Edit Vehicle & Job Details</DialogTitle>
             <DialogDescription>
-              Update mileage, bay number, estimated completion and technician assignment.
+              {job.type === "service_job"
+                ? "Update mileage, bay number and technician assignment."
+                : "Update mileage, bay number, estimated completion and technician assignment."}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
@@ -2970,7 +2974,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
               <MileageOverrideFields id="edit-mileage" enabled={mileageOverride} reason={mileageOverrideReason}
                 onEnabledChange={setMileageOverride} onReasonChange={setMileageOverrideReason} />
             )}
-            <div className="space-y-1.5">
+            {job.type !== "service_job" && <div className="space-y-1.5">
               <Label>Estimated Completion</Label>
               <Select
                 value={detailsForm.estCompletion}
@@ -2992,7 +2996,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   <SelectItem value="604800000">1 week</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
+            </div>}
             {job.status !== "new" && <div className="space-y-1.5">
               <Label>Technician</Label>
               <Select
@@ -3035,7 +3039,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   if (bayTrimmed !== (job.bay ?? "")) jobPatch.bay = bayTrimmed;
                   const techVal = detailsForm.technician === "__none" ? null : detailsForm.technician;
                   if (techVal !== job.technician_id) jobPatch.technician_id = techVal;
-                  if (detailsForm.estCompletion !== "__none") {
+                  if (job.type !== "service_job" && detailsForm.estCompletion !== "__none") {
                     const ms = parseInt(detailsForm.estCompletion, 10);
                     if (!isNaN(ms)) {
                       jobPatch.scheduled_date = new Date(Date.now() + ms).toISOString();
