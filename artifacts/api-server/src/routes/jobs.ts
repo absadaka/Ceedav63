@@ -22,6 +22,7 @@ import jobCheckInsRouter from "./jobCheckIns.js";
 import { parseCheckIn } from "../lib/jobCheckIn.js";
 import { checkInvoiceNeedsSync } from "../services/invoiceSync.js";
 import { JobDeliveryBlocked, requirePaidDeliveryInvoice } from "../lib/jobDeliveryPolicy.js";
+import { HandoverError, parseHandover, parseHandoverInput, saveHandoverSignature, type HandoverRecord } from "../lib/jobHandover.js";
 import { approvalChanges, quotationItemsMatch, QuotationRevisionError, withJobQuoteRevision } from "../services/quotationRevision.js";
 import { UpdateJobStageBody, UpdateJobDetailsBody, DispatchApprovedJobWorkParams } from "@workspace/api-zod";
 import { applyJobMileage, MileageError } from "../lib/jobMileage.js";
@@ -32,6 +33,29 @@ import { getWorkDispatch, workDispatchNote } from "../lib/workDispatch.js";
 const router = Router();
 router.use(jobComebacksRouter);
 router.use("/:id/check-in", jobCheckInsRouter);
+
+// Customer's delivery handover signature (private image, this workshop only).
+router.get("/:id/handover/signature", async (req: AuthRequest, res) => {
+  try {
+    const actor = req.user;
+    if (!actor) return res.status(401).json({ error: "Sign in to continue" });
+    if (actor.role === "technician") return res.status(403).json({ error: "Access denied" });
+    if (!/^[0-9a-f-]{36}$/i.test(String(req.params.id))) return res.status(400).json({ error: "Invalid job" });
+    const [row] = await db.select({ note: jobNotesTable.note }).from(jobNotesTable).where(and(
+      eq(jobNotesTable.job_id, String(req.params.id)), eq(jobNotesTable.tenant_id, actor.tenantId), eq(jobNotesTable.type, "delivery_handover"))).limit(1);
+    const record = parseHandover(row?.note);
+    if (!record) return res.status(404).json({ error: "Signature not found" });
+    const file = await objectStorageService.getObjectEntityFile(record.signature);
+    const response = await objectStorageService.downloadObject(file);
+    res.setHeader("Content-Type", "image/png");
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    return res.send(Buffer.from(await response.arrayBuffer()));
+  } catch (error) {
+    req.log.warn({ err: error }, "Could not load handover signature");
+    return res.status(404).json({ error: "Signature unavailable" });
+  }
+});
 const objectStorageService = new ObjectStorageService();
 
 /* ─── helpers ─────────────────────────────────────────────────────────────── */
@@ -482,8 +506,9 @@ router.get("/:id", async (req, res) => {
       inspectionTechNote: (inspectionJob as any[])[0]?.technician_note ?? null,
       inspectionRef:      (inspectionJob as any[])[0]?.ref ?? null,
       checkIn: parseCheckIn(notes.find(note => note.type === "check_in")?.note),
+      handover: (() => { const h = parseHandover(notes.find(note => note.type === "delivery_handover")?.note); return h && { ...h, signature: undefined }; })(),
       comebackLinks: notes.filter(note => note.type === "comeback_link").map(note => parseComebackLink(note.note)).filter(Boolean),
-      techNotes: normalizedNotes.filter(note => !["report", "check_in", "quotation_revision", "comeback_link"].includes(note.type)),
+      techNotes: normalizedNotes.filter(note => !["report", "check_in", "quotation_revision", "comeback_link", "delivery_handover"].includes(note.type)),
       reportNotes: normalizedNotes.filter(note => note.type === "report"),
       invoices: await (async () => {
         const invRows = await db
@@ -1013,6 +1038,24 @@ router.post("/:id/status", async (req, res) => {
       updates.cancellation_note = cancellation_note ?? null;
     }
 
+    // Job Cards are handed over with a signed checklist (payment, condition, keys, customer rating).
+    let handover: HandoverRecord | null = null;
+    if (existing.type === "service_job" && status === "delivered" && existing.status !== "delivered") {
+      const input = parseHandoverInput(req.body?.handover);
+      const [invoice] = await db.select({ status: invoicesTable.status }).from(invoicesTable)
+        .where(and(eq(invoicesTable.job_id, existing.id), eq(invoicesTable.tenant_id, tenant.id)))
+        .orderBy(desc(invoicesTable.created_at), desc(invoicesTable.id)).limit(1);
+      requirePaidDeliveryInvoice(invoice);
+      let signature: string;
+      try { signature = await saveHandoverSignature(objectStorageService, input.signature, tenant.id); }
+      catch (e) { req.log.error({ err: e }, "Could not store handover signature"); return res.status(503).json({ error: "The signature could not be saved. Please retry; the vehicle has not been marked delivered." }); }
+      handover = {
+        version: 1, customerPaid: true, conditionConfirmed: true, keysReturned: true,
+        rating: input.rating, feedback: input.feedback, signature,
+        recordedAt: now.toISOString(), recordedBy: actor.id, recordedByName: actor.name ?? null,
+      };
+    }
+
     const job = await db.transaction(async tx => {
       const [current] = await tx.select().from(jobsTable)
         .where(and(eq(jobsTable.id, existing.id), eq(jobsTable.tenant_id, tenant.id))).for("update");
@@ -1062,8 +1105,9 @@ router.post("/:id/status", async (req, res) => {
         .where(and(eq(jobsTable.id, req.params.id), eq(jobsTable.tenant_id, tenant.id))).returning();
       await tx.insert(jobStatusHistoryTable).values({
         job_id: updated.id, tenant_id: tenant.id, from_status: current.status as any,
-        to_status: status, note: force_start ? `Force Start Work by ${actor.name}: ${note!.trim()}` : note?.trim() ?? null, changed_by,
+        to_status: status, note: force_start ? `Force Start Work by ${actor.name}: ${note!.trim()}` : handover ? `Vehicle handed over; customer signed (rating ${handover.rating}/5).` : note?.trim() ?? null, changed_by,
       });
+      if (handover) await tx.insert(jobNotesTable).values({ job_id: updated.id, tenant_id: tenant.id, type: "delivery_handover", note: JSON.stringify(handover), media: [], created_by: changed_by });
       return updated;
     });
 
@@ -1133,6 +1177,7 @@ router.post("/:id/status", async (req, res) => {
     if (err instanceof JobTransitionBlocked) return res.status(err.status).json({ error: err.message, code: err.code });
     if (err instanceof QuotationRevisionError) return res.status(err.status).json({ error: err.message, code: "quotation_reapproval_required" });
     if (err instanceof JobDeliveryBlocked) return res.status(409).json({ error: err.message, code: err.code });
+    if (err instanceof HandoverError) return res.status(400).json({ error: err.message, code: err.code });
     console.error("POST /jobs/:id/status", err);
     return res.status(500).json({ error: "Internal server error" });
   }

@@ -48,6 +48,7 @@ import CarBrandLogo from "@/components/CarBrandLogo";
 import { getTenantSlug } from "@/lib/tenant";
 import { ReportEntry, CompletionReportPanel } from "@/components/completion-report/CompletionReportDialog";
 import { useJobReport } from "@/lib/completionReport";
+import { DeliveryHandoverDialog, DeliveryHandoverRecord, type HandoverPayload } from "@/components/delivery/DeliveryHandover";
 const TENANT = getTenantSlug();
 const API     = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -220,6 +221,7 @@ function NoteMediaGallery({ media }: { media?: NoteMedia[] | null }) {
 
 interface DetailData {
   checkIn?: unknown;
+  handover?: { rating: number; feedback: string; recordedAt: string; recordedByName: string | null } | null;
   comebackLinks?: Array<{ direction: string; jobId: string; ref: string; reason: string }>;
   job: JobDetail;
   statusHistory: StatusHistoryEntry[];
@@ -795,6 +797,7 @@ interface JobDetailPageProps {
 export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabel = "Job Cards" }: JobDetailPageProps) {
   const isExpressJob = moduleType === "express_job";
   const { id } = useParams<{ id: string }>();
+  const [handoverOpen, setHandoverOpen] = useState(false);
   const [, navigate] = useLocation();
   const qc = useQueryClient();
   const distanceUnit = useDistanceUnit();
@@ -997,7 +1000,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   };
 
   const moveStatusMutation = useMutation({
-    mutationFn: async (request: string | { status: string; note: string; confirmed: true; expected_status: string }) => {
+    mutationFn: async (request: string | { status: string; note: string; confirmed: true; expected_status: string } | { status: "delivered"; expected_status: string; handover: HandoverPayload }) => {
       const targetStatus = typeof request === "string" ? request : request.status;
       if (job?.type === "service_job" && (targetStatus === "delivered" || targetStatus === "paid")) {
         const latestInvoice = await checkCurrentInvoice(invoices[0].id);
@@ -1015,6 +1018,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
       return { targetStatus, data: await r.json() };
     },
     onSuccess: ({ targetStatus }) => {
+      if (targetStatus === "delivered") setHandoverOpen(false);
       const sentToTechnician = job?.type === "service_job" && job.status === "waiting" && targetStatus === "on_hold";
       setBackwardTarget(null);
       setBackwardReason("");
@@ -1645,6 +1649,16 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
           ) : <p className="text-sm text-blue-900">Ask an Owner or Admin to reopen as a comeback.</p>}
         </div>
       )}
+      {job.status === "delivered" && data.handover && (
+        <DeliveryHandoverRecord jobId={job.id} record={data.handover} showSignature={getSession()?.role !== "technician"} />
+      )}
+      <DeliveryHandoverDialog
+        open={handoverOpen}
+        invoicePaid={(invoices as any[])[0]?.status === "paid"}
+        pending={moveStatusMutation.isPending}
+        onClose={() => setHandoverOpen(false)}
+        onSubmit={handover => moveStatusMutation.mutate({ status: "delivered", expected_status: job.status, handover })}
+      />
       {data.comebackLinks?.map(link => (
         <div key={link.jobId} className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm">
           <button className="font-semibold text-blue-800 underline" onClick={() => navigate(`/jobs/${link.jobId}`)}>
@@ -1910,7 +1924,8 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                           )}
                           <button
                             onClick={() => {
-                              moveStatus("delivered");
+                              if (job.type === "service_job") setHandoverOpen(true);
+                              else moveStatus("delivered");
                             }}
                             disabled={!invPaid || moveStatusMutation.isPending}
                             title={invPaid ? "Hand over the vehicle to the customer" : "Waiting for the invoice to be paid"}
