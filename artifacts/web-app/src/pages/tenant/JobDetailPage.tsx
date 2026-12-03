@@ -1,5 +1,6 @@
 import { JobWorkTimer } from "@/components/JobWorkTimer";
 import { WorkDispatchButton } from "@/components/WorkDispatchButton";
+import { ExpressWorkSummary } from "@/components/ExpressWorkSummary";
 import {
   ArrowLeft, Wrench, User, Car as CarIcon, Clock, AlertTriangle, Plus,
   ChevronRight, Timer, Package, Camera, History, CheckCircle2,
@@ -221,6 +222,7 @@ function NoteMediaGallery({ media }: { media?: NoteMedia[] | null }) {
 
 interface DetailData {
   checkIn?: unknown;
+  workSummary?: string | null;
   handover?: { rating: number; feedback: string; recordedAt: string; recordedByName: string | null } | null;
   comebackLinks?: Array<{ direction: string; jobId: string; ref: string; reason: string }>;
   job: JobDetail;
@@ -1105,6 +1107,44 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
     onError: () => toast.error("Failed to create invoice"),
   });
 
+  // Express: Create Invoice completes the work (if needed) and invoices the recorded work items.
+  const expressInvoiceMutation = useMutation({
+    mutationFn: async () => {
+      if (data?.job && ["waiting", "on_hold"].includes(data.job.status)) {
+        const r = await fetch(`${API}/api/jobs/${id}/status?tenant=${TENANT}`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: "completed", expected_status: data.job.status }),
+        });
+        if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || "Could not complete the job");
+      }
+      const r = await fetch(`${API}/api/invoices/from-job/${id}?tenant=${TENANT}`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}),
+      });
+      const result = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(result?.error || "Failed to create invoice");
+      return result;
+    },
+    onSuccess: (result) => {
+      qc.invalidateQueries({ queryKey: ["job", id] });
+      qc.invalidateQueries({ queryKey: ["invoices"] });
+      qc.invalidateQueries({ queryKey: ["jobs-kanban"] });
+      setActiveTab("invoices");
+      toast.success(`Work Done. Invoice ${result.invoice?.ref ?? ""} created`);
+    },
+    onError: (e: Error) => { qc.invalidateQueries({ queryKey: ["job", id] }); toast.error(e.message); },
+  });
+  const startExpressInvoice = () => {
+    const hasItems = !!data && ((data as any).parts?.length ?? 0) > 0;
+    if (!hasItems || !data?.workSummary?.trim()) {
+      setActiveTab("parts");
+      setTimeout(() => document.getElementById(hasItems ? "express-work-summary" : "express-work-items")
+        ?.scrollIntoView({ behavior: "smooth", block: "center" }), 80);
+      toast.info(hasItems ? "Write and save the work summary, then create the invoice." : "Add the services and parts used, then the work summary.");
+      return;
+    }
+    expressInvoiceMutation.mutate();
+  };
+
   const sendInvoiceMutation = useMutation({
     mutationFn: (request: string | { invoiceId: string; channels: { whatsapp: boolean; email: boolean } }) => fetch(`${API}/api/invoices/${typeof request === "string" ? request : request.invoiceId}/send?tenant=${TENANT}`, {
       method: "POST",
@@ -1211,6 +1251,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   });
 
   const jobStatus = (data as any)?.job?.status;
+  const hasCheckIn = !!data?.checkIn;
   // Job Card invoices require an approved report; Express invoices stand alone.
   const billingReportQ = useJobReport(id ?? "", TENANT, !isExpressJob && !!id && ["completed", "invoiced", "paid"].includes(jobStatus));
   useEffect(() => {
@@ -1238,6 +1279,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
       setActiveTab(technicianTab);
       return;
     }
+    if (isExpressJob && ["waiting", "on_hold"].includes(jobStatus) && hasCheckIn) { setActiveTab("parts"); return; }
     const statusTabMap: Record<string, string> = {
       new: "work", waiting: "work",
       on_hold: "parts", qc: "cost",
@@ -1247,7 +1289,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
     };
     const target = statusTabMap[jobStatus] ?? "work";
     setActiveTab(target);
-  }, [jobStatus, isTechnician, isExpressJob]);
+  }, [jobStatus, isTechnician, isExpressJob, hasCheckIn]);
 
   const cancelMutation = useMutation({
     mutationFn: (note: string) =>
@@ -1753,8 +1795,11 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
               delivered:     { title: "Vehicle Delivered",               desc: "The vehicle has been handed over to the customer. The job card is completed.",                                    btn: "",                      icon: <CheckCircle2 className="w-4 h-4" /> },
             };
             if (isExpressJob) {
-              NEXT_ACTION.waiting = {title: data?.checkIn ? "Record Work & Complete Job" : "Complete Vehicle Check-in", desc: "Complete check-in, then record services, parts and notes. Complete the job when finished; the work items will be used directly for the invoice.", btn: "Complete Job", icon: <ClipboardCheck className="w-4 h-4" />};
+              NEXT_ACTION.waiting = data?.checkIn
+                ? {title: "Record Work & Create Invoice", desc: "Add the services and parts used, then write the work summary (AI can draft it). Create Invoice marks the work done and builds the invoice from these items.", btn: "Create Invoice", icon: <Receipt className="w-4 h-4" />}
+                : {title: "Complete Vehicle Check-in", desc: "Complete the vehicle check-in form to start the work.", btn: "Complete Check-in", icon: <ClipboardCheck className="w-4 h-4" />};
               NEXT_ACTION.on_hold = NEXT_ACTION.waiting;
+              if (!invoices.length) NEXT_ACTION.completed = {title: "Work Done — Create Invoice", desc: "Check the services, parts and work summary, then create the invoice from these items.", btn: "Create Invoice", icon: <Receipt className="w-4 h-4" />};
               NEXT_ACTION.invoiced = {title:"Work Done — Invoice & Payment",desc:"Collect payment, then deliver the vehicle with keys returned, customer rating and signature.",btn:"Deliver the Vehicle",icon:<Truck className="w-4 h-4" />};
               NEXT_ACTION.paid = NEXT_ACTION.invoiced;
             }
@@ -1796,8 +1841,11 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   <div className="flex flex-col gap-2 shrink-0 w-44">
                     {isExpressJob && job.status === "waiting" && !data?.checkIn ? (
                       <Button onClick={() => setCheckInOpen(true)}>Complete Check-in</Button>
-                    ) : isExpressJob && ["waiting", "on_hold"].includes(job.status) ? (
-                      <Button disabled={moveStatusMutation.isPending || !parts.length} onClick={() => moveStatus("completed")}>Complete Job</Button>
+                    ) : isExpressJob && (["waiting", "on_hold"].includes(job.status) || job.status === "completed" && !invoices.length) ? (
+                      <Button disabled={expressInvoiceMutation.isPending} onClick={startExpressInvoice} data-testid="button-express-create-invoice">
+                        {expressInvoiceMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Receipt className="w-4 h-4 mr-1" />}
+                        {expressInvoiceMutation.isPending ? "Creating…" : "Create Invoice"}
+                      </Button>
                     ) : isExpressJob && ["completed", "invoiced", "paid"].includes(job.status) && invoices[0]?.status === "paid" ? (
                       <Button onClick={() => setHandoverOpen(true)}>Deliver the Vehicle</Button>
                     ) : isExpressJob && ["invoiced", "paid"].includes(job.status) ? (
@@ -1897,7 +1945,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                                 setShareChannels({ whatsapp: false, email: false });
                                 setShowShareInvoice(true);
                               } else {
-                                createInvoiceMutation.mutate();
+                                isExpressJob ? startExpressInvoice() : createInvoiceMutation.mutate();
                               }
                             }}
                             disabled={createInvoiceMutation.isPending || sendInvoiceMutation.isPending}
@@ -2274,6 +2322,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   <Button variant="outline" disabled={!newNote.trim() || addNoteMutation.isPending} onClick={() => addNoteMutation.mutate(newNote.trim())}>Save Note</Button>
                 </>}
               </div>}
+              {isExpressJob && <div id="express-work-items" className="scroll-mt-24" />}
               {isInspectionStage && !isFinance && (
                 <div className="grid grid-cols-2 gap-3 mb-4">
                   <button
@@ -2468,6 +2517,10 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                 </div>
               )}
 
+              {isExpressJob && !!data.checkIn && (
+                <ExpressWorkSummary jobId={job.id} tenant={TENANT} saved={data.workSummary ?? null} hasItems={parts.length > 0}
+                  editable={!isFinance && ["waiting", "on_hold", "completed"].includes(job.status) && !invoices.length} />
+              )}
             </TabsContent>
 
             {/* ── Inspection tab (service jobs linked to an inspection) ── */}
@@ -2678,7 +2731,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                       size="sm"
                       className="h-7 text-xs gap-1"
                       disabled={createInvoiceMutation.isPending}
-                      onClick={() => createInvoiceMutation.mutate()}
+                      onClick={() => isExpressJob ? startExpressInvoice() : createInvoiceMutation.mutate()}
                     >
                       <Plus className="w-3 h-3" />
                       {createInvoiceMutation.isPending ? "Creating…" : "Create Invoice"}

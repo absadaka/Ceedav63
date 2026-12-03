@@ -67,7 +67,17 @@ try {
     status:"waiting",expected_status:"completed",confirmed:true,note:"Fixture owner correction",
   }).expect(200);
   await call("post",`/jobs/${job.id}/status`).send({status:"completed",expected_status:"waiting"}).expect(200);
+  const missing=await call("post",`/invoices/from-job/${job.id}`).send({}).expect(409);
+  assert.equal(missing.body.code,"work_summary_required");
+  await call("put",`/jobs/${job.id}/work-summary`).send({summary:""}).expect(400);
+  await call("put",`/jobs/${job.id}/work-summary`).send({summary:"Draft summary"}).expect(200);
+  await call("put",`/jobs/${job.id}/work-summary`).send({summary:"The engine oil was replaced."}).expect(200);
+  const jobView=(await call("get",`/jobs/${job.id}`).expect(200)).body;
+  assert.equal(jobView.workSummary,"The engine oil was replaced.");
+  assert.ok(!jobView.techNotes.some((n:any)=>n.type==="work_summary"),"Summary stays out of internal notes");
   const invoice=(await call("post",`/invoices/from-job/${job.id}`).send({}).expect(201)).body.invoice;
+  assert.equal(invoice.notes,"The engine oil was replaced.","Invoice carries the work summary");
+  await call("put",`/jobs/${job.id}/work-summary`).send({summary:"Changed later"}).expect(409);
   assert.ok(invoice.id);
   // Price after creating the zero-value draft, avoiding any Stripe call.
   await call("patch",`/jobs/${job.id}/parts/${part.id}`).send({unit_price:100}).expect(200);

@@ -422,6 +422,13 @@ router.post("/from-job/:jobId", async (req, res) => {
     if (job.type === "express_job" && !["completed","invoiced","paid"].includes(job.status)) {
       return res.status(409).json({error:"Complete the Express work before creating an invoice."});
     }
+    let expressSummary: string | null = null;
+    if (job.type === "express_job") {
+      const [s] = await db.select({ note: jobNotesTable.note }).from(jobNotesTable)
+        .where(and(eq(jobNotesTable.job_id, job.id), eq(jobNotesTable.tenant_id, tenant.id), eq(jobNotesTable.type, "work_summary"))).limit(1);
+      if (!s?.note.trim()) return res.status(409).json({ error: "Add the work summary before creating the invoice.", code: "work_summary_required" });
+      expressSummary = s.note.trim();
+    }
 
     const taxRate = (req.body as any).tax_rate !== undefined
       ? parseFloat((req.body as any).tax_rate)
@@ -440,7 +447,9 @@ router.post("/from-job/:jobId", async (req, res) => {
       .orderBy(asc(jobNotesTable.created_at));
 
     const allNotes: string[] = [];
-    if (techNotes.length > 0) allNotes.push(...techNotes.map(n => n.note));
+    // Express invoices carry only the customer-facing work summary, not internal notes.
+    if (expressSummary) allNotes.push(expressSummary);
+    else if (techNotes.length > 0) allNotes.push(...techNotes.map(n => n.note));
     if (job.type !== "express_job" && reportNotes.length > 0) {
       allNotes.push("--- Job Report ---");
       allNotes.push(...reportNotes.map(n => n.note));
