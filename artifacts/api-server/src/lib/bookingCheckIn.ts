@@ -8,7 +8,7 @@ export function checkInBooking(tenantId: string, bookingId: string, actor: { id:
   return transitionBooking(tenantId, bookingId, actor, "checked_in");
 }
 
-/** Confirmation creates a real New Job Card, not a booking-shaped board entry. */
+/** Confirmation creates the linked Job Card or Express card exactly once. */
 export function confirmBooking(tenantId: string, bookingId: string, actor: { id: string; name: string }) {
   return transitionBooking(tenantId, bookingId, actor, "confirmed");
 }
@@ -27,7 +27,7 @@ function transitionBooking(tenantId: string, bookingId: string, actor: { id: str
     let [job] = await tx.select().from(jobsTable).where(and(eq(jobsTable.booking_id, bookingId), eq(jobsTable.tenant_id, tenantId)));
     if (target === "checked_in" && type === "service_job" && booking.status === "pending" && !job)
       throw new MileageError("Confirm this booking first to create its Job Card.", "booking_confirmation_required", 409);
-    if (!job && (target === "checked_in" || type === "service_job")) {
+    if (!job) {
       await reserveJobAllowance(tx, tenantId);
       const [{ seq }] = await tx.select({ seq: sql<number>`cast(coalesce(max(seq),0)+1 as int)` }).from(jobsTable).where(eq(jobsTable.tenant_id, tenantId));
       [job] = await tx.insert(jobsTable).values({
@@ -39,13 +39,13 @@ function transitionBooking(tenantId: string, bookingId: string, actor: { id: str
       // Booking readings are historical only. Arrival mileage is captured and
       // validated in the service-job check-in, never copied from a booking.
       await tx.insert(jobStatusHistoryTable).values({ tenant_id: tenantId, job_id: job.id, to_status: job.status, changed_by: actor.id,
-        note: target === "confirmed" ? "Job Card created from booking confirmation" : "Job created from booking check-in" });
+        note: target === "confirmed" ? `${type === "express_job" ? "Express card" : "Job Card"} created from booking confirmation` : "Job created from booking check-in" });
     }
     const [updated] = await tx.update(bookingsTable).set({ status: target, updated_at: new Date() }).where(eq(bookingsTable.id, bookingId)).returning();
     if (booking.status !== target) await tx.insert(bookingActivityTable).values({
       tenant_id: tenantId, booking_id: bookingId, type: "status_changed", from_status: booking.status,
       to_status: target, created_by: actor.id, note: target === "confirmed"
-        ? (type === "service_job" ? "Booking confirmed and linked Job Card ready under New" : "Booking confirmed")
+        ? (type === "service_job" ? "Booking confirmed and linked Job Card ready under New" : "Booking confirmed and linked Express card ready")
         : "Checked in and linked job ready",
     });
     return { booking: updated, job, previousStatus: booking.status };

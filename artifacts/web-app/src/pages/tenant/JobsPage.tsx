@@ -311,7 +311,7 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
                         <div className="flex flex-col items-center gap-3">
                           <Wrench className="w-10 h-10 text-muted-foreground/20" />
                           <p className="text-[15px] font-medium text-muted-foreground">{jobType === "express_job" ? "No Express work yet" : "No job cards yet"}</p>
-                          <p className="text-sm text-muted-foreground/70">{jobType === "express_job" ? "Create an Express booking in Bookings, then check it in to create its Express card." : "Create a booking in Bookings, then confirm it to create its Job Card under New."}</p>
+                          <p className="text-sm text-muted-foreground/70">{jobType === "express_job" ? "Create an Express booking in Bookings, then confirm it to create its Express card." : "Create a booking in Bookings, then confirm it to create its Job Card under New."}</p>
                         </div>
                       </td>
                     </tr>

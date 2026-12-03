@@ -28,7 +28,7 @@ try {
     req.log = { error: () => {}, warn: () => {}, info: () => {} }; next();
   });
   app.use(router);
-  const call = (method: "get" | "post", path: string) => request(app)[method](`${path}?tenant=${slug}`);
+  const call = (method: "get" | "post", path: string) => request(app)[method](`${path}${path.includes("?") ? "&" : "?"}tenant=${slug}`);
   const create = (type = "service_job") => call("post", "/bookings").send({
     booking_type: type, scheduled_at: "2026-12-10T09:00:00Z", client_id: customer.id, vehicle_id: vehicle.id,
     notes: "Inspect brakes", mileage_in: "100",
@@ -76,9 +76,17 @@ try {
   assert.equal((await confirm(legacy.id).expect(200)).body.job.status, "in_progress", "Never reset an existing job");
 
   const expressBooking = (await create("express_job")).body.booking;
-  const expressConfirmed = await confirm(expressBooking.id).expect(200);
-  assert.equal(expressConfirmed.body.job, undefined, "Express confirmation remains booking-only");
-  assert.equal((await call("post", `/bookings/${expressBooking.id}/status`).send({ status: "checked_in" }).expect(200)).body.job.type, "express_job");
+  const [expressConfirmed, expressRetry] = await Promise.all([
+    confirm(expressBooking.id).expect(200), confirm(expressBooking.id).expect(200),
+  ]);
+  const expressJob = expressConfirmed.body.job;
+  assert.equal(expressJob.type, "express_job");
+  assert.equal(expressJob.status, "waiting", "Express keeps its existing starting stage");
+  assert.equal(expressConfirmed.body.booking.status, "confirmed", "Confirmation does not check in the booking");
+  assert.equal(expressJob.booking_id, expressBooking.id);
+  assert.equal(expressRetry.body.job.id, expressJob.id, "Concurrent Express confirmation reuses one card");
+  assert.equal((await call("get", "/jobs?type=express_job").expect(200)).body.data.filter((row: any) => row.id === expressJob.id).length, 1);
+  assert.equal((await call("post", `/bookings/${expressBooking.id}/status`).send({ status: "checked_in" }).expect(200)).body.job.id, expressJob.id, "Check-in reuses the confirmed Express card");
   const cancelled = (await create()).body.booking;
   await db.update(bookingsTable).set({ status: "cancelled" }).where(eq(bookingsTable.id, cancelled.id));
   await confirm(cancelled.id).expect(409);
@@ -98,6 +106,10 @@ try {
   await confirm(limited.id).expect(402);
   assert.equal((await db.select().from(bookingsTable).where(eq(bookingsTable.id, limited.id)))[0].status, "pending");
   assert.equal((await db.select().from(jobsTable).where(eq(jobsTable.booking_id, limited.id))).length, 0);
+  const limitedExpress = (await create("express_job")).body.booking;
+  await confirm(limitedExpress.id).expect(402);
+  assert.equal((await db.select().from(bookingsTable).where(eq(bookingsTable.id, limitedExpress.id)))[0].status, "pending");
+  assert.equal((await db.select().from(jobsTable).where(eq(jobsTable.booking_id, limitedExpress.id))).length, 0);
   console.log("PASS booking-only creation → atomic confirmed/New Job Card → separate vehicle intake; retries, old data, tenant isolation, Express preservation and allowance rollback");
 } finally {
   await db.delete(tenantsTable).where(eq(tenantsTable.id, tenantId));
