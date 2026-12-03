@@ -879,6 +879,19 @@ export type UpdateJobStageParams = {
 tenant: string;
 };
 
+export type UpdateJobStage200Job = { [key: string]: unknown };
+
+/**
+ * Committed quotation returned when entering Estimation.
+ */
+export type UpdateJobStage200Quotation = { [key: string]: unknown };
+
+export type UpdateJobStage200 = {
+  job: UpdateJobStage200Job;
+  /** Committed quotation returned when entering Estimation. */
+  quotation?: UpdateJobStage200Quotation;
+};
+
 export type CreateJobComebackParams = {
 tenant: string;
 };

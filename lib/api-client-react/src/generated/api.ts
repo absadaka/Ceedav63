@@ -96,6 +96,7 @@ import type {
   TeamMemberDetailsInput,
   TeamMemberDetailsResult,
   UpdateJobDetailsParams,
+  UpdateJobStage200,
   UpdateJobStageParams,
   UpdateTeamMemberDetailsParams,
   WebsiteVisitorInput
@@ -3561,7 +3562,7 @@ export const getUpdateJobStageUrl = (id: string,
  */
 export const updateJobStage = async (id: string,
     jobStageInput: JobStageInput,
-    params: UpdateJobStageParams, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+    params: UpdateJobStageParams, options?: Parameters<typeof customFetch>[1]): Promise<UpdateJobStage200> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -3577,7 +3578,7 @@ export const updateJobStage = async (id: string,
     }
     return headers;
   };
-return customFetch<void>(getUpdateJobStageUrl(id,params),
+return customFetch<UpdateJobStage200>(getUpdateJobStageUrl(id,params),
   {
     ...options,
     method: 'POST',

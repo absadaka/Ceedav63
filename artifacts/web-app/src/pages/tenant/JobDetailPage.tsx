@@ -1026,6 +1026,9 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   };
 
   const moveStatusMutation = useMutation({
+    onMutate: async () => {
+      await qc.cancelQueries({ queryKey: ["job", id] });
+    },
     mutationFn: async (request: string | { status: string; note: string; confirmed: true; expected_status: string } | { status: "delivered"; expected_status: string; handover: HandoverPayload }) => {
       const targetStatus = typeof request === "string" ? request : request.status;
       if (job && ["service_job", "express_job"].includes(job.type) && (targetStatus === "delivered" || targetStatus === "paid")) {
@@ -1043,7 +1046,16 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
       }
       return { targetStatus, data: await r.json() };
     },
-    onSuccess: ({ targetStatus }) => {
+    onSuccess: async ({ targetStatus, data: result }) => {
+      // Discard an in-flight poll before installing the committed server result.
+      await qc.cancelQueries({ queryKey: ["job", id] });
+      applySavedJob(result);
+      if (result.quotation) {
+        qc.setQueriesData<DetailData>({ queryKey: ["job", id] }, previous =>
+          previous ? { ...previous, quotation: result.quotation } : previous);
+        void qc.invalidateQueries({ queryKey: ["quotation", result.quotation.id] });
+        void qc.invalidateQueries({ queryKey: ["quotations"] });
+      }
       if (targetStatus === "delivered") setHandoverOpen(false);
       const sentToTechnician = job?.type === "service_job" && job.status === "waiting" && targetStatus === "on_hold";
       setBackwardTarget(null);
@@ -1218,7 +1230,15 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({}),
     }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
-    onSuccess: (data) => {
+    onSuccess: async (data) => {
+      await qc.cancelQueries({ queryKey: ["job", id] });
+      qc.setQueriesData<DetailData>({ queryKey: ["job", id] }, previous =>
+        previous && data.quotation ? {
+          ...previous,
+          job: { ...previous.job, quotation_id: data.quotation.id },
+          quotation: data.quotation,
+        } : previous);
+      qc.invalidateQueries({ queryKey: ["quotation", data.quotation?.id] });
       qc.invalidateQueries({ queryKey: ["job", id] });
       qc.invalidateQueries({ queryKey: ["quotations"] });
       toast.success(data.reused ? (data.added ? `Added ${data.added} new item${data.added === 1 ? "" : "s"} to quotation ${data.quotation?.ref}` : `Quotation ${data.quotation?.ref} already exists`) : `Quotation ${data.quotation?.ref} created`);
@@ -1889,11 +1909,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                       <Button onClick={() => setActiveTab("invoices")}>View invoice / payment</Button>
                     ) : job.status === "on_hold" ? (
                       <button
-                        onClick={() => {
-                          moveStatus("qc");
-                          // Same quotation sync as the technician's Stop timer & submit: create, or add only new items.
-                          if (!quotation || job.type === "service_job") createQuotationMutation.mutate();
-                        }}
+                        onClick={() => moveStatus("qc")}
                         disabled={moveStatusMutation.isPending || createQuotationMutation.isPending}
                         className={cn(
                           "w-full h-10 rounded-xl border-2 transition-colors flex items-center justify-center gap-2 disabled:opacity-50",
@@ -1901,7 +1917,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                         )}
                       >
                         <Calculator className="w-4 h-4" />
-                        <span className="text-xs font-bold">Move to Estimation</span>
+                        <span className="text-xs font-bold">{moveStatusMutation.isPending ? "Preparing Estimation…" : "Move to Estimation"}</span>
                       </button>
                     ) : job.status === "qc" ? (() => {
                       const qApproved = quotation?.status === "approved" && !quotationOutOfSync;
