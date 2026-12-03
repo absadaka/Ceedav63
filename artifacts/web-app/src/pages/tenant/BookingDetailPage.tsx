@@ -32,7 +32,7 @@ const STATUS_META: Record<string, { label: string; color: string; next: string[]
   confirmed:  { label: "Confirmed",   color: "bg-blue-100 text-blue-800 border-blue-200",        next: ["checked_in", "pending"] },
   checked_in: { label: "Checked In",  color: "bg-indigo-100 text-indigo-800 border-indigo-200",  next: ["checked_in", "completed", "no_show"] },
   completed:  { label: "Completed",   color: "bg-green-100 text-green-800 border-green-200",     next: [] },
-  cancelled:  { label: "Cancelled",   color: "bg-gray-100 text-gray-600 border-gray-300",        next: [] },
+  cancelled:  { label: "Cancelled",   color: "bg-red-100 text-red-700 border-red-300",          next: [] },
   no_show:    { label: "No Show",     color: "bg-red-100 text-red-700 border-red-200",            next: [] },
 };
 

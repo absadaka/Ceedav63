@@ -23,3 +23,5 @@ description: User-specified rules for booking intake, sending to technician, aut
 - The post-check-in "Assign bay and technician" popup also sends the Job Card to the technician (Checked-in → Inspection) in one step; the manual Send to Technician button remains only as a fallback.
   **Why:** the user asked on 2026-12-03 to skip the separate button press. Express was not changed.
 - VIN is read-only on Job Card / Express detail pages; "the vin number should not be changed from the job card, it only can be changed from customer page" (user, 2026-12-03). The vehicle API itself is shared, so this is a UI rule.
+- Cancelling a job from the Job Card requires a reason (UI + API 400 cancellation_reason_required) and cancels the linked open booking with the same reason; cancelled bookings show red.
+  **Why:** the user asked on 2026-12-03 ("admin must add a reason (its not optional)", booking color red). No customer cancellation email is sent from this path.
