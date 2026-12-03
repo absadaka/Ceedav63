@@ -36,3 +36,22 @@ export async function summarizeReport(body: ReportBody, vehicle: string) {
   if (!text) throw Object.assign(new Error("The AI did not return a summary. Try again."), { status: 502 });
   return text.slice(0, 2000);
 }
+
+/** Drafts the customer-facing Express work summary from recorded work items only. */
+export async function summarizeExpressWork(items: { description: string; qty: string }[], vehicle: string, notes: string[]) {
+  if (!items.length) throw Object.assign(new Error("Add at least one service or part before writing the summary."), { status: 400 });
+  const facts = [`Vehicle: ${vehicle || "unknown"}`, "Services and parts:",
+    ...items.map(i => `- ${i.description} x${Number(i.qty)}`),
+    ...(notes.length ? ["Workshop notes:", ...notes.map(n => `- ${n}`)] : [])].join("\n").slice(0, 12000);
+  const res = await ai().chat.completions.create({
+    model: "gpt-5.6-luna",
+    max_completion_tokens: 800,
+    messages: [
+      { role: "system", content: "You write the work summary printed on a vehicle service invoice for the customer. Write 2-4 short, plain sentences in an impersonal, professional voice (for example \"The engine oil and filter were replaced...\"). Never use first person and do not refer to the technician. Summarise the work done and any recommendations from the notes. Use only the facts given; do not invent work, parts, prices or measurements. No headings, bullet points or greetings." },
+      { role: "user", content: facts },
+    ],
+  });
+  const text = res.choices[0]?.message?.content?.replace(/\s*\n\s*/g, " ").trim();
+  if (!text) throw Object.assign(new Error("The AI did not return a summary. Try again."), { status: 502 });
+  return text.slice(0, 2000);
+}

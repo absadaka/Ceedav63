@@ -20,6 +20,7 @@ import type { AuthRequest } from "../middleware/requireTenant.js";
 import { notifyCustomerEvent } from "../services/customerEmails.js";
 import { normalizeJobNoteMedia } from "../lib/jobNoteMedia.js";
 import jobCheckInsRouter from "./jobCheckIns.js";
+import expressWorkSummaryRouter from "./expressWorkSummary.js";
 import { parseCheckIn } from "../lib/jobCheckIn.js";
 import { checkInvoiceNeedsSync } from "../services/invoiceSync.js";
 import { JobDeliveryBlocked, requirePaidDeliveryInvoice } from "../lib/jobDeliveryPolicy.js";
@@ -34,6 +35,7 @@ import { getWorkDispatch, workDispatchNote } from "../lib/workDispatch.js";
 const router = Router();
 router.use(jobComebacksRouter);
 router.use("/:id/check-in", jobCheckInsRouter);
+router.use("/:id/work-summary", expressWorkSummaryRouter);
 
 // Customer's delivery handover signature (private image, this workshop only).
 router.get("/:id/handover/signature", async (req: AuthRequest, res) => {
@@ -513,7 +515,8 @@ router.get("/:id", async (req, res) => {
       checkIn: parseCheckIn(notes.find(note => note.type === "check_in")?.note),
       handover: (() => { const h = parseHandover(notes.find(note => note.type === "delivery_handover")?.note); return h && { ...h, signature: undefined }; })(),
       comebackLinks: notes.filter(note => note.type === "comeback_link").map(note => parseComebackLink(note.note)).filter(Boolean),
-      techNotes: normalizedNotes.filter(note => !["report", "check_in", "quotation_revision", "comeback_link", "delivery_handover"].includes(note.type)),
+      workSummary: notes.find(note => note.type === "work_summary")?.note ?? null,
+      techNotes: normalizedNotes.filter(note => !["report", "check_in", "quotation_revision", "comeback_link", "delivery_handover", "work_summary"].includes(note.type)),
       reportNotes: normalizedNotes.filter(note => note.type === "report"),
       invoices: await (async () => {
         const invRows = await db
@@ -637,7 +640,7 @@ router.delete("/:id/notes/:noteId", async (req, res) => {
         eq(jobNotesTable.id, req.params.noteId),
         eq(jobNotesTable.job_id, req.params.id),
         eq(jobNotesTable.tenant_id, tenant.id),
-        not(inArray(jobNotesTable.type, ["check_in", "quotation_revision", "comeback_link"])),
+        not(inArray(jobNotesTable.type, ["check_in", "quotation_revision", "comeback_link", "work_summary"])),
       ))
       .returning();
     return row;

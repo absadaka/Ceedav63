@@ -51,6 +51,10 @@ Starting Express at Checked-in does not mean customer authorization and vehicle 
 
 **How to apply:** Treat workflow stage and saved intake as separate facts. Keep form eligibility, attachment uploads and submission aligned, and never reopen an existing signed intake just because the stage is still Checked-in.
 
+After check-in, Express opens on Work Items and the next action is **Create Invoice**: it guides staff to add services/parts, then a required, editable Work Summary (optional AI draft). Pressing it with both present completes the work and creates the invoice; the summary becomes the invoice notes and locks once invoiced.
+
+**Why:** the user's requested Express invoicing flow.
+
 Preserve stored historical Express reports, but do not create, require or attach reports in the active Express flow. Invoice downloads and sending must contain only the invoice, even if an old Express report exists. Ordinary Job Card reports remain unchanged.
 
 **Why:** The user's invoice-only rule supersedes the earlier simplified Express report requirement without authorizing deletion of historical records.
