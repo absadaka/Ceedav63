@@ -2,7 +2,7 @@ import PDFDocument from "pdfkit";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { expressReportBody, type ReportBody } from "../lib/completionReportSchema";
+import { expressReportBody, recordedInspections, type ReportBody } from "../lib/completionReportSchema";
 import { reportCarLogo } from "./reportCarLogo";
 import { reportShopLogo } from "./reportShopLogo";
 import { drawPoweredByCeeda } from "./reportBranding";
@@ -57,6 +57,7 @@ const num = (n: number) => Number.isInteger(n) ? String(n) : String(Math.round(n
 
 export async function renderCompletionReportPdf({ report, context, body, images, shop }: CompletionReportPdfInput): Promise<Buffer> {
   body = expressReportBody(body, context.job_type);
+  body = { ...body, inspections: recordedInspections(body.inspections) };
   const make = context.vehicle_make || context.vehicle?.match(/^(?:Land Rover|Range Rover|Alfa Romeo|Aston Martin|Rolls Royce|Mercedes Benz|General Motors)/i)?.[0] || context.vehicle?.split(" ")[0] || "";
   const carLogo = await reportCarLogo(make);
   const shopLogo = await reportShopLogo(shop?.logoUrl, shop?.tenantId);
@@ -185,10 +186,9 @@ export async function renderCompletionReportPdf({ report, context, body, images,
   txt("Records the parts used during the work. Charges, if any, appear on the separate invoice.", M + 10, y, CW - 10, 7.5, C.mute); y += 12;
 
   // ── Inspection ──
-  if (body.visibility?.inspections !== false) {
+  if (body.visibility?.inspections !== false && body.inspections.length) {
   section("Inspection Results", 80);
-  if (!body.inspections.length) { txt("No inspection checks recorded.", M + 10, y, CW, 9.5, C.mute); y += 16; }
-  else {
+  {
     const per = 4, gap = 8, cw = (CW - 10 - gap * (per - 1)) / per;
     const CARD_MAX = 150; // compact card height budget
     const details: { name: string; reading: string; comments: string }[] = [];

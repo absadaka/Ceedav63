@@ -1,6 +1,6 @@
 import { drawPoweredByCeeda } from "./reportBranding";
 import type { CompletionReportPdfInput } from "./completionReportPdf";
-import { expressReportBody } from "../lib/completionReportSchema";
+import { expressReportBody, recordedInspections } from "../lib/completionReportSchema";
 
 const C = { ink: "#101828", muted: "#667085", blue: "#161aff", line: "#e0e5ee", light: "#f3f5fa" };
 const human = (s: string) => s.replaceAll("_", " ").replace(/^./, c => c.toUpperCase());
@@ -9,7 +9,8 @@ type Card = { title: string; number: string; rows: Row[]; photos?: boolean };
 
 export function drawInvoiceReportPage(doc: PDFKit.PDFDocument, report: CompletionReportPdfInput, shopName: string, shopLogo: Buffer | null, carLogo: Buffer | null) {
   const { context } = report;
-  const body = expressReportBody(report.body, context.job_type);
+  const reportBody = expressReportBody(report.body, context.job_type);
+  const body = { ...reportBody, inspections: recordedInspections(reportBody.inspections) };
   const W = 543, X = 26, gap = 12, col = (W - gap) / 2;
   const text = (s: string, x: number, y: number, width: number, size = 9, bold = false, color = C.ink) => {
     doc.font(bold ? "Bold" : "Body").fontSize(size).fillColor(color).text(s, x, y, { width, lineGap: 1 });
@@ -35,7 +36,7 @@ export function drawInvoiceReportPage(doc: PDFKit.PDFDocument, report: Completio
   const inspections: Card = { number: "3", title: "Inspection results", rows: body.inspections.map(i => ({ text: `${i.name}${i.reading !== null ? ` · ${i.reading} ${i.unit}` : ""}${i.comments ? `\n${i.comments}` : ""}`, status: i.status })) };
   const findings: Card = { number: "4", title: "Additional findings", rows: body.findings.map(f => ({ text: `${f.description}${f.recommendation ? `\n${f.recommendation}` : ""}\n${human(f.timing)}`, status: f.severity })) };
   const photos: Card = { number: "5", title: "Photos and evidence", rows: [], photos: true };
-  const left = [tasks, ...(body.visibility?.inspections === false ? [] : [inspections])];
+  const left = [tasks, ...(body.visibility?.inspections === false || !body.inspections.length ? [] : [inspections])];
   const right = [parts, ...(body.visibility?.findings === false ? [] : [findings]), ...(body.visibility?.photos === false ? [] : [photos])];
   function rowHeight(row: Row, size: number) {
     return Math.max(height(row.text, col - 110, size), row.status ? height(human(row.status), 66, size - 1) + 6 : 0, 18) + 12;

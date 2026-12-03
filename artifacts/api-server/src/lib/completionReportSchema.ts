@@ -43,6 +43,10 @@ export const actionSchema = z.object({
   revision: z.number().int().min(1), action: z.enum(["submit","approve","reject","amend"]),
   reason: text().default(""),
 }).strict();
+/** Customer documents omit untouched default checks; a note or reading still counts as recorded. */
+export function recordedInspections<T extends { status: string; reading: number | null; comments: string }>(rows: T[]): T[] {
+  return rows.filter(i => i.status !== "not_inspected" || i.reading !== null || !!i.comments);
+}
 export const inspectionNames = ["Engine condition","Battery","Brake pads","Tyres","Coolant level","Suspension","Lights","AC system"];
 export function submissionErrors(body: ReportBody) {
   const errors: string[] = [];
@@ -55,7 +59,7 @@ export function customerReportText(body: ReportBody) {
   return [
     "Work performed", ...body.tasks.map(t=>`${t.description}: ${t.status.replaceAll("_"," ")}${t.reason?` — ${t.reason}`:""}`),
     "Parts and materials", ...body.parts.map(p=>`${p.name} — ${p.quantity} ${p.unit}, ${p.status.replaceAll("_"," ")}`),
-    ...(body.visibility?.inspections === false ? [] : ["Inspection results", ...body.inspections.map(i=>`${i.name}: ${i.status.replaceAll("_"," ")}${i.reading!==null?` (${i.reading} ${i.unit})`:""}${i.comments?` — ${i.comments}`:""}`)]),
+    ...(body.visibility?.inspections === false || !recordedInspections(body.inspections).length ? [] : ["Inspection results", ...recordedInspections(body.inspections).map(i=>`${i.name}: ${i.status.replaceAll("_"," ")}${i.reading!==null?` (${i.reading} ${i.unit})`:""}${i.comments?` — ${i.comments}`:""}`)]),
     ...(body.visibility?.findings === false ? [] : body.findings.map(f=>`${f.severity}: ${f.description}. ${f.recommendation} (${f.timing.replaceAll("_"," ")})`)),
     ...(body.visibility?.comments === false ? [] : [body.comments]),
   ].join("\n");

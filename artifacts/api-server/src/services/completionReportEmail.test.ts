@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ query: vi.fn(), images: vi.fn() }));
 vi.mock("@workspace/db", () => ({ pool: { query: mocks.query } }));
 vi.mock("./reportEvidence", () => ({ reportImages: mocks.images }));
+import { customerReportText } from "../lib/completionReportSchema";
 import { approvedInvoiceReport, completionReportEmailHtml, shortReportSummary } from "./completionReportEmail";
 const body = { tasks: [{ id:"11111111-1111-4111-8111-111111111111", description:"Replace oil", status:"completed" as const, reason:"" }],
   parts:[], inspections:[], findings:[], photos:[], comments:"Checked <script>alert(1)</script>\nAll done" };
@@ -24,6 +25,27 @@ describe("inline invoice completion report", () => {
     expect(html).not.toContain("Work Summary");
     expect(html).not.toContain("alert(1)");
     expect(html).toContain("Replace oil");
+  });
+  it("leaves out untouched inspection checks and hides an empty section", () => {
+    const untouched = ["Engine condition","Battery","Brake pads"].map((name, i) => ({ id: `0000000${i}-0000-4000-8000-000000000000`, name, status: "not_inspected" as const, reading: null, unit: "", comments: "" }));
+    const empty = completionReportEmailHtml({ ...body, inspections: untouched }, { job_type: "service_job" }, 1);
+    expect(empty).not.toContain("Inspection Results");
+    expect(empty).not.toContain("not inspected");
+    const mixed = completionReportEmailHtml({ ...body, inspections: [...untouched,
+      { id: "inspection-good", name: "Tyres", status: "good" as const, reading: 4, unit: "mm", comments: "" },
+      { id: "inspection-note", name: "Coolant level", status: "not_inspected" as const, reading: null, unit: "", comments: "Customer declined check" },
+    ] }, { job_type: "service_job" }, 1);
+    expect(mixed).toContain("Inspection Results");
+    expect(mixed).toContain("Tyres");
+    expect(mixed).toContain("Customer declined check");
+    expect(mixed).not.toContain("Engine condition");
+  });
+  it("keeps untouched inspection checks out of the shared report text", () => {
+    const untouched = { id: "inspection-untouched", name: "Battery", status: "not_inspected" as const, reading: null, unit: "", comments: "" };
+    expect(customerReportText({ ...body, inspections: [untouched] })).not.toContain("Inspection results");
+    const text = customerReportText({ ...body, inspections: [untouched, { ...untouched, id: "na", name: "AC system", status: "not_applicable" as const }] });
+    expect(text).toContain("AC system: not applicable");
+    expect(text).not.toContain("Battery");
   });
   it("keeps the invoice email summary short and on one line", () => {
     expect(shortReportSummary("Oil changed.\n\n Road test passed.")).toBe("Oil changed. Road test passed.");
