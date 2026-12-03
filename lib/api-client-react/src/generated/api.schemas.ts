@@ -330,6 +330,8 @@ export interface JobStageInput {
   reason?: string;
   confirmed?: boolean;
   expected_status?: string;
+  /** Owner/Admin override for dispatched, approved Job Cards awaiting technician start. Requires a nonblank note, confirmed true, expected_status qc and target in_progress. Starts the existing work timer and records the named actor and reason. */
+  force_start?: boolean;
   /** @maxLength 2000 */
   cancellation_note?: string;
 }
