@@ -56,13 +56,13 @@ function JobBoard({tenant,expressJobs=false}:{tenant:string;expressJobs?:boolean
 }
 function JobView({tenant,id}:{tenant:string;id:string}) {
   const qc=useQueryClient();
-  const [note,setNote]=useState(""),[description,setDescription]=useState(""),[qty,setQty]=useState("1"),[selected,setSelected]=useState("");
+  const [description,setDescription]=useState(""),[qty,setQty]=useState("1"),[selected,setSelected]=useState("");
   const [returnOpen,setReturnOpen]=useState(false),[reason,setReason]=useState("");
   const [completeOpen,setCompleteOpen]=useState(false),[submitOpen,setSubmitOpen]=useState(false),[findings,setFindings]=useState(""),[estHours,setEstHours]=useState("");
   const result=useQuery({queryKey:["technician-job",getSession()?.email,getSession()?.tenantId,tenant,id],queryFn:()=>request(`jobs/${id}`,tenant),refetchInterval:15000});
   const catalog=useQuery({queryKey:["technician-catalog",tenant],queryFn:()=>request("settings/catalog",tenant)});
   const mutation=useMutation({mutationFn:({action,body}:{action:string;body:unknown})=>request(`jobs/${id}/${action}`,tenant,body),
-    onSuccess:(_data,variables)=>{qc.invalidateQueries({queryKey:["technician-job"]});qc.invalidateQueries({queryKey:["technician-jobs"]});qc.invalidateQueries({queryKey:["job-report"]});setNote("");setDescription("");setSelected("");setQty("1");setReturnOpen(false);setReason("");setCompleteOpen(false);setSubmitOpen(false);setFindings("");setEstHours("");
+    onSuccess:(_data,variables)=>{qc.invalidateQueries({queryKey:["technician-job"]});qc.invalidateQueries({queryKey:["technician-jobs"]});qc.invalidateQueries({queryKey:["job-report"]});setDescription("");setSelected("");setQty("1");setReturnOpen(false);setReason("");setCompleteOpen(false);setSubmitOpen(false);setFindings("");setEstHours("");
       toast.success((variables.body as any)?.status==="completed"?"Work completed. Report saved for the invoice."
         :variables.action==="inspection/start"?"Inspection started. The timer is running."
         :variables.action==="inspection/submit"?"Findings submitted to the Admin and Owner for the quotation.":"Saved");},
@@ -114,14 +114,6 @@ function JobView({tenant,id}:{tenant:string;id:string}) {
         <Input aria-label="Service or part description" placeholder="Service or part description" required maxLength={500} value={description} disabled={!!selected} onChange={e=>setDescription(e.target.value)}/>
         <Input aria-label="Quantity" type="number" min="0.01" max="99999" step="0.01" required value={qty} onChange={e=>setQty(e.target.value)}/>
         <Button disabled={mutation.isPending||!description.trim()}>Add service / part</Button>
-      </form>}
-    </article>
-    <article className="rounded-xl border bg-background p-5 space-y-4"><h2 className="font-semibold">Inspection notes</h2>
-      {job.technician_note&&<p className="whitespace-pre-wrap">{job.technician_note}</p>}
-      {(data.techNotes||[]).map((n:any)=><div key={n.id} className="border-b py-2"><p className="whitespace-pre-wrap">{n.note}</p><p className="text-xs text-muted-foreground">{new Date(n.created_at).toLocaleString()}</p></div>)}
-      {canEdit&&<form className="space-y-3" onSubmit={e=>{e.preventDefault();mutation.mutate({action:"notes",body:{note}});}}>
-        <Textarea aria-label="Inspection note" placeholder="Add your inspection findings…" value={note} onChange={e=>setNote(e.target.value)} maxLength={5000} required/>
-        <Button disabled={mutation.isPending||!note.trim()}>Add note</Button>
       </form>}
     </article>
     <Dialog open={submitOpen} onOpenChange={setSubmitOpen}><DialogContent className="w-[calc(100%-2rem)] max-h-[90dvh] overflow-y-auto rounded-lg"><DialogHeader><DialogTitle>Stop inspection and submit findings?</DialogTitle><DialogDescription>The timer stops and your findings, services and parts go to the Admin and Owner to prepare the customer quotation.</DialogDescription></DialogHeader>
