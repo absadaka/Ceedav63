@@ -3,12 +3,13 @@ import { randomUUID } from "node:crypto";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import type { AuthRequest } from "../middleware/requireTenant.js";
-import { actionSchema, saveReportSchema, expressReportBody } from "../lib/completionReportSchema.js";
+import { actionSchema, saveReportSchema, expressReportBody, reportBodySchema } from "../lib/completionReportSchema.js";
 import { reportTransaction, authorizedJob, loadReport, contextAndDefaults, envelope, history, persistChildren,
   validateReferences, requireEdit, revisionMatches, reportAction, managerRoles, deny, type Actor } from "../services/completionReports.js";
 import { reserveEvidence, confirmEvidence, evidenceBytes, reportImages } from "../services/reportEvidence.js";
 import { renderCompletionReportPdf } from "../services/completionReportPdf.js";
 import { sendEmail } from "../services/email.js";
+import { summarizeReport } from "../services/reportSummary.js";
 
 const router=Router();
 const uuid=z.string().uuid();
@@ -85,6 +86,15 @@ router.post("/:id/preview",expensive,async(req:AuthRequest,res)=>{
     return renderCompletionReportPdf({report:source,context:source.context,body:source.body,images:await reportImages(tx,user.tenantId,source)});
   });
   res.set({"Content-Type":"application/pdf","Content-Disposition":'inline; filename="ceeda-job-completion-report.pdf"',"Cache-Control":"private, no-store"}).send(pdf);
+});
+// Drafts the final comments from the unsaved form; the technician reviews and saves it like any other edit.
+router.post("/:id/summary",expensive,async(req:AuthRequest,res)=>{
+  const user=actor(req),id=uuid.parse(req.params.id),{body}=z.object({body:reportBodySchema}).parse(req.body);
+  const vehicle=await reportTransaction(user,async tx=>{
+    const {job,report}=await loadReport(tx,user,id);requireEdit(user,report,job);
+    return String(report.context?.vehicle??"");
+  });
+  res.json({summary:await summarizeReport(body,vehicle)});
 });
 router.post("/:id/upload",expensive,async(req:AuthRequest,res)=>{
   const user=actor(req),id=uuid.parse(req.params.id);

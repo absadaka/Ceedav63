@@ -25,9 +25,9 @@ Technician report submission moves an in-progress job to Work Done and stops wor
 
 **Why:** The user selected “On submission” when asked when the job should move to Work Done.
 
-The completion report uses typed technician comments. Do not add voice recording, transcription or AI wording assistance.
+Final comments are typed, with an optional on-demand AI draft: a short summary built only from the recorded tasks, parts, inspection and findings, which the technician reviews and edits before saving. It never auto-saves or auto-submits. Still no voice recording or transcription.
 
-**Why:** The user explicitly changed scope to “don't do the voic AI” during implementation; the agreed response excluded recording, transcription and AI assistance.
+**Why:** The user first excluded voice/AI, then later explicitly asked for an AI-written short summary that the technician can modify.
 
 Record actual tasks, materials and inspection findings separately from billing. Recording an additional part does not silently change the approved quotation, invoice or stock.
 

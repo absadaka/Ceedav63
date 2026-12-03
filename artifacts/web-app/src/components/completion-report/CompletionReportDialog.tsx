@@ -332,7 +332,7 @@ export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSu
                 <FindingsSection body={body} patch={patch} ro={ro} />
                 <PhotosSection body={body} patch={patch} ro={ro} reportId={report.id} tenant={tenant} />
               </>}
-              <CommentsSection body={body} patch={patch} ro={ro} />
+              <CommentsSection body={body} patch={patch} ro={ro} reportId={report.id} tenant={tenant} />
               {canEdit && <div className="flex justify-end">
                 <Button size="lg" className="rounded-xl w-full sm:w-auto" disabled={!!busy} onClick={preview} data-testid="button-generate-report">{busy === "preview" ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <FileText className="w-4 h-4 mr-1" />}Generate Report</Button>
               </div>}
