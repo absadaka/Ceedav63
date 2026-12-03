@@ -485,6 +485,8 @@ export default function TenantLayout({
   tenantLogoUrl,
   showAdmin,
 }: TenantLayoutProps) {
+  const [pageLocation] = useLocation();
+  const expressTheme = pageLocation.split("/").some(segment => segment === "express-jobs" || segment === "quick-repairs");
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const { open: cmdOpen, setOpen: setCmdOpen } = useCommandPalette();
@@ -574,7 +576,7 @@ export default function TenantLayout({
           onMobileMenuToggle={() => setMobileOpen((v) => !v)}
           onSearchOpen={() => setCmdOpen(true)}
         />
-        <main className="flex-1 overflow-y-auto">
+        <main className={cn("flex-1 overflow-y-auto", expressTheme && "express-theme")}>
           <div className="max-w-[1440px] mx-auto p-6">{children}</div>
         </main>
       </div>
