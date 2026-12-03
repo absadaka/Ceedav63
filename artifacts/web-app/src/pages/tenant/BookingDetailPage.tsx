@@ -150,7 +150,7 @@ export default function BookingDetailPage() {
 
   const sm       = STATUS_META[bk.status] ?? { label: bk.status, color: "bg-gray-100 text-gray-700 border-gray-200", next: [] };
   const isJobCardBooking = !["express_job", "quick_repair", "inspection"].includes(bk.booking_type ?? "");
-  const nextSteps = isJobCardBooking && ["pending", "confirmed"].includes(bk.status) ? ["confirmed"] : sm.next;
+  const nextSteps = ["pending", "confirmed"].includes(bk.status) ? ["confirmed"] : sm.next;
 
   return (
     <div className="space-y-5">
@@ -183,7 +183,7 @@ export default function BookingDetailPage() {
               <DropdownMenuContent align="end" className="text-sm w-44">
                 {nextSteps.map(s => (
                   <DropdownMenuItem key={s} onClick={() => transition.mutate({ status: s })}>
-                    {s === "confirmed" && bk.status === "confirmed" && isJobCardBooking ? "Open Job Card" : s === "checked_in" && bk.status === "checked_in" ? "Open / recover job" : STATUS_META[s]?.label ?? s}
+                    {s === "confirmed" && bk.status === "confirmed" ? (isJobCardBooking ? "Open Job Card" : "Open Express") : s === "checked_in" && bk.status === "checked_in" ? "Open / recover job" : STATUS_META[s]?.label ?? s}
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>

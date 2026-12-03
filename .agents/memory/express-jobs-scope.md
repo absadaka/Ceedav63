@@ -11,6 +11,10 @@ Confirming an Express booking creates or reuses its Express card immediately, li
 
 **How to apply:** Confirmation is atomic and idempotent, including job allowances. A confirmed booking is not proof of signed intake; later check-in reuses the same card.
 
+For pending and confirmed Express bookings, offer only confirmation/opening the confirmed card, not Check-in or Set Pending, matching Job Card bookings. Perform signed check-in from the Express card.
+
+**Why:** The user explicitly removed Check-in from the booking status choices for Express and asked to keep only Confirmed.
+
 Reuse the design and functions of Job Cards. Express pages, job details and history use the accent **#FF5C00** with subtle orange backgrounds and stronger orange card borders; other modules retain their own themes.
 
 Keep the outer sides of Express pages white, not amber.
