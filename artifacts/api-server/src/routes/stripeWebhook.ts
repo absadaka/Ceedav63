@@ -13,6 +13,7 @@ import {
   getUncachableStripeClient,
 } from "../services/stripeClient.js";
 import { queueStripeAlerts } from "../services/slackStripeAlerts.js";
+import { advanceJobAfterInvoicePaid } from "../services/jobPaymentAdvance.js";
 import { drainSlackAlerts } from "../services/slackAlerts.js";
 import { syncSubscriptionEntitlement } from "../services/subscriptionEntitlement";
 
@@ -118,20 +119,7 @@ export async function handleStripeWebhook(req: Request, res: Response) {
               paid_at: new Date(),
             });
 
-            if (inv.job_id) {
-              const [job] = await db.select({ status: jobsTable.status })
-                .from(jobsTable)
-                .where(eq(jobsTable.id, inv.job_id))
-                .limit(1);
-
-              if (job && job.status === "invoiced") {
-                await db.update(jobsTable).set({
-                  status: "paid",
-                  updated_at: new Date(),
-                }).where(eq(jobsTable.id, inv.job_id));
-                console.log(`[stripe-webhook] Job ${inv.job_id} moved to "paid"`);
-              }
-            }
+            if (inv.job_id) await advanceJobAfterInvoicePaid(inv.job_id, { allTypes: true });
 
             console.log(`[stripe-webhook] Invoice ${inv.ref} marked as paid (${amountPaid})`);
           }

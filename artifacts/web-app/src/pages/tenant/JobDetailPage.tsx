@@ -985,9 +985,10 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
       }
     }
     if (job.status === "completed" && targetStatus === "invoiced") {
-      const hasReportEntries = reportNotes.length > 0;
-      if (!hasReportEntries) {
-        toast.error("Please add at least one report entry or photo before moving to Invoices");
+      // Invoicing depends on an invoice, not on legacy report notes (completion reports replaced them).
+      if (invoices.length === 0) {
+        toast.error("Create the invoice before moving to Invoiced.");
+        setActiveTab("invoices");
         return false;
       }
     }
@@ -1021,7 +1022,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
       qc.invalidateQueries({ queryKey: ["inspections-kanban"] });
       qc.invalidateQueries({ queryKey: ["job", id] });
       const label = [...JOB_STATUSES, ...INSPECTION_STATUSES].find(s => s.key === targetStatus)?.label ?? targetStatus;
-      toast.success(sentToTechnician ? "Sent to technician — job moved to Inspection" : `Moved to ${label}`);
+      toast.success(sentToTechnician ? "Sent to technician — job moved to Inspection" : targetStatus === "delivered" ? "Vehicle delivered. Job card completed." : `Moved to ${label}`);
     },
     onError: (error: Error) => toast.error(error.message || "Could not update status"),
   });
@@ -1723,7 +1724,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
               completed:     { title: "Ready for Invoicing",             desc: "Work is complete. Prepare and send the invoice to the customer.",                                             btn: "Mark as Invoiced",     icon: <Send className="w-4 h-4" /> },
               invoiced:      { title: (invoices as any[])[0]?.status === "paid" ? "Ready for Delivery" : "Awaiting Payment", desc: "Invoice has been sent. Once the customer pays, hand over the vehicle to complete the job.", btn: "Deliver the Vehicle",    icon: <Truck className="w-4 h-4" /> },
               paid:          { title: "Ready for Delivery",              desc: "Payment has been received. Prepare the vehicle for handover.",                                               btn: "Mark as Delivered",     icon: <Truck className="w-4 h-4" /> },
-              delivered:     { title: "Job Complete",                    desc: "The vehicle has been delivered to the customer. The job card is closed.",                                    btn: "",                      icon: <CheckCircle2 className="w-4 h-4" /> },
+              delivered:     { title: "Vehicle Delivered",               desc: "The vehicle has been handed over to the customer. The job card is completed.",                                    btn: "",                      icon: <CheckCircle2 className="w-4 h-4" /> },
             };
             if (isExpressJob) {
               NEXT_ACTION.waiting = {title: data?.checkIn ? "Begin Vehicle Inspection" : "Complete Vehicle Check-in", desc: "Record the vehicle arrival, assign a technician and inspect the vehicle.", btn: "Start Inspection", icon: <Eye className="w-4 h-4" />};
@@ -1740,7 +1741,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                 case "on_hold": return parts.length > 0 || techNotes.length > 0;
                 case "qc": return !!quotation;
                 case "in_progress": return reportNotes.length > 0;
-                case "completed": return reportNotes.length > 0;
+                case "completed": return invoices.length > 0 || reportNotes.length > 0;
                 case "invoiced": return true;
                 case "paid": return true;
                 default: return true;
@@ -1844,7 +1845,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                               className="w-full h-10 rounded-xl border-2 border-[#161aff] bg-[#161aff] text-white transition-colors flex items-center justify-center gap-2 disabled:opacity-50 hover:bg-[#1014cc] hover:border-[#1014cc] hover:shadow-lg hover:scale-[1.03]"
                             >
                               <CheckCircle2 className="w-4 h-4" />
-                              <span className="text-xs font-bold">{moveStatusMutation.isPending ? "Updating…" : "Invoice Sent"}</span>
+                              <span className="text-xs font-bold">{moveStatusMutation.isPending ? "Updating…" : inv.status === "paid" ? "Move to Invoiced" : "Invoice Sent"}</span>
                             </button>
                           )}
                           <button
@@ -1915,7 +1916,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                           className="w-full h-10 rounded-xl border-2 border-[#161aff] bg-[#161aff] text-white transition-colors flex items-center justify-center gap-2 disabled:opacity-50 hover:bg-[#1014cc] hover:border-[#1014cc] hover:shadow-lg hover:scale-[1.03]"
                         >
                           <Truck className="w-4 h-4" />
-                          <span className="text-xs font-bold">{moveStatusMutation.isPending ? "Updating…" : "Mark as Delivered"}</span>
+                          <span className="text-xs font-bold">{moveStatusMutation.isPending ? "Updating…" : "Deliver the Vehicle"}</span>
                         </button>
                       );
                     })() : job.type === "service_job" && job.status === "waiting" && (!job.bay || !job.technician_id) ? (

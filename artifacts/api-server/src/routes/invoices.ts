@@ -20,6 +20,7 @@ import { getUncachableStripeClient } from "../services/stripeClient.js";
 import { queueSlackAlert, drainSlackAlerts } from "../services/slackAlerts.js";
 import { createDocToken, verifyDocToken, createPaymentReceiptToken } from "../lib/docToken.js";
 import type { AuthRequest } from "../middleware/requireTenant.js";
+import { advanceJobAfterInvoicePaid } from "../services/jobPaymentAdvance.js";
 import { checkInvoiceNeedsSync } from "../services/invoiceSync.js";
 import { INVOICE_SYNC_REQUIRED } from "../services/invoiceSyncComparison.js";
 
@@ -120,28 +121,7 @@ async function recalcPaid(invoiceId: string) {
     })
     .where(eq(invoicesTable.id, invoiceId));
 
-  if (status === "paid" && inv.job_id) {
-    const [job] = await db.select({ status: jobsTable.status, tenant_id: jobsTable.tenant_id, type: jobsTable.type })
-      .from(jobsTable)
-      .where(eq(jobsTable.id, inv.job_id))
-      .limit(1);
-    // Quick repairs auto-advance to "paid" (their final step) when the invoice is paid.
-    // Regular service jobs require the user to manually press "Deliver the Vehicle" —
-    // paying the invoice only unlocks that button; it does not skip the step.
-    if (job && job.type === "quick_repair" && job.status === "invoiced") {
-      await db.update(jobsTable).set({
-        status: "paid",
-        updated_at: new Date(),
-      }).where(eq(jobsTable.id, inv.job_id));
-      await db.insert(jobStatusHistoryTable).values({
-        job_id:      inv.job_id,
-        tenant_id:   job.tenant_id,
-        from_status: job.status,
-        to_status:   "paid",
-        note:        "Auto-advanced after invoice paid",
-      });
-    }
-  }
+  if (status === "paid" && inv.job_id) await advanceJobAfterInvoicePaid(inv.job_id);
 }
 
 /* ─── sync invoice line items from quotation ─────────────────────────────── */
