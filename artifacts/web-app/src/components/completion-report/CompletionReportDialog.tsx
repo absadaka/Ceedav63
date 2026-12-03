@@ -187,6 +187,12 @@ export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSu
     try { const next = await reportRequest(`job/${jobId}`, tenant, "POST", {}); apply(next); }
     catch (e) { fail(e); } finally { setBusy(null); }
   };
+  const autoCreated = useRef<string | null>(null);
+  useEffect(() => {
+    if (!open || !isExpress || !env?.can_create || report || busy || autoCreated.current === jobId) return;
+    autoCreated.current = jobId;
+    void create();
+  }, [open, isExpress, env?.can_create, report, busy, jobId]);
 
   const preview = async () => {
     if (!report) return;
@@ -312,7 +318,7 @@ export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSu
             {env && !report && <section className="rounded-2xl border-2 border-dashed border-slate-300 bg-white p-8 text-center space-y-3">
               <FileText className="w-10 h-10 mx-auto text-primary" />
               <h3 className="text-lg font-bold text-slate-900">No completion report yet</h3>
-              <p className="text-sm text-slate-500 max-w-md mx-auto">{isExpress ? "Services and parts from Inspection will be pre-filled. New Inspection items will also be added to an existing draft." : "Tasks from the approved quotation, job parts and the inspection checklist will be pre-filled for you to confirm."}</p>
+              <p className="text-sm text-slate-500 max-w-md mx-auto">{isExpress ? "Recorded services and parts are pre-filled as completed. Review any exceptions and add a final comment." : "Tasks from the approved quotation, job parts and the inspection checklist will be pre-filled for you to confirm."}</p>
               {env.can_create ? <Button onClick={create} disabled={!!busy} data-testid="button-start-report">{busy === "create" ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}Start completion report</Button>
                 : <p className="text-sm text-slate-500">You don't have permission to start a report for this job.</p>}
             </section>}
@@ -332,6 +338,7 @@ export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSu
                 <FindingsSection body={body} patch={patch} ro={ro} />
                 <PhotosSection body={body} patch={patch} ro={ro} reportId={report.id} tenant={tenant} />
               </>}
+              {isExpress && !ro && <p className="text-sm text-muted-foreground">Add a final comment below before completing the job. Only change the pre-filled tasks or parts when there is an exception.</p>}
               <CommentsSection body={body} patch={patch} ro={ro} reportId={report.id} tenant={tenant} />
               {canEdit && <div className="flex justify-end">
                 <Button size="lg" className="rounded-xl w-full sm:w-auto" disabled={!!busy} onClick={preview} data-testid="button-generate-report">{busy === "preview" ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <FileText className="w-4 h-4 mr-1" />}Generate Report</Button>
@@ -344,14 +351,14 @@ export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSu
               </section>}
 
               {canEdit && env?.can_submit && <section className="rounded-2xl border border-primary/30 bg-white p-4 sm:p-5 space-y-3" data-testid="panel-submit">
-                <h3 className="font-bold text-slate-900">Submit for review</h3>
+                <h3 className="font-bold text-slate-900">{isExpress ? "Complete Job" : "Submit for review"}</h3>
                 {errs.length > 0 && <ul className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3 list-disc pl-6">{errs.map(e => <li key={e}>{e}</li>)}</ul>}
                 <label className="flex items-start gap-2 text-sm text-slate-700">
                   <input type="checkbox" className="mt-1 accent-[hsl(var(--primary))]" disabled={!pdfUrl || dirty} checked={confirmed} onChange={e => setConfirmed(e.target.checked)} data-testid="checkbox-confirm-preview" />
                   <span>I have previewed the generated PDF and confirm it accurately reflects the work I performed.{!pdfUrl && <span className="block text-xs text-slate-500">Generate the report first to enable this.</span>}</span>
                 </label>
                 {["completed", "invoiced", "paid", "delivered", "work_done"].includes(ctx?.job_status ?? "") && <p className="text-xs text-slate-500">This job has already moved past Work Started; submitting will not move it backwards.</p>}
-                <Button disabled={!!busy || !confirmed || errs.length > 0 || dirty} onClick={() => act("submit")} data-testid="button-submit-report">{busy === "submit" ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Send className="w-4 h-4 mr-1" />}Submit report</Button>
+                <Button disabled={!!busy || !confirmed || errs.length > 0 || dirty || isExpress && !body.comments.trim()} onClick={() => act("submit")} data-testid="button-submit-report">{busy === "submit" ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Send className="w-4 h-4 mr-1" />}{isExpress ? "Complete Job" : "Submit report"}</Button>
               </section>}
 
               {report && status !== "approved" && ["owner", "admin", "service_advisor"].includes(getSession()?.role ?? "") && <p role="status" className="text-sm rounded-lg border border-amber-200 bg-amber-50 text-amber-800 p-3" data-testid="status-share-blocked">Report must be approved before sharing.</p>}

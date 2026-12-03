@@ -140,7 +140,7 @@ router.post("/", async (req: AuthRequest, res) => {
         advisor_id: input.advisorId ?? null, updated_at: now, updated_by: userId,
       }).where(jobWhere(jobId, tenantId));
       await tx.insert(jobStatusHistoryTable).values({ job_id: jobId, tenant_id: tenantId, from_status: job.status, to_status: "waiting", note: "Vehicle checked in; arrival readings and customer authorization recorded.", changed_by: userId });
-      if (job.type === "service_job" && job.booking_id) {
+      if (["service_job", "express_job"].includes(job.type ?? "") && job.booking_id) {
         const [arrived] = await tx.update(bookingsTable).set({ status: "checked_in", updated_at: now })
           .where(and(eq(bookingsTable.id, job.booking_id), eq(bookingsTable.tenant_id, tenantId), eq(bookingsTable.status, "confirmed")))
           .returning({ id: bookingsTable.id });

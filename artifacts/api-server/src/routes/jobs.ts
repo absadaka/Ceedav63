@@ -131,7 +131,11 @@ router.get("/", async (req, res) => {
     ];
 
     if (status && VALID_STATUSES.includes(status as JobStatus)) {
-      conditions.push(eq(jobsTable.status, status as JobStatus));
+      conditions.push(typeFilter === "express_job" && status === "waiting"
+        ? inArray(jobsTable.status, ["waiting", "on_hold"])
+        : typeFilter === "express_job" && status === "completed"
+          ? inArray(jobsTable.status, ["completed", "invoiced", "paid"])
+          : eq(jobsTable.status, status as JobStatus));
     }
     if (techId) {
       conditions.push(eq(jobsTable.technician_id, techId));
@@ -1042,8 +1046,8 @@ router.post("/:id/status", async (req, res) => {
 
     // Job Cards are handed over with a signed checklist (payment, condition, keys, customer rating).
     let handover: HandoverRecord | null = null;
-    if (existing.type === "service_job" && status === "delivered" && existing.status !== "delivered") {
-      const input = parseHandoverInput(req.body?.handover);
+    if (["service_job", "express_job"].includes(existing.type ?? "") && status === "delivered" && existing.status !== "delivered") {
+      const input = parseHandoverInput(req.body?.handover, existing.type === "express_job");
       const [invoice] = await db.select({ status: invoicesTable.status }).from(invoicesTable)
         .where(and(eq(invoicesTable.job_id, existing.id), eq(invoicesTable.tenant_id, tenant.id)))
         .orderBy(desc(invoicesTable.created_at), desc(invoicesTable.id)).limit(1);
@@ -1052,7 +1056,7 @@ router.post("/:id/status", async (req, res) => {
       try { signature = await saveHandoverSignature(objectStorageService, input.signature, tenant.id); }
       catch (e) { req.log.error({ err: e }, "Could not store handover signature"); return res.status(503).json({ error: "The signature could not be saved. Please retry; the vehicle has not been marked delivered." }); }
       handover = {
-        version: 1, conditionConfirmed: true, keysReturned: true,
+        version: 1, ...(existing.type === "service_job" ? { conditionConfirmed: true as const } : {}), keysReturned: true,
         rating: input.rating, feedback: input.feedback, signature,
         recordedAt: now.toISOString(), recordedBy: actor.id, recordedByName: actor.name ?? null,
       };
@@ -1110,7 +1114,7 @@ router.post("/:id/status", async (req, res) => {
         to_status: status, note: force_start ? `Force Start Work by ${actor.name}: ${note!.trim()}` : handover ? `Vehicle handed over; customer signed (rating ${handover.rating}/5).` : note?.trim() ?? null, changed_by,
       });
       if (handover) await tx.insert(jobNotesTable).values({ job_id: updated.id, tenant_id: tenant.id, type: "delivery_handover", note: JSON.stringify(handover), media: [], created_by: changed_by });
-      if (status === "delivered" && updated.type === "service_job" && updated.booking_id) {
+      if (status === "delivered" && ["service_job", "express_job"].includes(updated.type ?? "") && updated.booking_id) {
         // Delivery closes the linked booking.
         const [open] = await tx.select({ status: bookingsTable.status }).from(bookingsTable)
           .where(and(eq(bookingsTable.id, updated.booking_id), eq(bookingsTable.tenant_id, tenant.id))).for("update");

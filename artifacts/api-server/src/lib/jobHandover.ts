@@ -15,7 +15,7 @@ export type HandoverInput = z.infer<typeof handoverInput>;
 
 export interface HandoverRecord {
   version: 1;
-  conditionConfirmed: true; keysReturned: true;
+  conditionConfirmed?: true; keysReturned: true;
   rating: number; feedback: string;
   signature: string; // private object path
   recordedAt: string; recordedBy: string; recordedByName: string | null;
@@ -25,8 +25,8 @@ export class HandoverError extends Error {
   constructor(message: string, public code = "handover_required") { super(message); }
 }
 
-export function parseHandoverInput(raw: unknown): HandoverInput {
-  const parsed = handoverInput.safeParse(raw);
+export function parseHandoverInput(raw: unknown, express = false): Omit<HandoverInput, "conditionConfirmed"> & {conditionConfirmed?: true} {
+  const parsed = (express ? handoverInput.omit({ conditionConfirmed: true }) : handoverInput).safeParse(raw);
   if (!parsed.success) throw new HandoverError("Tick every handover check, choose a customer rating from 1 to 5 and collect the customer's signature.");
   const bytes = Buffer.from(parsed.data.signature.split(",")[1], "base64");
   // PNG magic number; small blank-ish drawings are still a few hundred bytes.

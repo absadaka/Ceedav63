@@ -810,6 +810,8 @@ export const GetQuotationSentHistoryResponse = zod.array(GetQuotationSentHistory
  * unpriced parts, technician notes and customer-facing work reports.
  * Completed historical jobs are read-only. No customer contact, quotation or invoice
  * fields are included. Other roles retain the existing full job response.
+ * Express technician details include check_in_complete; work entry remains blocked
+ * until the signed vehicle check-in is saved.
  */
 export const GetRestrictedJobDetailsParams = zod.object({
   "id": zod.uuid()
@@ -819,7 +821,9 @@ export const GetRestrictedJobDetailsQueryParams = zod.object({
   "tenant": zod.coerce.string()
 })
 
-export const GetRestrictedJobDetailsResponse = zod.record(zod.string(), zod.unknown())
+export const GetRestrictedJobDetailsResponse = zod.object({
+  "check_in_complete": zod.boolean().optional()
+})
 
 
 export const UpdateJobDetailsParams = zod.object({
@@ -885,7 +889,10 @@ export const DispatchApprovedJobWorkResponse = zod.object({
  * Technicians may change only currently assigned jobs. They may start approved
  * work, complete Work Started with a required customer-facing work report in
  * note, or return Work Started to Inspection with confirmation and a reason.
- * Express jobs without a quotation may start without a quotation approval.
+ * Express uses only waiting (Checked-in), completed (Work Done) and delivered.
+ * Express completion uses the structured completion report endpoint, not this
+ * status endpoint. Invoice and payment activity stays within Work Done.
+ * Delivery requires a fully paid, synchronized latest invoice and signed handover.
  * Completion atomically saves the report, completion time and named audit;
  * it does not deliver the job or mark an invoice paid.
  * Approved inspection edits are restricted to an Admin or Owner.
@@ -904,6 +911,14 @@ export const updateJobStageBodyReasonMax = 1000;
 
 export const updateJobStageBodyCancellationNoteMax = 2000;
 
+export const updateJobStageBodyHandoverRatingMax = 5;
+
+export const updateJobStageBodyHandoverFeedbackMax = 1000;
+
+export const updateJobStageBodyHandoverSignatureMax = 700000;
+
+
+export const updateJobStageBodyHandoverSignatureRegExp = new RegExp('^data:image/png;base64,[A-Za-z0-9+/=]+$');
 
 
 export const UpdateJobStageBody = zod.object({
@@ -913,7 +928,14 @@ export const UpdateJobStageBody = zod.object({
   "confirmed": zod.boolean().optional(),
   "expected_status": zod.string().optional(),
   "force_start": zod.boolean().optional().describe('Owner/Admin override for dispatched, approved Job Cards awaiting technician start. Requires a nonblank note, confirmed true, expected_status qc and target in_progress. Starts the existing work timer and records the named actor and reason.'),
-  "cancellation_note": zod.string().max(updateJobStageBodyCancellationNoteMax).optional()
+  "cancellation_note": zod.string().max(updateJobStageBodyCancellationNoteMax).optional(),
+  "handover": zod.object({
+  "conditionConfirmed": zod.literal(true).optional(),
+  "keysReturned": zod.literal(true),
+  "rating": zod.int().min(1).max(updateJobStageBodyHandoverRatingMax),
+  "feedback": zod.string().max(updateJobStageBodyHandoverFeedbackMax).optional(),
+  "signature": zod.string().max(updateJobStageBodyHandoverSignatureMax).regex(updateJobStageBodyHandoverSignatureRegExp)
+}).optional().describe('Signed delivery handover. Job Cards additionally require conditionConfirmed true; Express omits that check.')
 })
 
 export const UpdateJobStageResponse = zod.unknown()

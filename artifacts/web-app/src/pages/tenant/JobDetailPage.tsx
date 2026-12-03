@@ -918,9 +918,9 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
     completed: "invoiced", invoiced: "delivered", paid: "delivered",
   };
   if (isExpressJob) {
+    NEXT_STATUS.waiting = "completed";
     NEXT_STATUS.on_hold = "completed";
-    delete NEXT_STATUS.invoiced;
-    delete NEXT_STATUS.paid;
+    NEXT_STATUS.completed = "delivered";
   }
 
   const validateTransition = (targetStatus: string): boolean => {
@@ -940,7 +940,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
       setActiveTab("cost");
       return false;
     }
-    if (job.type === "service_job" && (targetStatus === "delivered" || targetStatus === "paid")) {
+    if (["service_job", "express_job"].includes(job.type) && (targetStatus === "delivered" || targetStatus === "paid")) {
       const invoice = invoices[0];
       if (!invoice || invoice.status !== "paid") {
         toast.error(invoice
@@ -1002,7 +1002,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   const moveStatusMutation = useMutation({
     mutationFn: async (request: string | { status: string; note: string; confirmed: true; expected_status: string } | { status: "delivered"; expected_status: string; handover: HandoverPayload }) => {
       const targetStatus = typeof request === "string" ? request : request.status;
-      if (job?.type === "service_job" && (targetStatus === "delivered" || targetStatus === "paid")) {
+      if (job && ["service_job", "express_job"].includes(job.type) && (targetStatus === "delivered" || targetStatus === "paid")) {
         const latestInvoice = await checkCurrentInvoice(invoices[0].id);
         if (latestInvoice.status !== "paid") throw new Error("The invoice must be paid before delivering the vehicle.");
       }
@@ -1055,6 +1055,10 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
 
   const moveStatus = (targetStatus: string) => {
     if (!job || job.status === targetStatus || moveStatusMutation.isPending) return;
+    if (isExpressJob && targetStatus === "delivered") {
+      if (validateTransition(targetStatus)) setHandoverOpen(true);
+      return;
+    }
     if (job.status === "delivered") {
       if (!canManageBilledStages(getSession()?.role)) { toast.error("Only an Owner or Admin can reopen this job as a comeback."); return; }
       setComebackReason(""); setComebackOpen(true); return;
@@ -1110,7 +1114,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
     onSuccess: (result, request) => {
       qc.invalidateQueries({ queryKey: ["job", id] });
       qc.invalidateQueries({ queryKey: ["invoices"] });
-      if (result.emailSent || result.whatsappSent) {
+      if (!isExpressJob && (result.emailSent || result.whatsappSent)) {
         moveStatus("invoiced");
       }
       qc.invalidateQueries({ queryKey: ["message-log"] });
@@ -1447,10 +1451,11 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
           inspectionParts = [], inspectionTechNote, inspectionRef,
           techNotes = [], reportNotes = [], invoices = [] } = data as any;
   const isInspection = moduleType === "inspection";
-  const isInspectionStage = isInspection || job.status === "on_hold";
+  const isInspectionStage = isInspection || job.status === "on_hold" || isExpressJob && job.status === "waiting" && !!data.checkIn;
   const isEstimationStage = job.status === "qc";
   const statusSet    = isInspection ? INSPECTION_STATUSES : isExpressJob ? EXPRESS_JOB_STATUSES : JOB_STATUSES;
-  const currentLane  = statusSet.find(s => s.key === (isExpressJob && job.status === "paid" ? "invoiced" : job.status)) ?? JOB_STATUSES.find(s => s.key === job.status);
+  const expressStage = job.status === "on_hold" ? "waiting" : ["invoiced", "paid"].includes(job.status) ? "completed" : job.status;
+  const currentLane  = statusSet.find(s => s.key === (isExpressJob ? expressStage : job.status)) ?? JOB_STATUSES.find(s => s.key === job.status);
   const partsTotal  = parts.reduce((sum, p) => sum + parseFloat(p.line_total), 0);
 
   const runningLog  = timeLogs.find(l => !l.ended_at);
@@ -1574,7 +1579,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
               <div className="text-center min-w-[70px]">
                 <p className="text-[9px] font-bold uppercase tracking-widest text-muted-foreground mb-1">Status</p>
                 <p className="text-sm font-semibold text-blue-600 leading-snug">
-                  {jobStatusLabel(job.status, isInspection)}
+                  {isExpressJob ? currentLane?.label : jobStatusLabel(job.status, isInspection)}
                 </p>
               </div>
             </div>
@@ -1635,7 +1640,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
 
       {/* Service Flow Tracker */}
       <ServiceFlowTracker
-        currentStatus={isExpressJob && job.status === "paid" ? "invoiced" : job.status}
+        currentStatus={isExpressJob ? expressStage : job.status}
         statusHistory={statusHistory}
         isInspection={isInspection}
         isExpressJob={isExpressJob}
@@ -1656,6 +1661,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
         <DeliveryHandoverRecord jobId={job.id} record={data.handover} showSignature={getSession()?.role !== "technician"} />
       )}
       <DeliveryHandoverDialog
+        express={isExpressJob}
         open={handoverOpen}
         invoicePaid={(invoices as any[])[0]?.status === "paid"}
         pending={moveStatusMutation.isPending}
@@ -1747,9 +1753,9 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
               delivered:     { title: "Vehicle Delivered",               desc: "The vehicle has been handed over to the customer. The job card is completed.",                                    btn: "",                      icon: <CheckCircle2 className="w-4 h-4" /> },
             };
             if (isExpressJob) {
-              NEXT_ACTION.waiting = {title: data?.checkIn ? "Begin Vehicle Inspection" : "Complete Vehicle Check-in", desc: "Record the vehicle arrival, assign a technician and inspect the vehicle.", btn: "Start Inspection", icon: <Eye className="w-4 h-4" />};
-              NEXT_ACTION.on_hold = {title:"Inspect and Complete the Job", desc:"Record findings, services and parts. Submit the completion report to move directly to Work Done; no quotation or customer approval stage is required.",btn:"Complete Job Report",icon:<ClipboardCheck className="w-4 h-4" />};
-              NEXT_ACTION.invoiced = {title:"Invoiced",desc:"This is the final Express stage. Track and record payments on the invoice.",btn:"View invoice / payment",icon:<Receipt className="w-4 h-4" />};
+              NEXT_ACTION.waiting = {title: data?.checkIn ? "Record Work & Complete Job" : "Complete Vehicle Check-in", desc: "Complete check-in, then record services, parts and notes. Complete the job with the pre-filled tasks, any exceptions and a final comment.", btn: "Complete Job", icon: <ClipboardCheck className="w-4 h-4" />};
+              NEXT_ACTION.on_hold = NEXT_ACTION.waiting;
+              NEXT_ACTION.invoiced = {title:"Work Done — Invoice & Payment",desc:"Collect payment, then deliver the vehicle with keys returned, customer rating and signature.",btn:"Deliver the Vehicle",icon:<Truck className="w-4 h-4" />};
               NEXT_ACTION.paid = NEXT_ACTION.invoiced;
             }
             const action = NEXT_ACTION[job.status] ?? { title: "Update Status", desc: "Move this job to the next stage in the workflow.", btn: "Move Status", icon: <ArrowRight className="w-4 h-4" /> };
@@ -1790,8 +1796,10 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   <div className="flex flex-col gap-2 shrink-0 w-44">
                     {isExpressJob && job.status === "waiting" && !data?.checkIn ? (
                       <Button onClick={() => setCheckInOpen(true)}>Complete Check-in</Button>
-                    ) : isExpressJob && job.status === "on_hold" ? (
-                      <Button onClick={() => setActiveTab("report")}>Complete Job Report</Button>
+                    ) : isExpressJob && ["waiting", "on_hold"].includes(job.status) ? (
+                      <Button onClick={() => setActiveTab("report")}>Complete Job</Button>
+                    ) : isExpressJob && ["completed", "invoiced", "paid"].includes(job.status) && invoices[0]?.status === "paid" ? (
+                      <Button onClick={() => setHandoverOpen(true)}>Deliver the Vehicle</Button>
                     ) : isExpressJob && ["invoiced", "paid"].includes(job.status) ? (
                       <Button onClick={() => setActiveTab("invoices")}>View invoice / payment</Button>
                     ) : job.status === "on_hold" ? (
@@ -1861,14 +1869,14 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                       const isSent = hasInvoice && inv.status !== "draft";
                       return (
                         <div className="flex flex-col gap-2 w-full">
-                          {isSent && (
+                          {!isExpressJob && isSent && (
                             <button
                               onClick={() => moveToNext()}
                               disabled={moveStatusMutation.isPending}
                               className="w-full h-10 rounded-xl border-2 border-[#161aff] bg-[#161aff] text-white transition-colors flex items-center justify-center gap-2 disabled:opacity-50 hover:bg-[#1014cc] hover:border-[#1014cc] hover:shadow-lg hover:scale-[1.03]"
                             >
                               <CheckCircle2 className="w-4 h-4" />
-                              <span className="text-xs font-bold">{moveStatusMutation.isPending ? "Updating…" : inv.status === "paid" ? "Move to Invoiced" : "Invoice Sent"}</span>
+                                <span className="text-xs font-bold">{moveStatusMutation.isPending ? "Updating…" : inv.status === "paid" ? "Move to Invoiced" : "Invoice Sent"}</span>
                             </button>
                           )}
                           {!reportOk && !isSent ? (
@@ -2090,9 +2098,9 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
           <Tabs value={activeTab} onValueChange={setActiveTab} ref={tabsRef}>
             {(() => {
               const s = job.status;
-              const showInspection = !["new", "waiting"].includes(s);
+              const showInspection = isExpressJob ? !!data.checkIn : !["new", "waiting"].includes(s);
               const showQuotation  = !isExpressJob && !["new", "waiting", "on_hold"].includes(s) && !isTechnician;
-              const showReport     = isExpressJob ? s !== "waiting" : !["new", "waiting", "on_hold", "qc"].includes(s);
+              const showReport     = isExpressJob ? !!data.checkIn : !["new", "waiting", "on_hold", "qc"].includes(s);
               const showInvoices   = !["new", "waiting", "on_hold"].includes(s) && !isTechnician;
               return (
                 <TabsList className="mb-4 flex-wrap h-auto gap-1">
@@ -2106,7 +2114,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                     <TabsTrigger value="inspection">Inspection</TabsTrigger>
                   )}
                   {(showInspection || isTechnician) && !isInspection && !job.source_inspection_id && (
-                    <TabsTrigger value="parts">Inspection</TabsTrigger>
+                    <TabsTrigger value="parts">{isExpressJob ? "Work Items" : "Inspection"}</TabsTrigger>
                   )}
                   {showQuotation && (
                     <TabsTrigger value="cost">Quotation</TabsTrigger>
@@ -2258,6 +2266,14 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
 
             {/* ── Parts / Diagnosis tab ────────────────────────────────── */}
             <TabsContent value="parts" className="mt-0">
+              {isExpressJob && <div className="space-y-3 mb-4 rounded-lg border p-4">
+                <h3 className="text-sm font-semibold">Work notes</h3>
+                {techNotes.map((entry: TechNote) => <p key={entry.id} className="text-sm whitespace-pre-wrap">{entry.note}</p>)}
+                {isInspectionStage && !isFinance && <>
+                  <Textarea aria-label="Express work note" placeholder="Add an optional note about the work…" value={newNote} onChange={e => setNewNote(e.target.value)} maxLength={5000} />
+                  <Button variant="outline" disabled={!newNote.trim() || addNoteMutation.isPending} onClick={() => addNoteMutation.mutate(newNote.trim())}>Save Note</Button>
+                </>}
+              </div>}
               {isInspectionStage && !isFinance && (
                 <div className="grid grid-cols-2 gap-3 mb-4">
                   <button
@@ -2708,7 +2724,8 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                             <Button
                               size="sm"
                               className="gap-1.5 h-8 bg-green-600 hover:bg-green-700 text-white"
-                              disabled={markPaidPending || syncInvoiceMutation.isPending}
+                              disabled={markPaidPending || syncInvoiceMutation.isPending || isExpressJob && billingReportQ.data?.report?.status !== "approved"}
+                              title={isExpressJob && billingReportQ.data?.report?.status !== "approved" ? "Approve the completion report before issuing the invoice." : undefined}
                               onClick={async () => {
                                 setMarkPaidPending(true);
                                 try {
@@ -2723,7 +2740,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                                 }
                               }}
                             >
-                              <CheckCircle2 className="w-3.5 h-3.5" />Mark as Paid
+                              <CheckCircle2 className="w-3.5 h-3.5" />{isExpressJob ? "Issue & Mark Paid" : "Mark as Paid"}
                             </Button>
                           )}
                           <Button

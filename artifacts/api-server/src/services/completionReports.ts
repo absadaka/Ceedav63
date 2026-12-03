@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { pool } from "@workspace/db";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { updateWorkTimer } from "../lib/workTimer.js";
+import { parseCheckIn } from "../lib/jobCheckIn.js";
 import { quotationItemsMatch } from "./quotationRevision.js";
 import { inspectionNames, customerReportText, submissionErrors, expressReportBody, type ReportBody } from "../lib/completionReportSchema.js";
 
@@ -88,9 +89,9 @@ export async function contextAndDefaults(tx:any,actor:Actor,job:any) {
     AND COALESCE(c.type::text,'') <> 'discount' ORDER BY p.sort_order`,[actor.tenantId,job.id]);
   const {rows:catalog}=await tx.query("SELECT id,name,type FROM catalog_items WHERE tenant_id=$1 AND is_active=true AND type::text <> 'discount' AND unit_price >= 0 ORDER BY name LIMIT 1000",[actor.tenantId]);
   const tasks=(lines.length?lines.filter((l:any)=>!["part","consumable"].includes(l.type)):parts.filter((p:any)=>p.type!=="part"))
-    .map((l:any)=>({id:randomUUID(),source_id:l.id,description:l.description,status:"not_completed",reason:""}));
+    .map((l:any)=>({id:randomUUID(),source_id:l.id,description:l.description,status:job.type==="express_job"?"completed":"not_completed",reason:""}));
   const defaults:ReportBody={tasks,parts:parts.filter((p:any)=>p.type!=="service"&&p.type!=="labour").map((p:any)=>({
-    id:randomUUID(),source_id:p.id,catalog_id:p.catalog_item_id,name:p.description,quantity:Number(p.qty),unit:"",status:"not_installed",
+    id:randomUUID(),source_id:p.id,catalog_id:p.catalog_item_id,name:p.description,quantity:Number(p.qty),unit:"",status:job.type==="express_job"?"installed":"not_installed",
   })),inspections:job.type==="express_job"?[]:inspectionNames.map(name=>({id:randomUUID(),name,status:"not_inspected",reading:null,unit:"",comments:""})),
   findings:[],photos:[],comments:""};
   return {context,defaults:expressReportBody(defaults,job.type),catalog};
@@ -173,7 +174,7 @@ export async function envelope(tx:any,actor:Actor,job:any,report:any) {
   const {rows:events}=await tx.query("SELECT id,action,actor_name,reason,created_at,version FROM job_report_history WHERE tenant_id=$1 AND report_id=$2 ORDER BY created_at DESC",[actor.tenantId,report.id]);
   const result={...base,context:{...report.context,job_status:job.status},report,history:events,can_create:false,
     can_edit:["draft","rejected"].includes(report.status)&&(manager||report.technician_id===actor.id && job.assigned && technicianReportStageEditable(report,job)),
-    can_submit:["draft","rejected"].includes(report.status)&&(manager||report.technician_id===actor.id && job.assigned && technicianReportStageEditable(report,job))&&(["in_progress","completed","invoiced","paid","delivered"].includes(job.status)||job.type==="express_job"&&job.status==="on_hold"),
+    can_submit:["draft","rejected"].includes(report.status)&&(manager||report.technician_id===actor.id && job.assigned && technicianReportStageEditable(report,job))&&(["in_progress","completed","invoiced","paid","delivered"].includes(job.status)||job.type==="express_job"&&["waiting","on_hold"].includes(job.status)),
     can_review:manager&&report.status==="submitted",can_amend:manager&&report.status==="approved",can_share:manager&&report.status==="approved"};
   if(archived) return {...result,can_edit:false,can_submit:false,can_review:false,can_amend:false,can_share:false};
   return result;
@@ -183,11 +184,16 @@ export async function reportAction(tx:any,actor:Actor,report:any,job:any,input:{
   const {action,reason}=input,manager=managerRoles.includes(actor.role);
   if(action==="submit") {
     requireEdit(actor,report,job);
+    if(job.type==="express_job") {
+      const {rows:[intake]}=await tx.query("SELECT note FROM job_notes WHERE tenant_id=$1 AND job_id=$2 AND type='check_in' LIMIT 1",[actor.tenantId,job.id]);
+      if(!parseCheckIn(intake?.note)) deny("Complete vehicle check-in before completing this Express job.",409);
+      if(!report.body.comments.trim()) deny("Add a final comment before completing the Express job.",400);
+    }
     const errors=submissionErrors(report.body);
     if(errors.length) deny(errors.join(" "),400);
     await validateReferences(tx,actor,report,report.body);
-    if(!["in_progress","completed","invoiced","paid","delivered"].includes(job.status)&&!(job.type==="express_job"&&job.status==="on_hold")) deny("Start work before submitting a completion report.",409);
-    if(job.status==="in_progress"||job.type==="express_job"&&job.status==="on_hold") {
+    if(!["in_progress","completed","invoiced","paid","delivered"].includes(job.status)&&!(job.type==="express_job"&&["waiting","on_hold"].includes(job.status))) deny("Start work before submitting a completion report.",409);
+    if(job.status==="in_progress"||job.type==="express_job"&&["waiting","on_hold"].includes(job.status)) {
       if(job.type!=="express_job"&&(job.type!=="quick_repair"||job.quotation_id)) {
         const {rows:[quote]}=await tx.query("SELECT * FROM quotations WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[actor.tenantId,job.quotation_id]);
         if(quote?.status!=="approved") deny("Customer approval is required before completing work.",409);

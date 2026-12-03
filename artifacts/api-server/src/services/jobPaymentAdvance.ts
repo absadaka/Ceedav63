@@ -10,6 +10,8 @@ export async function advanceJobAfterInvoicePaid(jobId: string, opts: { allTypes
   const [job] = await db.select({ status: jobsTable.status, tenant_id: jobsTable.tenant_id, type: jobsTable.type })
     .from(jobsTable).where(eq(jobsTable.id, jobId)).limit(1);
   if (!job) return;
+  // Express remains Work Done through invoicing and payment; delivery is signed.
+  if (job.type === "express_job") return;
   let from: string, to: string, note: string;
   if (job.type === "service_job") {
     if (job.status !== "completed") return;

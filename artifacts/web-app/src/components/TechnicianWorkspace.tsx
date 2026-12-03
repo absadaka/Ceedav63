@@ -56,13 +56,14 @@ function JobBoard({tenant,expressJobs=false}:{tenant:string;expressJobs?:boolean
 }
 function JobView({tenant,id}:{tenant:string;id:string}) {
   const qc=useQueryClient();
+  const [workNote,setWorkNote]=useState("");
   const [description,setDescription]=useState(""),[qty,setQty]=useState("1"),[selected,setSelected]=useState("");
   const [returnOpen,setReturnOpen]=useState(false),[reason,setReason]=useState("");
   const [completeOpen,setCompleteOpen]=useState(false),[submitOpen,setSubmitOpen]=useState(false),[findings,setFindings]=useState(""),[estHours,setEstHours]=useState("");
   const result=useQuery({queryKey:["technician-job",getSession()?.email,getSession()?.tenantId,tenant,id],queryFn:()=>request(`jobs/${id}`,tenant),refetchInterval:15000});
   const catalog=useQuery({queryKey:["technician-catalog",tenant],queryFn:()=>request("settings/catalog",tenant)});
   const mutation=useMutation({mutationFn:({action,body}:{action:string;body:unknown})=>request(`jobs/${id}/${action}`,tenant,body),
-    onSuccess:(_data,variables)=>{qc.invalidateQueries({queryKey:["technician-job"]});qc.invalidateQueries({queryKey:["technician-jobs"]});qc.invalidateQueries({queryKey:["job-report"]});setDescription("");setSelected("");setQty("1");setReturnOpen(false);setReason("");setCompleteOpen(false);setSubmitOpen(false);setFindings("");setEstHours("");
+    onSuccess:(_data,variables)=>{qc.invalidateQueries({queryKey:["technician-job"]});qc.invalidateQueries({queryKey:["technician-jobs"]});qc.invalidateQueries({queryKey:["job-report"]});setDescription("");setSelected("");setQty("1");setReturnOpen(false);setReason("");setCompleteOpen(false);setSubmitOpen(false);setFindings("");setEstHours("");setWorkNote("");
       toast.success((variables.body as any)?.status==="completed"?"Work completed. Report saved for the invoice."
         :variables.action==="inspection/start"?"Inspection started. The timer is running."
         :variables.action==="inspection/submit"?"Findings submitted to the Admin and Owner for the quotation.":"Saved");},
@@ -72,10 +73,10 @@ function JobView({tenant,id}:{tenant:string;id:string}) {
   const inspection=job.technician_stage==="on_hold",locked=!!data.inspection_locked,finished=job.technician_stage==="completed",readOnly=!!data.read_only;
   const inspectionStatus=data.inspection_status as "not_started"|"running"|"submitted"|null;
    const expressJob=job.type==="express_job";
-   const canEdit=inspection&&!locked&&!readOnly&&inspectionStatus!=="not_started", back=expressJob?"express-jobs":job.type==="quick_repair"?"express-jobs/history":"jobs";
+   const canEdit=inspection&&!locked&&!readOnly&&(expressJob?data.check_in_complete:inspectionStatus!=="not_started"), back=expressJob?"express-jobs":job.type==="quick_repair"?"express-jobs/history":"jobs";
   return <section className="space-y-5 max-w-5xl">
      <Link href={`/${back}?tenant=${encodeURIComponent(tenant)}`} className="text-primary text-sm">Back to {expressJob?"Express":job.type==="quick_repair"?"previous Express history":"Job Cards"}</Link>
-    <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="page-title">{job.ref}</h1><span className="rounded-full bg-muted px-4 py-2">{finished?"Work Completed":inspectionStatus==="submitted"?"Findings submitted":inspection?"Inspection":"Work Started"}</span></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="page-title">{job.ref}</h1><span className="rounded-full bg-muted px-4 py-2">{expressJob ? job.status === "delivered" ? "Delivered" : ["completed","invoiced","paid"].includes(job.status) ? "Work Done" : "Checked-in" : finished?"Work Completed":inspectionStatus==="submitted"?"Findings submitted":inspection?"Inspection":"Work Started"}</span></div>
     <article className="rounded-xl border bg-background p-5 space-y-2"><h2 className="font-semibold">{job.client_name}</h2><p>{vehicle(job)}</p><p>{job.customer_concern||"No customer request recorded"}</p>
       {job.scheduled_date&&<p className="text-sm">{job.scheduled_date}</p>}{job.bay&&<p className="text-sm">Bay {job.bay}</p>}</article>
     {locked&&<p role="status" className="rounded-lg border bg-muted p-4">Inspection approved. Only an Admin or Owner can change inspection notes, services or parts.</p>}
@@ -84,9 +85,9 @@ function JobView({tenant,id}:{tenant:string;id:string}) {
       {data.work_dispatched ? "Approved work has been sent to you. Press Start the Work when you begin; your timer will start then." : "Waiting for the workshop to send the approved work to you."}
     </p>}
     <div className="flex flex-wrap gap-3">
-      {inspection&&!readOnly&&!locked&&inspectionStatus==="not_started"&&<Button disabled={mutation.isPending} onClick={()=>mutation.mutate({action:"inspection/start",body:{expected_status:job.status}})}>Start Inspection</Button>}
+      {!expressJob&&inspection&&!readOnly&&!locked&&inspectionStatus==="not_started"&&<Button disabled={mutation.isPending} onClick={()=>mutation.mutate({action:"inspection/start",body:{expected_status:job.status}})}>Start Inspection</Button>}
       {inspection&&!readOnly&&!locked&&inspectionStatus==="running"&&!expressJob&&<Button disabled={mutation.isPending} onClick={()=>setSubmitOpen(true)}>Stop &amp; submit findings</Button>}
-      {expressJob&&job.status==="on_hold"&&!readOnly&&<Button onClick={()=>setCompleteOpen(true)}>Complete Job Report</Button>}
+      {expressJob&&["waiting","on_hold"].includes(job.status)&&!readOnly&&<Button disabled={!data.check_in_complete} onClick={()=>setCompleteOpen(true)}>Complete Job</Button>}
       {!expressJob&&inspection&&!readOnly&&(locked||inspectionStatus!=="not_started"&&inspectionStatus!=="running")&&<Button disabled={!data.can_start||mutation.isPending} onClick={()=>mutation.mutate({action:"status",body:{status:"in_progress",expected_status:job.status}})}>Start the Work</Button>}
       {!inspection&&!finished&&!readOnly&&<>
         <Button disabled={mutation.isPending||job.status!=="in_progress"} onClick={()=>setCompleteOpen(true)}>Job completed</Button>
@@ -94,16 +95,25 @@ function JobView({tenant,id}:{tenant:string;id:string}) {
       </>}
       {(finished||readOnly)&&<Button variant="outline" onClick={()=>setCompleteOpen(true)}>Job Completion Report</Button>}
     </div>
-    {inspection&&!readOnly&&!locked&&inspectionStatus==="not_started"&&<p className="text-sm text-muted-foreground">Press Start Inspection to begin the timer, then add your findings and the services and parts the vehicle needs.</p>}
+    {!expressJob&&inspection&&!readOnly&&!locked&&inspectionStatus==="not_started"&&<p className="text-sm text-muted-foreground">Press Start Inspection to begin the timer, then add your findings and the services and parts the vehicle needs.</p>}
     {inspection&&!readOnly&&inspectionStatus==="running"&&<p role="status" className="rounded-lg border bg-muted p-4">{expressJob?"Inspection in progress. Add findings, services and parts, then submit the completion report to mark Work Done.":"Inspection in progress. Add findings, services and parts, then stop and submit them for the quotation."}</p>}
     {inspectionStatus==="submitted"&&!locked&&<p role="status" className="rounded-lg border bg-muted p-4">Findings submitted. The Admin or Owner is preparing the quotation; work can start after the customer approves it.</p>}
     {!expressJob&&inspection&&!data.can_start&&!readOnly&&(locked||!inspectionStatus)&&<p className="text-sm text-muted-foreground">Customer approval is required before work can start.</p>}
     <JobWorkTimer logs={data.timeLogs}/>
+    {expressJob&&!data.check_in_complete&&!readOnly&&<p className="rounded-lg border bg-muted p-4 text-sm">Ask an Admin or Owner to complete vehicle check-in before recording work.</p>}
+    {expressJob && <article className="rounded-xl border bg-background p-5 space-y-3">
+      <h2 className="font-semibold">Work notes</h2>
+      {(data.techNotes||[]).map((entry:any)=><p key={entry.id} className="text-sm whitespace-pre-wrap">{entry.note}</p>)}
+      {canEdit && <>
+        <Textarea aria-label="Express work note" placeholder="Add an optional note about the work…" value={workNote} onChange={e=>setWorkNote(e.target.value)} maxLength={5000}/>
+        <Button variant="outline" disabled={!workNote.trim()||mutation.isPending} onClick={()=>mutation.mutate({action:"notes",body:{note:workNote.trim()}})}>Save Note</Button>
+      </>}
+    </article>}
     {(data.reportNotes||[]).length>0&&<article className="rounded-xl border bg-background p-5 space-y-4"><h2 className="font-semibold">Work reports</h2>
       <p className="text-sm text-muted-foreground">Shared with Admin and Owner and included on the customer invoice.</p>
       {data.reportNotes.map((n:any)=><div key={n.id} className="border-b py-2"><p className="whitespace-pre-wrap">{n.note}</p><p className="text-xs text-muted-foreground">{n.created_by_name} · {new Date(n.created_at).toLocaleString()}</p></div>)}
     </article>}
-    <article className="rounded-xl border bg-background p-5 space-y-4"><h2 className="font-semibold">Inspection — services and parts</h2>
+    <article className="rounded-xl border bg-background p-5 space-y-4"><h2 className="font-semibold">{expressJob ? "Work — services and parts" : "Inspection — services and parts"}</h2>
       {data.parts.length===0&&<p className="text-sm text-muted-foreground">No services or parts added.</p>}
       {data.parts.map((part:any)=><div key={part.id} className="flex justify-between gap-3 border-b py-2"><span>{part.description}{part.part_number&&` · ${part.part_number}`}</span><span>Qty {part.qty}</span></div>)}
       {canEdit&&<form onSubmit={e=>{e.preventDefault();mutation.mutate({action:"parts",body:{description,qty:Number(qty),...(selected?{catalog_item_id:selected}:{})}});}} className="space-y-3">

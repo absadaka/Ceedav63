@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { JobHandoverInput } from './jobHandoverInput';
 import type { JobStageInputStatus } from './jobStageInputStatus';
 
 export interface JobStageInput {
@@ -19,4 +20,5 @@ export interface JobStageInput {
   force_start?: boolean;
   /** @maxLength 2000 */
   cancellation_note?: string;
+  handover?: JobHandoverInput;
 }
