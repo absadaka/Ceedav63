@@ -37,7 +37,7 @@
 - [Workshop module names](product-names.md) — use Job Cards and Express in user-facing copy; keep internal types and routes stable.
 - [Technician role scope](technician-role-policy.md) — assigned Job Cards/Express, work reports and own completion history; no bookings/prices/contacts; approved edits Admin/Owner-only.
 - [Testing account passwords](testing-account-passwords.md) — use the user's shared testing password from Secrets for testing Replit accounts only.
-- [Completion reports](completion-report-policy.md) — submission completes work; manager approval gates sharing; typed comments only, no voice/AI; preserve auditable versions.
+- [Completion reports](completion-report-policy.md) — submission completes work; manager approval gates sharing; typed comments plus optional editable AI summary; no voice; preserve auditable versions.
 - [Starter monthly allowance](starter-job-allowance.md) — permit 30 jobs monthly; further creation requires a paid upgrade, not merely plan selection.
 - [Checkout concurrency](checkout-concurrency.md) — tenant locks do not stop a customer paying on Stripe; account for completion during checkout reuse or replacement.
 - [Express Jobs scope](express-jobs-scope.md) — sole operational Express section; four stages ending at Invoiced; old Express records remain read-only history without stage migration.

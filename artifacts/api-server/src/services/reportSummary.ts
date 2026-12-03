@@ -1,0 +1,38 @@
+import OpenAI from "openai";
+import type { ReportBody } from "../lib/completionReportSchema.js";
+
+let client: OpenAI | null = null;
+function ai() {
+  const apiKey = process.env.AI_INTEGRATIONS_OPENAI_API_KEY, baseURL = process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
+  if (!apiKey || !baseURL) throw Object.assign(new Error("AI summary is not configured."), { status: 503 });
+  return client ??= new OpenAI({ apiKey, baseURL });
+}
+
+/** Facts the technician recorded, excluding their existing comments. */
+function reportFacts(body: ReportBody, vehicle: string) {
+  const lines = [`Vehicle: ${vehicle || "unknown"}`, "Tasks:",
+    ...body.tasks.map(t => `- ${t.description}: ${t.status.replaceAll("_", " ")}${t.reason ? ` (${t.reason})` : ""}`),
+    "Parts and materials:", ...body.parts.map(p => `- ${p.name} x${p.quantity} ${p.unit}, ${p.status.replaceAll("_", " ")}`)];
+  if (body.visibility?.inspections !== false) lines.push("Inspection:",
+    ...body.inspections.filter(i => i.status).map(i => `- ${i.name}: ${i.status.replaceAll("_", " ")}${i.comments ? ` (${i.comments})` : ""}`));
+  if (body.visibility?.findings !== false) lines.push("Findings:",
+    ...body.findings.map(f => `- ${f.severity}: ${f.description}. Recommendation: ${f.recommendation} (${f.timing.replaceAll("_", " ")})`));
+  return lines.join("\n").slice(0, 12000);
+}
+
+export async function summarizeReport(body: ReportBody, vehicle: string) {
+  if (!body.tasks.length && !body.parts.length && !body.findings.length) {
+    throw Object.assign(new Error("Add tasks or parts before generating a summary."), { status: 400 });
+  }
+  const res = await ai().chat.completions.create({
+    model: "gpt-5.6-luna",
+    max_completion_tokens: 800,
+    messages: [
+      { role: "system", content: "You write the technician's final comments for a vehicle job completion report shown to the customer. Write 2-4 short, plain sentences in first person as the technician. Summarise the work done, anything incomplete and any recommendations. Use only the facts given; do not invent work, parts, prices or measurements. No headings, bullet points or greetings." },
+      { role: "user", content: reportFacts(body, vehicle) },
+    ],
+  });
+  const text = res.choices[0]?.message?.content?.replace(/\s*\n\s*/g, " ").trim();
+  if (!text) throw Object.assign(new Error("The AI did not return a summary. Try again."), { status: 502 });
+  return text.slice(0, 2000);
+}

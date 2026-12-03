@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Camera, ImagePlus, MessageSquareText, Trash2, Loader2 } from "lucide-react";
+import { Camera, ImagePlus, MessageSquareText, Trash2, Loader2, Sparkles } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
-  uid, uploadAsset, reportBlob, IMAGE_TYPES, MAX_IMAGE, MAX_FILES,
+  uid, uploadAsset, reportBlob, reportRequest, IMAGE_TYPES, MAX_IMAGE, MAX_FILES,
   type ReportBody, type PhotoLabel,
 } from "@/lib/completionReport";
 import { SectionCard, ReportVisibility, type Patch } from "./ReportSections";
@@ -99,10 +99,26 @@ export function PhotosSection({ body, patch, ro, reportId, tenant }: { body: Rep
   );
 }
 
-export function CommentsSection({ body, patch, ro }: { body: ReportBody; patch: Patch; ro: boolean }) {
+export function CommentsSection({ body, patch, ro, reportId, tenant }: { body: ReportBody; patch: Patch; ro: boolean; reportId?: string; tenant?: string }) {
+  const [drafting, setDrafting] = useState(false);
+  const draft = async () => {
+    if (!reportId || !tenant) return;
+    if (body.comments.trim() && !window.confirm("Replace your current comments with an AI summary?")) return;
+    setDrafting(true);
+    try {
+      const { summary } = await reportRequest<{ summary: string }>(`${reportId}/summary`, tenant, "POST", { body });
+      patch(b => ({ ...b, comments: summary }));
+      toast.success("Summary added. Review and edit it before submitting.");
+    } catch (e) { toast.error((e as Error).message); } finally { setDrafting(false); }
+  };
   return (
-    <SectionCard testId="section-comments" collapsed={body.visibility?.comments === false} icon={<MessageSquareText className="w-5 h-5" />} title="Technician's Final Comments" hint="Summarise the work in your own words." action={<ReportVisibility body={body} patch={patch} ro={ro} section="comments" />}>
-      <Textarea rows={5} maxLength={10000} disabled={ro} value={body.comments} placeholder="Summarise the work, checks performed and anything the customer should know…" data-testid="input-comments"
+    <SectionCard testId="section-comments" collapsed={body.visibility?.comments === false} icon={<MessageSquareText className="w-5 h-5" />} title="Technician's Final Comments" hint="AI can write a short summary from the report. You can edit it." action={<ReportVisibility body={body} patch={patch} ro={ro} section="comments" />}>
+      {!ro && reportId && <div className="flex justify-end">
+        <Button type="button" size="sm" variant="outline" className="rounded-lg border-blue-200 text-blue-700 hover:bg-blue-50" disabled={drafting} onClick={draft} data-testid="button-ai-summary">
+          {drafting ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Sparkles className="w-4 h-4 mr-1" />}{body.comments.trim() ? "Rewrite with AI" : "Write summary with AI"}
+        </Button>
+      </div>}
+      <Textarea rows={5} maxLength={10000} disabled={ro || drafting} value={body.comments} placeholder="Summarise the work, checks performed and anything the customer should know…" data-testid="input-comments"
         onChange={e => patch(b => ({ ...b, comments: e.target.value }))} className="bg-white" />
       <p className="text-xs text-slate-400 text-right">{body.comments.length}/10000</p>
     </SectionCard>
