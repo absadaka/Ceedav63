@@ -1584,7 +1584,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
               </div>
             </div>
 
-            {job.type !== "service_job" && <>
+            {!["service_job", "express_job"].includes(job.type) && <>
             <div className="w-px bg-border mx-4 hidden sm:block" />
 
             {/* EST. COMPLETION — static */}
@@ -2215,7 +2215,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   </Button>
                   )}
                 </div>
-                <div className={cn("grid grid-cols-2 gap-3", job.type === "service_job" ? "sm:grid-cols-4" : "sm:grid-cols-5")}>
+                <div className={cn("grid grid-cols-2 gap-3", ["service_job", "express_job"].includes(job.type) ? "sm:grid-cols-4" : "sm:grid-cols-5")}>
                   <div className={cn("border rounded-lg bg-background p-3 space-y-1.5", needsVin && "border-red-300 bg-red-50/50")}>
                     <p className={cn("text-[10px] font-semibold uppercase tracking-wide", needsVin ? "text-red-600" : "text-muted-foreground")}>VIN{needsVin ? " *" : ""}</p>
                     <p className={cn("text-sm font-semibold truncate", job.vin ? "text-foreground" : "text-muted-foreground/50 italic")}>{job.vin || "Not set"}</p>
@@ -2230,7 +2230,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                     <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Bay</p>
                     <p className={cn("text-sm font-semibold", job.bay ? "text-foreground" : "text-muted-foreground/50 italic")}>{job.bay || "Not set"}</p>
                   </div>}
-                  {job.type !== "service_job" && <div className="border border-border rounded-lg bg-background p-3 space-y-1.5">
+                  {!["service_job", "express_job"].includes(job.type) && <div className="border border-border rounded-lg bg-background p-3 space-y-1.5">
                     <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Est. Completion</p>
                     <p className={cn("text-sm font-semibold", job.scheduled_date ? "text-foreground" : "text-muted-foreground/50 italic")}>
                       {job.scheduled_date ? (() => {
@@ -2949,7 +2949,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
           <DialogHeader>
             <DialogTitle>Edit Vehicle & Job Details</DialogTitle>
             <DialogDescription>
-              {job.type === "service_job"
+              {["service_job", "express_job"].includes(job.type)
                 ? "Update mileage, bay number and technician assignment."
                 : "Update mileage, bay number, estimated completion and technician assignment."}
             </DialogDescription>
@@ -2991,7 +2991,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
               <MileageOverrideFields id="edit-mileage" enabled={mileageOverride} reason={mileageOverrideReason}
                 onEnabledChange={setMileageOverride} onReasonChange={setMileageOverrideReason} />
             )}
-            {job.type !== "service_job" && <div className="space-y-1.5">
+            {!["service_job", "express_job"].includes(job.type) && <div className="space-y-1.5">
               <Label>Estimated Completion</Label>
               <Select
                 value={detailsForm.estCompletion}
@@ -3056,7 +3056,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   if (bayTrimmed !== (job.bay ?? "")) jobPatch.bay = bayTrimmed;
                   const techVal = detailsForm.technician === "__none" ? null : detailsForm.technician;
                   if (techVal !== job.technician_id) jobPatch.technician_id = techVal;
-                  if (job.type !== "service_job" && detailsForm.estCompletion !== "__none") {
+                  if (!["service_job", "express_job"].includes(job.type) && detailsForm.estCompletion !== "__none") {
                     const ms = parseInt(detailsForm.estCompletion, 10);
                     if (!isNaN(ms)) {
                       jobPatch.scheduled_date = new Date(Date.now() + ms).toISOString();
