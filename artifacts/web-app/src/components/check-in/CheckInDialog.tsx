@@ -8,6 +8,7 @@ import { lowerMileage, MileageOverrideFields } from "@/components/MileageOverrid
 import type { JobCheckInInput, CheckInAttachment } from "@workspace/api-client-react";
 import { VehicleDiagram, type DamageMark } from "./VehicleDiagram";
 import { CheckInAssignmentForm } from "./CheckInAssignmentForm";
+import { checkInPrefill } from "@/lib/checkInPrefill";
 import "./check-in.css";
 
 const API = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -49,7 +50,7 @@ export function CheckInDialog({ jobId, open, onOpenChange, onSuccess }: { jobId:
     <DialogContent className={`checkin-scope checkin-production ${assigning ? "checkin-assignment" : "sm:max-w-[1180px]"}`} onInteractOutside={e => e.preventDefault()}>
       {open && (assigning
         ? <CheckInAssignmentForm jobId={jobId} onDone={finish} onBusy={setBusy} />
-        : <CheckInForm jobId={jobId} onClose={() => onOpenChange(false)} onSuccess={() => setAssigning(true)} onBusy={setBusy} />)}
+        : <CheckInForm key={jobId} jobId={jobId} onClose={() => onOpenChange(false)} onSuccess={() => setAssigning(true)} onBusy={setBusy} />)}
     </DialogContent>
   </Dialog>;
 }
@@ -63,7 +64,10 @@ function CheckInForm({ jobId, onClose, onSuccess, onBusy }: { jobId: string; onC
         json(`${API}/api/jobs/${jobId}?tenant=${encodeURIComponent(getTenantSlug())}`),
         json(checkInUrl(jobId)),
       ]);
-      return { job: detail.job, ...options };
+      const booking = detail.job?.booking_id
+        ? await json(`${API}/api/bookings/${detail.job.booking_id}?tenant=${encodeURIComponent(getTenantSlug())}`)
+        : null;
+      return { job: detail.job, booking: booking?.booking, ...options };
     },
     staleTime: 0, refetchOnWindowFocus: false,
   });
@@ -94,6 +98,17 @@ function CheckInForm({ jobId, onClose, onSuccess, onBusy }: { jobId: string; onC
   const drawing = useRef(false);
   const uploads = useRef(new WeakMap<File, CheckInAttachment>());
   const signatureFile = useRef<File | null>(null);
+  const initialized = useRef(false);
+  const [prefilled, setPrefilled] = useState(false);
+  useEffect(() => {
+    // Wait for fresh data on every opening; never overwrite edits on refetch.
+    if (initialized.current || query.isFetching || !query.isSuccess || !query.data?.job) return;
+    const defaults = checkInPrefill(query.data.job, query.data.booking);
+    setMileage(defaults.mileage);
+    setConcern(defaults.concern);
+    initialized.current = true;
+    setPrefilled(true);
+  }, [query.data, query.isFetching, query.isSuccess]);
   const job = query.data?.job;
   const electric = /^electric$|^ev$|battery.?electric/i.test(job?.fuel_type || "");
   const invalidLevel = level !== "" && (!Number.isInteger(Number(level)) || Number(level) < 0 || Number(level) > 100);
@@ -193,6 +208,7 @@ function CheckInForm({ jobId, onClose, onSuccess, onBusy }: { jobId: string; onC
   </DialogHeader>;
   if (query.isLoading) return <>{header}<p className="p-6">Loading booking details…</p></>;
   if (query.isError || !job) return <>{header}<div role="alert" className="p-6"><p>{query.error?.message || "Could not load this job."}</p><button className="checkin-outline mt-3" onClick={() => query.refetch()}>Retry</button></div></>;
+  if (!prefilled) return <>{header}<p className="p-6">Loading booking details…</p></>;
   const initialStage = job.type === "express_job" ? job.status === "waiting" : job.status === "new";
   if (query.data.record || !initialStage) return <>{header}<div className="p-6"><p>{query.data.record ? "This vehicle already has a saved check-in. Close this dialog to view the recorded check-in." : "This job has moved beyond initial check-in. Close this dialog and refresh the job to see its latest stage."}</p><button className="checkin-outline mt-3" onClick={onClose}>Close</button></div></>;
   return <form onSubmit={submit} className="checkin-form">
