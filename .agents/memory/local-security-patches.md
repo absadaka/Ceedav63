@@ -42,3 +42,16 @@ the missing hardening even though the patch registration and lockfile agreed.
 install, inspect the resolved file before changing the patch logic. Reapply
 from clean package contents or refresh the patch hash, then rerun the
 behavioral test and a frozen-lockfile install.
+
+When adapting a stream consumer to an async-iterable dependency API, test
+completion and full-input checksums, not just extracted output.
+
+**Why:** An archive reader can stop at its end marker before the upstream
+Node stream ends. Returning its iterator can destroy the stream and abort
+the surrounding pipeline even though the requested files were extracted.
+Small single-read fixtures can also conceal incomplete checksum consumption.
+
+**How to apply:** Preserve upstream ownership when the dependency stops
+reading, then explicitly drain remaining bytes before completing a hashing
+pipeline. Include a multi-read fixture with trailing bytes and a malformed
+input rejection test when updating an archive dependency or its adapter.
