@@ -42,3 +42,4 @@
 - [Checkout concurrency](checkout-concurrency.md) — tenant locks do not stop a customer paying on Stripe; account for completion during checkout reuse or replacement.
 - [Express Jobs scope](express-jobs-scope.md) — sole operational Express section; four stages ending at Invoiced; old Express records remain read-only history without stage migration.
 - [Job Card flow gates](job-card-flow-gates.md) — booking intake opens immediately; Send to Technician needs tech+bay; shared auto-quotation; invoice sending needs an approved report.
+- [Team member editing](team-member-editing.md) — edit name, email and phone; Admins cannot change Owners, while Owners can change Admins.

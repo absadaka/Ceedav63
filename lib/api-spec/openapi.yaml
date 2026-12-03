@@ -11,6 +11,32 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /team/{userId}/details:
+    patch:
+      operationId: updateTeamMemberDetails
+      description: |
+        Owners and Admins can update another member's name, sign-in email and
+        phone. Owner accounts are protected; only an Owner can edit an Admin.
+        Changing email revokes sessions and old recovery links. A pending
+        invitation is replaced and sent to the new address.
+      parameters:
+        - { in: path, name: userId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: tenant, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TeamMemberDetailsInput" }
+      responses:
+        "200":
+          description: Member details saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TeamMemberDetailsResult" }
+        "400": { description: Invalid member details }
+        "403": { description: Member is protected or caller lacks permission }
+        "404": { description: Member not found in this workshop }
+        "409": { description: Email is already associated with an account }
   /bookings:
     get:
       operationId: listWorkshopBookings
@@ -852,6 +878,22 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    TeamMemberDetailsInput:
+      type: object
+      additionalProperties: false
+      required: [name, email, phone]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 150 }
+        email: { type: string, format: email, maxLength: 254 }
+        phone: { type: [string, "null"], maxLength: 40 }
+    TeamMemberDetailsResult:
+      type: object
+      required: [ok, emailChanged]
+      properties:
+        ok: { type: boolean }
+        emailChanged: { type: boolean }
+        invitationEmailSent: { type: boolean }
+        invitationEmailReason: { type: string }
     BookingStatusInput:
       type: object
       required: [status]

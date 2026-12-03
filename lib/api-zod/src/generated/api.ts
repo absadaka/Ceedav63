@@ -8,6 +8,42 @@
 import * as zod from 'zod';
 
 
+/**
+ * Owners and Admins can update another member's name, sign-in email and
+ * phone. Owner accounts are protected; only an Owner can edit an Admin.
+ * Changing email revokes sessions and old recovery links. A pending
+ * invitation is replaced and sent to the new address.
+ */
+export const UpdateTeamMemberDetailsParams = zod.object({
+  "userId": zod.uuid()
+})
+
+export const UpdateTeamMemberDetailsQueryParams = zod.object({
+  "tenant": zod.coerce.string().optional()
+})
+
+export const updateTeamMemberDetailsBodyNameMax = 150;
+
+export const updateTeamMemberDetailsBodyEmailMax = 254;
+
+export const updateTeamMemberDetailsBodyPhoneMax = 40;
+
+
+
+export const UpdateTeamMemberDetailsBody = zod.object({
+  "name": zod.string().min(1).max(updateTeamMemberDetailsBodyNameMax),
+  "email": zod.email().max(updateTeamMemberDetailsBodyEmailMax),
+  "phone": zod.string().max(updateTeamMemberDetailsBodyPhoneMax).nullable()
+})
+
+export const UpdateTeamMemberDetailsResponse = zod.object({
+  "ok": zod.boolean(),
+  "emailChanged": zod.boolean(),
+  "invitationEmailSent": zod.boolean().optional(),
+  "invitationEmailReason": zod.string().optional()
+})
+
+
 
 export const listWorkshopBookingsQueryLimitMax = 100;
 

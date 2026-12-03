@@ -5,6 +5,28 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface TeamMemberDetailsInput {
+  /**
+     * @minLength 1
+     * @maxLength 150
+     */
+  name: string;
+  /** @maxLength 254 */
+  email: string;
+  /**
+     * @maxLength 40
+     * @nullable
+     */
+  phone: string | null;
+}
+
+export interface TeamMemberDetailsResult {
+  ok: boolean;
+  emailChanged: boolean;
+  invitationEmailSent?: boolean;
+  invitationEmailReason?: string;
+}
+
 export type BookingStatusInputStatus = typeof BookingStatusInputStatus[keyof typeof BookingStatusInputStatus];
 
 
@@ -516,6 +538,10 @@ export interface JobCheckInInput {
 export interface HealthStatus {
   status: string;
 }
+
+export type UpdateTeamMemberDetailsParams = {
+tenant?: string;
+};
 
 export type ListWorkshopBookingsParams = {
 tenant?: string;
