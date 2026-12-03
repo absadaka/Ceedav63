@@ -64,7 +64,7 @@ test("approved quotation hands work to the technician; only technician start ope
       jobStatus: "qc", technician: "technician", bay: "Bay 1", quotation: { ref: "QT-FIXTURE", status: "approved" },
     });
     await page.goto("http://localhost:80/quotations/44444444-4444-4444-8444-444444444444?tenant=demo-workshop", { waitUntil: "networkidle0" });
-    const send = await page.waitForSelector("xpath/.//button[contains(., 'Send to Technician to Start Work')]");
+    const send = await page.waitForSelector("xpath/.//button[contains(., 'Assign to Start')]");
     assert.equal(await page.$("xpath/.//button[contains(., 'Send Estimation for Approval')]"), null);
     await send.click();
     await page.waitForSelector("xpath/.//button[contains(., 'Awaiting Start')]");

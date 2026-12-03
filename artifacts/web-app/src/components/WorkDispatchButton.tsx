@@ -45,7 +45,7 @@ export function WorkDispatchButton({ jobId, detail }: { jobId: string; detail?: 
     <Button size="sm" className="h-auto w-full whitespace-normal py-2 text-center" disabled={!current || sent || send.isPending || !assigned || current?.quotationOutOfSync || approvalChanged}
       onClick={() => send.mutate()}>
       {sent ? <CheckCircle2 className="h-4 w-4" /> : <Send className="h-4 w-4" />}
-      {sent ? "Sent to Technician — Awaiting Start" : send.isPending ? "Sending…" : "Send to Technician to Start Work"}
+      {sent ? "Sent to Technician — Awaiting Start" : send.isPending ? "Sending…" : "Assign to Start"}
     </Button>
     {current && !assigned && <p className="text-xs text-muted-foreground">Assign a technician and bay on the Job Card first.</p>}
     {approvalChanged && <p className="text-xs text-muted-foreground">The estimation needs current customer approval before it can be sent.</p>}
