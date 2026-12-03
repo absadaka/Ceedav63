@@ -1,5 +1,5 @@
 import { pool } from "@workspace/db";
-import { reportBodySchema, expressReportBody, type ReportBody } from "../lib/completionReportSchema";
+import { reportBodySchema, expressReportBody, recordedInspections, type ReportBody } from "../lib/completionReportSchema";
 import { reportImages } from "./reportEvidence";
 
 export const escapeReportHtml = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]!));
@@ -44,7 +44,7 @@ export async function approvedInvoiceReport(tenantId: string, jobId: string) {
 
 function visibleReportBody(body: ReportBody): ReportBody {
   return { ...body,
-    inspections: body.visibility?.inspections === false ? [] : body.inspections,
+    inspections: body.visibility?.inspections === false ? [] : recordedInspections(body.inspections),
     findings: body.visibility?.findings === false ? [] : body.findings,
     photos: body.visibility?.photos === false ? [] : body.photos,
     comments: body.visibility?.comments === false ? "" : body.comments,

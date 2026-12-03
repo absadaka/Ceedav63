@@ -44,6 +44,13 @@ describe("invoice email PDF", () => {
     expect(pages(pdf)).toBe(2);
     if (process.env.WRITE_INVOICE_SAMPLE === "1") writeFileSync("/tmp/ceeda-invoice-email-sample.pdf", pdf);
   });
+  it("renders reports whose inspection checks were never filled in", async () => {
+    const untouched = ["Engine condition","Battery","Brake pads","Tyres","Coolant level","Suspension","Lights","AC system"]
+      .map(name => ({ id: name, name, status: "not_inspected" as const, reading: null, unit: "", comments: "" }));
+    const report = { ...fixture.report!, body: { ...fixture.report!.body, inspections: untouched } };
+    expect(pages(await invoiceAttachment({ ...fixture, report }))).toBe(2);
+    expect(pages(await renderCompletionReportPdf(report))).toBe(1);
+  });
   it("creates invoice only when no approved report exists", async () => {
     expect(pages(await invoiceAttachment({ ...fixture, report: undefined }))).toBe(1);
   });
