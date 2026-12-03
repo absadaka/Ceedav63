@@ -18,7 +18,6 @@ import { sendWhatsApp, invoiceSmsBody } from "../services/sms.js";
 import { buildCustomerWhatsApp } from "../services/customerWhatsAppTemplates.js";
 import { getUncachableStripeClient } from "../services/stripeClient.js";
 import { queueSlackAlert, drainSlackAlerts } from "../services/slackAlerts.js";
-import { invoicePdfHtml } from "../services/pdfTemplates.js";
 import { createDocToken, verifyDocToken, createPaymentReceiptToken } from "../lib/docToken.js";
 import type { AuthRequest } from "../middleware/requireTenant.js";
 import { checkInvoiceNeedsSync } from "../services/invoiceSync.js";
@@ -765,34 +764,30 @@ router.get("/:id/pdf", async (req, res) => {
       .where(eq(paymentsTable.invoice_id, inv.id));
     const totalPaid = payments.reduce((s, p) => s + parseFloat(p.amount ?? "0"), 0);
 
-    let jobReport: string[] = [];
-    if (inv.job_id) {
-      const notes = await db
-        .select({ note: jobNotesTable.note })
-        .from(jobNotesTable)
-        .where(and(eq(jobNotesTable.job_id, inv.job_id), eq(jobNotesTable.tenant_id, tenant.id), eq(jobNotesTable.type, "report")))
-        .orderBy(asc(jobNotesTable.created_at));
-      jobReport = notes.map(n => n.note).filter(Boolean) as string[];
-    }
-
-    const html = invoicePdfHtml(
-      { name: tenant.name ?? "Workshop", logoUrl: absoluteAssetUrl(tenant.logo_url), phone: tenant.phone, email: tenant.email, address: tenant.address, vatNumber: tenant.vat_number, currency: tenant.currency ?? "AED" },
-      {
+    // Same document the customer receives by email: invoice page, then the approved report page.
+    const completionReport = inv.job_id ? await approvedInvoiceReport(tenant.id, inv.job_id) : undefined;
+    try {
+      const pdf = await invoiceAttachment({
+        shop: { name: tenant.name ?? "Workshop", address: tenant.address, phone: tenant.phone, email: tenant.email, vatNumber: tenant.vat_number, logoUrl: tenant.logo_url, tenantId: tenant.id },
         ref: inv.ref, status: inv.status ?? "draft", date: inv.created_at, dueDate: inv.due_at,
-        clientName: client?.name, clientPhone: client?.phone, clientEmail: client?.email,
-        vehiclePlate: vehicle?.plate, vehicleMake: vehicle?.make, vehicleModel: vehicle?.model,
-        vehicleYear: vehicle?.year, vehicleVin: vehicle?.vin,
-        lines: lineItems.map(l => ({ description: l.description, type: l.type ?? "", qty: String(l.qty), unitPrice: String(l.unit_price), lineTotal: String(l.line_total) })),
-        subtotal: inv.subtotal ?? undefined, discount: inv.discount ?? undefined,
-        taxRate: inv.tax_rate ?? undefined, taxAmount: inv.tax_amount ?? undefined,
-        total: inv.total ?? undefined, paidAmount: String(totalPaid),
-        advanceFromQuotation: inv.advance_from_quotation ?? undefined,
-        notes: inv.notes, jobReport,
-      },
-    );
-    res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.setHeader("Cache-Control", "no-store");
-    return res.send(html);
+        customer: client ?? {},
+        vehicle: vehicle ? [vehicle.make, vehicle.model, vehicle.plate].filter(Boolean).join(" ") : undefined,
+        vehicleDetails: vehicle ? { description: [vehicle.make, vehicle.model, vehicle.year].filter(Boolean).join(" "), plate: vehicle.plate, vin: vehicle.vin } : undefined,
+        currency: tenant.currency ?? "AED",
+        lines: lineItems.map(l => ({ description: l.description, type: l.type ?? "", qty: String(l.qty), unit_price: String(l.unit_price), discount: String(l.discount ?? "0"), line_total: String(l.line_total) })),
+        subtotal: inv.subtotal ?? "0", discount: inv.discount ?? "0", taxRate: inv.tax_rate ?? "0",
+        taxAmount: inv.tax_amount ?? "0", total: inv.total ?? "0", paid: String(totalPaid),
+        advance: inv.advance_from_quotation ?? "0", notes: inv.notes,
+        report: completionReport ? { report: completionReport.report, context: completionReport.report.context, body: completionReport.body, images: completionReport.images } : undefined,
+      });
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `inline; filename="Invoice-${inv.ref.replace(/[^a-zA-Z0-9_-]/g, "-")}.pdf"`);
+      res.setHeader("Cache-Control", "private, no-store");
+      return res.send(pdf);
+    } catch (error) {
+      if (error instanceof InvoiceAttachmentError) return res.status(422).send(error.message);
+      throw error;
+    }
   } catch (err) {
     console.error("GET /invoices/:id/pdf", err);
     return res.status(500).send("Something went wrong");
