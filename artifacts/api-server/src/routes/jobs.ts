@@ -661,7 +661,7 @@ router.post("/", async (req, res) => {
       customer_concern, internal_note, mileage_in, type: requestedType,
       scheduled_date,
     } = req.body as Record<string, string>;
-    const type = requestedType === "quick_repair" ? "express_job" : requestedType || "service_job";
+    const type = requestedType === "quick_repair" ? "express_job" : requestedType;
 
     const validPriority = (["low", "normal", "high", "urgent"] as const).includes(priority as "low" | "normal" | "high" | "urgent")
       ? (priority as "low" | "normal" | "high" | "urgent")
@@ -670,27 +670,8 @@ router.post("/", async (req, res) => {
     const actor = (req as AuthRequest).user;
     if (!actor) return res.status(401).json({ error: "Sign in required." });
     if (type === "express_job" && quotation_id) return res.status(400).json({error:"Express Jobs do not use quotations or customer approval."});
-    const job = await retryOnSeqConflict(() => withTenantSeqLock(tenant.id, async tx => {
+    const job = await withTenantSeqLock(tenant.id, async tx => {
     await reserveJobAllowance(tx, tenant.id);
-    let linkedBookingId = booking_id || null;
-    if (type === "service_job" && !linkedBookingId) {
-      const scheduledAt = scheduled_date ? new Date(scheduled_date) : new Date();
-      if (!Number.isFinite(scheduledAt.getTime())) throw new MileageError("Choose a valid booking date.", "invalid_booking_date");
-      const [{ seq: bookingSeq }] = await tx.select({ seq: sql<number>`cast(coalesce(max(seq),0)+1 as int)` })
-        .from(bookingsTable).where(eq(bookingsTable.tenant_id, tenant.id));
-      const bookingRef = `BK-${scheduledAt.getFullYear()}-${String(bookingSeq).padStart(4, "0")}`;
-      const [booking] = await tx.insert(bookingsTable).values({
-        tenant_id: tenant.id, seq: bookingSeq, ref: bookingRef, status: "confirmed",
-        booking_type: "service_job", source: "walk_in", scheduled_at: scheduledAt,
-        client_id: client_id || null, vehicle_id: vehicle_id || null, advisor_id: advisor_id || null,
-        notes: customer_concern || null, created_by: actor.id,
-      }).returning();
-      linkedBookingId = booking.id;
-      await tx.insert(bookingActivityTable).values({
-        tenant_id: tenant.id, booking_id: booking.id, type: "created", to_status: "confirmed",
-        note: "Confirmed booking created automatically with a new Job Card", created_by: actor.id,
-      });
-    }
     const [{ seq }] = await tx.select({ seq: sql<number>`cast(coalesce(max(seq),0)+1 as int)` })
       .from(jobsTable).where(eq(jobsTable.tenant_id, tenant.id));
     const year = new Date().getFullYear();
@@ -706,7 +687,7 @@ router.post("/", async (req, res) => {
         client_id:    client_id   || null,
         vehicle_id:   vehicle_id  || null,
         quotation_id: quotation_id || null,
-        booking_id:   linkedBookingId,
+        booking_id:   booking_id  || null,
         advisor_id:   advisor_id  || null,
         technician_id: technician_id || null,
         priority:     validPriority,
@@ -723,24 +704,25 @@ router.post("/", async (req, res) => {
       await tx.update(jobsTable).set(reading.patch).where(eq(jobsTable.id, job.id));
       Object.assign(job, reading.patch);
     }
-    await tx.insert(jobStatusHistoryTable).values({
+    return job;
+    });
+
+    const initialStatus = job.status;
+    await db.insert(jobStatusHistoryTable).values({
       job_id:    job.id,
       tenant_id: tenant.id,
-      to_status: job.status,
+      to_status: initialStatus,
       note:      "Job created",
-      changed_by: actor.id,
     });
 
     if (technician_id) {
-      await tx.insert(jobAssignmentsTable).values({
+      await db.insert(jobAssignmentsTable).values({
         job_id:       job.id,
         tenant_id:    tenant.id,
         technician_id,
         is_lead:      "true",
       });
     }
-    return job;
-    }));
 
     if (type === "quick_repair" && !quotation_id) {
       const quotation = await retryOnSeqConflict(() => withTenantSeqLock(tenant.id, async (tx) => {
