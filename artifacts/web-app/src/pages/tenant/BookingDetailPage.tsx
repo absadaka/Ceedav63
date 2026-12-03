@@ -97,9 +97,10 @@ export default function BookingDetailPage() {
       qc.invalidateQueries({ queryKey: ["bookings"] });
       toast.success(status === "cancelled" ? "Booking cancelled" : "Status updated");
       for (const key of ["jobs", "jobs-kanban", "quick-repairs-kanban", "dashboard"]) qc.invalidateQueries({ queryKey: [key] });
-      if (status === "confirmed" && result.job?.type === "service_job") {
-        const path = `/jobs/${result.job.id}?tenant=${encodeURIComponent(TENANT)}`;
-        toast.success("Booking confirmed — Job Card ready under New", { action: { label: "View Job Card", onClick: () => navigate(path) } });
+      if (status === "confirmed" && result.job) {
+        const express = result.job.type === "express_job";
+        const path = `${express ? "/express-jobs" : "/jobs"}/${result.job.id}?tenant=${encodeURIComponent(TENANT)}`;
+        toast.success(express ? "Booking confirmed — Express card ready" : "Booking confirmed — Job Card ready under New", { action: { label: express ? "View Express" : "View Job Card", onClick: () => navigate(path) } });
         if (bk?.status === "confirmed") navigate(path);
         return;
       }

@@ -5,6 +5,12 @@ description: User-confirmed separation, visual reuse and shortened workflow for 
 
 The active section is called **Express**, immediately under Job Cards, not Express Jobs. The old Express page is removed. Its existing records belong in clearly labelled read-only history, with original stages, invoices and reports preserved rather than migrated.
 
+Confirming an Express booking creates or reuses its Express card immediately, like Job Cards; do not wait for booking check-in. Keep the Express starting stage and signed intake/technician assignment flow unchanged.
+
+**Why:** The user selected “Create card on confirmation” rather than matching the full Job Card check-in and assignment flow.
+
+**How to apply:** Confirmation is atomic and idempotent, including job allowances. A confirmed booking is not proof of signed intake; later check-in reuses the same card.
+
 Reuse the design and functions of Job Cards. Express pages, job details and history use the accent **#FF5C00** with subtle orange backgrounds and stronger orange card borders; other modules retain their own themes.
 
 Keep the outer sides of Express pages white, not amber.
