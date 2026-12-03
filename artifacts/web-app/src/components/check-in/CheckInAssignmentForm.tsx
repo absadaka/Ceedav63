@@ -47,10 +47,24 @@ export function CheckInAssignmentForm({ jobId, onDone, onBusy }: {
         method: "PUT", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ bay: selectedBay.trim(), technician_id: selectedTechnician }),
       });
+      // Job Cards go straight to the technician once bay and technician are set (no separate "Send to Technician" press).
+      const job = query.data?.job;
+      let sent = false, sendError = "";
+      if (job?.type === "service_job" && job.status === "waiting") {
+        try {
+          await request(`jobs/${jobId}/status`, {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ status: "on_hold", expected_status: "waiting" }),
+          });
+          sent = true;
+        } catch (err) { sendError = err instanceof Error ? err.message : ""; }
+      }
       await Promise.all([
-        ["job", jobId], ["jobs"], ["jobs-kanban"], ["dashboard"], ["check-in-assignment", getTenantSlug(), jobId],
+        ["job", jobId], ["jobs"], ["jobs-kanban"], ["inspections-kanban"], ["dashboard"], ["check-in-assignment", getTenantSlug(), jobId],
       ].map(queryKey => qc.invalidateQueries({ queryKey })));
-      toast.success("Bay and technician assigned.");
+      if (sent) toast.success("Assigned and sent to the technician — job moved to Inspection.");
+      else if (sendError) toast.warning(`Bay and technician assigned, but the job could not be sent to the technician: ${sendError} Use Send to Technician to retry.`);
+      else toast.success("Bay and technician assigned.");
       onDone();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Assignment could not be saved.");
@@ -81,7 +95,7 @@ export function CheckInAssignmentForm({ jobId, onDone, onBusy }: {
     <div className="checkin-dialog-footer flex flex-wrap justify-end gap-2">
       <button type="button" className="checkin-outline" disabled={pending} onClick={onDone}>Assign later</button>
       <button type="submit" className="checkin-primary" disabled={pending || !query.data?.technicians.length || query.isError}>
-        {pending ? "Saving…" : "Save assignment"}
+        {pending ? "Saving…" : query.data?.job.type === "service_job" && query.data.job.status === "waiting" ? "Assign & Send to Technician" : "Save assignment"}
       </button>
     </div>
   </form>;
