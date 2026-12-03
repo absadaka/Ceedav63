@@ -18,20 +18,14 @@ import { Button } from "@/components/ui/button";
 
 import { getTenantSlug } from "@/lib/tenant";
 import { JobListRequestError, requestJobList, retryJobList } from "@/lib/jobListRequest";
+import { JOB_BOARD_LANES } from "@/lib/jobBoardLanes";
 const API     = import.meta.env.BASE_URL.replace(/\/$/, "");
 
-const BOARD_LANES = [
-  { key: "new",        label: "New",        statusKeys: ["new"],                                               color: "bg-slate-100  text-slate-700  border-slate-300"  },
-  { key: "waiting",    label: "Checked-in", statusKeys: ["waiting"],                                           color: "bg-yellow-100 text-yellow-800 border-yellow-300" },
-  { key: "on_hold",    label: "Inspection",  statusKeys: ["on_hold", "qc", "in_progress", "waiting_parts"],    color: "bg-indigo-100 text-indigo-800 border-indigo-300" },
-  { key: "completed",  label: "Work Done",   statusKeys: ["completed", "invoiced", "paid", "delivered"],       color: "bg-green-100  text-green-800  border-green-300"  },
-] as const;
-
-function KanbanSkeleton() {
+function KanbanSkeleton({ express = false }: { express?: boolean }) {
   return (
-    <div className="flex gap-4 pb-4 overflow-x-auto">
-      {BOARD_LANES.map(lane => (
-        <div key={lane.key} className="min-w-[260px] flex-1">
+    <div className={express ? "flex gap-4 pb-4 overflow-x-auto" : "job-board-grid pb-4"}>
+      {(express ? EXPRESS_JOB_STATUSES : JOB_BOARD_LANES).map(lane => (
+        <div key={lane.key} className={express ? "min-w-[260px] flex-1" : "min-w-0"}>
           <div className="flex items-center justify-between mb-3">
             <Skeleton className="h-3.5 w-24" /><Skeleton className="h-4 w-5 rounded-full" />
           </div>
@@ -77,14 +71,14 @@ function elapsed(d: string) {
 
 function KanbanCard({ job, onClick, express = false }: { job: KanbanJob; onClick: () => void; express?: boolean }) {
   return (
-    <div onClick={onClick} className={cn("border rounded-lg px-4 py-3.5 flex flex-col gap-2.5 cursor-pointer hover:shadow-sm transition-all group", express ? EXPRESS_CARD_CLASS : job.status === "in_progress" ? "border-primary bg-primary/5 ring-1 ring-primary/20" : "bg-background border-border hover:border-primary/40")}>
+    <div onClick={onClick} className={cn("border rounded-lg flex flex-col gap-2.5 cursor-pointer hover:shadow-sm transition-all group", express ? `px-4 py-3.5 ${EXPRESS_CARD_CLASS}` : "job-board-card min-w-0 p-3", !express && (job.status === "in_progress" ? "border-primary bg-primary/5 ring-1 ring-primary/20" : "bg-background border-border hover:border-primary/40"))}>
       {!express && job.status === "in_progress" && <p className="flex items-center gap-1.5 text-xs font-bold text-primary">
         <span aria-hidden="true" className="h-2 w-2 rounded-full bg-primary motion-safe:animate-pulse" />Work started
       </p>}
-      <div className="flex items-center justify-between gap-2">
+      <div className={cn("flex items-center justify-between gap-2", !express && "flex-wrap")}>
         <div className="flex items-center gap-1.5 min-w-0">
           <Wrench className="w-4 h-4 shrink-0" style={{ color: "#1418ff" }} />
-          <span className="text-sm font-consolas font-semibold text-muted-foreground">{job.ref}</span>
+          <span className={cn("text-sm font-consolas font-semibold text-muted-foreground", !express && "min-w-0 break-all")}>{job.ref}</span>
         </div>
         {job.priority !== "normal" && (
           <span className={cn("text-xs font-medium border rounded px-1.5 py-0.5 shrink-0", PRIORITY_COLORS[job.priority])}>{job.priority}</span>
@@ -94,7 +88,7 @@ function KanbanCard({ job, onClick, express = false }: { job: KanbanJob; onClick
         <User className="w-4 h-4 shrink-0" style={{ color: "#1418ff" }} />
         <span className="truncate font-medium">{job.client_name ?? "—"}</span>
       </div>
-      <div className="flex items-center justify-between gap-1">
+      <div className={cn("flex items-center justify-between gap-1", !express && "flex-wrap gap-y-2")}>
         <div className="flex items-center gap-1.5 text-sm text-muted-foreground min-w-0">
           <CarBrandLogo make={job.make} size={22} />
           <span className="font-consolas truncate">{job.plate_number ?? "—"}</span>
@@ -110,7 +104,7 @@ function KanbanCard({ job, onClick, express = false }: { job: KanbanJob; onClick
 export default function JobsPage({ jobType = "service_job" }: { jobType?: "service_job" | "express_job" }) {
   const lanes = jobType === "express_job" ? EXPRESS_JOB_STATUSES.map(stage => ({
     key: stage.key, label: stage.label, statusKeys: stage.key === "invoiced" ? ["invoiced", "paid"] : [stage.key], color: stage.color,
-  })) : BOARD_LANES;
+  })) : JOB_BOARD_LANES;
   const basePath = jobType === "express_job" ? "/express-jobs" : "/jobs";
   const title = jobType === "express_job" ? "Express" : "Job Cards";
   const tenant = getTenantSlug();
@@ -172,7 +166,7 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
   const listRows = listData?.data ?? [];
 
   return (
-    <div>
+    <div className={jobType === "service_job" ? "job-board-view min-w-0" : undefined}>
       <div className="-mx-6 -mt-6 px-6 pt-6 pb-4 bg-white space-y-5">
         <div className="flex items-center justify-between">
           <h1 className="page-title">{title}</h1>
@@ -214,23 +208,23 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
         </div>
       )}
       {!error && view === "board" && (
-        kanbanLoading ? <KanbanSkeleton /> : (
-          <div className="flex gap-4 pb-6 overflow-x-auto">
+        kanbanLoading ? <KanbanSkeleton express={jobType === "express_job"} /> : (
+          <div className={jobType === "express_job" ? "flex gap-4 pb-6 overflow-x-auto" : "job-board-grid pb-6"}>
             {lanes.map(lane => {
               const jobs: KanbanJob[] = boardData?.[lane.key] ?? [];
               const visible = jobs.slice(0, 5);
               const extra   = jobs.length - visible.length;
               return (
-                <div key={lane.key} data-board-lane={lane.key} className="min-w-[260px] flex-1">
-                  <div className="flex items-center justify-between mb-3">
+                <div key={lane.key} data-board-lane={lane.key} className={jobType === "express_job" ? "min-w-[260px] flex-1" : "min-w-0"}>
+                  <div className="flex items-center justify-between gap-1 mb-3 min-h-8">
                     <button
                       onClick={() => setExpandedLane(lane)}
-                      className="text-xs font-semibold text-muted-foreground uppercase tracking-wide hover:text-foreground transition-colors"
+                      className="min-w-0 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wide hover:text-foreground transition-colors"
                     >
                       {lane.label}
                     </button>
                     <span className={cn(
-                      "text-[10px] font-semibold rounded-full px-1.5 py-0.5 border cursor-pointer",
+                      "text-[10px] font-semibold rounded-full px-1.5 py-0.5 border cursor-pointer shrink-0",
                       jobs.length > 0 ? lane.color : "bg-muted text-muted-foreground border-border",
                     )} onClick={() => jobs.length > 0 && setExpandedLane(lane)}>{jobs.length}</span>
                   </div>
