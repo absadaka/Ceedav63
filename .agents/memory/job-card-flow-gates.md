@@ -22,3 +22,4 @@ description: User-specified rules for booking intake, sending to technician, aut
   **Why:** the user asked for this handover popup on 2026-12-03.
 - The post-check-in "Assign bay and technician" popup also sends the Job Card to the technician (Checked-in → Inspection) in one step; the manual Send to Technician button remains only as a fallback.
   **Why:** the user asked on 2026-12-03 to skip the separate button press. Express was not changed.
+- VIN is read-only on Job Card / Express detail pages; "the vin number should not be changed from the job card, it only can be changed from customer page" (user, 2026-12-03). The vehicle API itself is shared, so this is a UI rule.
