@@ -189,3 +189,22 @@
 .express-theme [class~="hover:border-[#161aff]"]:hover,
 .express-theme [class~="hover:border-[#1014cc]"]:hover { border-color: #e65300; }
 .express-theme [class~="hover:bg-[#161aff]/5"]:hover { background-color: #ff5c000d; }
+
+/* Fit all six Job Card stages within the available content width. Small
+   screens wrap the stages rather than shrinking cards to unreadable widths. */
+.job-board-view { container-type: inline-size; }
+.job-board-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+@container (min-width: 420px) {
+  .job-board-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (min-width: 680px) {
+  .job-board-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container (min-width: 1000px) {
+  .job-board-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+  .job-board-grid .job-board-card { padding: 10px; }
+}
