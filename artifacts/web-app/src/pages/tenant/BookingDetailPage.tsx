@@ -21,6 +21,7 @@ import {
 import { toast } from "sonner";
 import BookingDrawer, { type BookingRow } from "@/components/BookingDrawer";
 import { CheckInDialog } from "@/components/check-in/CheckInDialog";
+import { ExpressBookingIcon } from "@/components/ExpressBookingIcon";
 import { needsVehicleIntake } from "@/lib/bookingCheckIn";
 
 import { getTenantSlug } from "@/lib/tenant";
@@ -162,6 +163,7 @@ export default function BookingDetailPage() {
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-xl font-bold tracking-tight">{bk.ref}</h1>
+              <ExpressBookingIcon type={bk.booking_type} />
               <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium border ${sm.color}`}>
                 {sm.label}
               </span>
