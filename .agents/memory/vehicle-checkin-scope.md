@@ -5,7 +5,11 @@ description: User-defined check-in workflow and design approval boundary.
 
 For New-stage Check In, use the user's supplied vehicle check-in reference for information and design. Fetch customer and vehicle details from the booking as read-only information; these cannot be edited at check-in. Only mileage and fuel tank level / battery charging percentage can be added in these sections. Technician assignment and bay number belong in the next step, not the arrival form.
 
-Check In must open a pop-up, not a separate page. Only sections 1 (customer) and 2 (vehicle) are prefilled from the booking. Section 3 service requirements onward is entered at check-in: service choices, vehicle condition, valuables confirmation, terms, and signature. Use a polished multi-view car diagram.
+Check In must open a pop-up, not a separate page. Prefill customer and vehicle details, arrival mileage, and section 3 service requirements from the booking. Mileage and service requirements remain editable. Vehicle condition, valuables confirmation, terms, and signature are entered at check-in. Use a polished multi-view car diagram.
+
+**Why:** The user explicitly corrected the earlier empty-fields rule and requested that service requirements and mileage prefill from the booking.
+
+**How to apply:** Use current booking values when opening check-in, falling back to the job's values if absent. Do not overwrite edits on background refresh or prefill customer consent.
 
 After the customer signs and Complete Check-In succeeds, automatically show a second pop-up asking for bay number and assigned technician. Do not wait until the user tries to start inspection to ask for them.
 
