@@ -7,6 +7,10 @@ The active section is called **Express**, immediately under Job Cards, not Expre
 
 Reuse the design and functions of Job Cards. Express pages, job details and history use the accent **#FF5C00** with subtle orange backgrounds and stronger orange card borders; other modules retain their own themes.
 
+Keep the outer sides of Express pages white, not amber.
+
+**Why:** The user explicitly corrected the outer-page background; orange remains the content accent.
+
 **Why:** The user replaced the earlier amber-card treatment with an explicit orange Express-page theme.
 
 Remove New, Estimation/customer quotation approval, Work Started, Delivered and Paid. The remaining workflow is Checked-in → Inspection → Work Done → Invoiced. Invoice payment tracking remains separate from job stages.
