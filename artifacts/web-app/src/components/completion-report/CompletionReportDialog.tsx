@@ -280,7 +280,6 @@ export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSu
           </div>
           {report && canEdit && <>
             <Button variant="outline" className="rounded-xl" disabled={!!busy || !dirty} onClick={() => save()} data-testid="button-save-draft">{busy === "save" ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}Save Draft</Button>
-            <Button className="rounded-xl" disabled={!!busy} onClick={preview} data-testid="button-generate-report">{busy === "preview" ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <FileText className="w-4 h-4 mr-1" />}Generate Job Completion Report</Button>
           </>}
           {report && !canEdit && <Button variant="outline" className="rounded-xl" disabled={!!busy} onClick={download} data-testid="button-download-pdf">{busy === "download" ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Download className="w-4 h-4 mr-1" />}Download PDF</Button>}
         </header>
@@ -334,6 +333,9 @@ export function CompletionReportDialog({ jobId, tenant, open, onOpenChange, onSu
                 <PhotosSection body={body} patch={patch} ro={ro} reportId={report.id} tenant={tenant} />
               </>}
               <CommentsSection body={body} patch={patch} ro={ro} />
+              {canEdit && <div className="flex justify-end">
+                <Button size="lg" className="rounded-xl w-full sm:w-auto" disabled={!!busy} onClick={preview} data-testid="button-generate-report">{busy === "preview" ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <FileText className="w-4 h-4 mr-1" />}Generate Report</Button>
+              </div>}
 
               {pdfUrl && <section id="report-pdf-preview" className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold text-slate-900">PDF preview</h3>
