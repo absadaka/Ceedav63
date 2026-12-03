@@ -890,8 +890,10 @@ export const DispatchApprovedJobWorkResponse = zod.object({
  * work, complete Work Started with a required customer-facing work report in
  * note, or return Work Started to Inspection with confirmation and a reason.
  * Express uses only waiting (Checked-in), completed (Work Done) and delivered.
- * Express completion uses the structured completion report endpoint, not this
- * status endpoint. Invoice and payment activity stays within Work Done.
+ * Express completion uses this status endpoint with target completed, after
+ * signed check-in and at least one work item. No Job Report or quotation is
+ * required for Express. Invoice items come directly from recorded services
+ * and parts; invoicing and payment stay within Work Done.
  * Delivery requires a fully paid, synchronized latest invoice and signed handover.
  * Completion atomically saves the report, completion time and named audit;
  * it does not deliver the job or mark an invoice paid.

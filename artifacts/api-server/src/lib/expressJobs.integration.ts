@@ -3,13 +3,14 @@ import { randomUUID } from "node:crypto";
 import express from "express";
 import request from "supertest";
 import { eq } from "drizzle-orm";
-import { db,pool,tenantsTable,usersTable,clientsTable,vehiclesTable,jobsTable,jobTimeLogsTable } from "@workspace/db";
+import { db,pool,tenantsTable,usersTable,clientsTable,vehiclesTable,jobsTable,jobTimeLogsTable,jobNotesTable,invoicesTable } from "@workspace/db";
 import { databaseConnectionConfig } from "../../../../lib/db/src/connectionConfig.js";
 import router from "../routes/index.js";
 import { CHECK_IN_TERMS_VERSION } from "./jobCheckIn.js";
 import { requireStageTransition } from "./jobTransitionPolicy.js";
 import { parseHandoverInput } from "./jobHandover.js";
 import { ObjectStorageService } from "./objectStorage.js";
+import { approvedInvoiceReport } from "../services/completionReportEmail.js";
 
 assert.equal(databaseConnectionConfig().environment,"development");
 process.env.DEVELOPMENT_OUTBOUND_MESSAGING="";
@@ -51,19 +52,21 @@ try {
   await call("post",`/jobs/${job.id}/inspection/start`,true).send({expected_status:"waiting"}).expect(409);
   assert.equal((await call("get",`/jobs/${job.id}`,true)).body.can_start,false);
   await call("post",`/jobs/${job.id}/status`,true).send({status:"in_progress"}).expect(403);
+  await call("post",`/jobs/${job.id}/status`,true).send({status:"completed"}).expect(409);
+  await call("post",`/jobs/${job.id}/status`).send({status:"completed"}).expect(409);
   const part=(await call("post",`/jobs/${job.id}/parts`,true).send({description:"Oil service",qty:1}).expect(201)).body.part;
-  const draft=(await call("post",`/job-reports/job/${job.id}`,true).send({}).expect(201)).body;
-  assert.equal(draft.report.body.tasks[0].status,"completed","Express tasks are pre-filled as completed");
-  const body={...draft.report.body,
-    tasks:[{id:randomUUID(),source_id:null,description:"Oil service",status:"completed",reason:""}],
-    parts:[],comments:"Replaced engine oil and checked for leaks.",
-  };
-  const saved=(await call("put",`/job-reports/${draft.report.id}`,true).send({revision:draft.report.revision,body}).expect(200)).body.report;
-  const submitted=(await call("post",`/job-reports/${saved.id}/action`,true).send({revision:saved.revision,action:"submit"}).expect(200)).body.report;
+  await call("post",`/jobs/${job.id}/status`,true).send({status:"completed",expected_status:"waiting"}).expect(200);
   assert.equal((await db.select().from(jobsTable).where(eq(jobsTable.id,job.id)))[0].status,"completed");
   const logs=await db.select().from(jobTimeLogsTable).where(eq(jobTimeLogsTable.job_id,job.id));
   assert.equal(logs.length,0,"Express completion needs no separate inspection timer");
-  await call("post",`/job-reports/${saved.id}/action`).send({revision:submitted.revision,action:"approve"}).expect(200);
+  assert.equal((await pool.query("SELECT count(*)::int AS count FROM job_reports WHERE job_id=$1",[job.id])).rows[0].count,0,"Express completion creates no report");
+  assert.equal((await db.select().from(jobNotesTable).where(eq(jobNotesTable.job_id,job.id))).filter(n=>n.type==="report").length,0);
+  assert.equal(await approvedInvoiceReport(tenantId,job.id),undefined);
+  // Exercise the manager's Complete Job path as well as the technician's.
+  await call("post",`/jobs/${job.id}/status`).send({
+    status:"waiting",expected_status:"completed",confirmed:true,note:"Fixture owner correction",
+  }).expect(200);
+  await call("post",`/jobs/${job.id}/status`).send({status:"completed",expected_status:"waiting"}).expect(200);
   const invoice=(await call("post",`/invoices/from-job/${job.id}`).send({}).expect(201)).body.invoice;
   assert.ok(invoice.id);
   // Price after creating the zero-value draft, avoiding any Stripe call.
@@ -77,6 +80,13 @@ try {
   await call("post",`/jobs/${job.id}/status`).send({status:"delivered",handover}).expect(409);
   // Use a cash payment fixture: no provider call or customer message.
   const inv=(await call("get",`/invoices/${invoice.id}`).expect(200)).body.invoice;
+  const detail=(await call("get",`/invoices/${invoice.id}`).expect(200)).body;
+  assert.equal(detail.lineItems[0].description,"Oil service","Invoice uses the recorded work item");
+  assert.equal(Number(detail.lineItems[0].qty),1);
+  assert.deepEqual(detail.jobReport,[]);
+  // No recipients and a fixture payment URL: exercise sending without providers.
+  await db.update(invoicesTable).set({stripe_payment_url:"https://example.invalid/express-fixture"}).where(eq(invoicesTable.id,invoice.id));
+  await call("post",`/invoices/${invoice.id}/send`).send({channels:["email"]}).expect(200);
   await call("post",`/invoices/${invoice.id}/payments`).send({amount:Number(inv.total),method:"cash"}).expect(201);
   await call("post",`/jobs/${job.id}/status`).send({status:"paid"}).expect(409);
   assert.equal((await db.select().from(jobsTable).where(eq(jobsTable.id,job.id)))[0].status,"completed");
@@ -97,7 +107,7 @@ try {
   assert.equal(delivered.handover.conditionConfirmed,undefined,"Express must not claim an unchecked vehicle condition");
   assert.equal((await db.select().from(jobsTable).where(eq(jobsTable.id,legacy.id)))[0].status,"new");
   assert.doesNotThrow(()=>requireStageTransition({from:"paid",to:"delivered",type:"express_job",role:"owner",invoiced:true}));
-  console.log("PASS three-stage Express: signed check-in, pre-filled completion, invoice/payment gates, quick signed delivery and legacy isolation");
+  console.log("PASS invoice-only Express: check-in, work-item completion without reports, auto-filled invoice, payment gates and signed delivery");
 } finally {
   await db.delete(tenantsTable).where(eq(tenantsTable.id,tenantId));await pool.end();
 }
