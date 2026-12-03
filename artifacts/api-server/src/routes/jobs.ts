@@ -5,7 +5,7 @@ import { sql, eq, and, or, not, asc, desc, ilike, isNull, inArray, gte } from "d
 import { alias } from "drizzle-orm/pg-core";
 import {
   db, tenantsTable, clientsTable, vehiclesTable, usersTable,
-  quotationsTable, quoteLineItemsTable, bookingsTable,
+  quotationsTable, quoteLineItemsTable, bookingsTable, bookingActivityTable,
   jobsTable, jobStatusHistoryTable, jobAssignmentsTable,
   jobTimeLogsTable, jobPartsTable, jobPhotosTable, jobNotesTable,
   catalogItemsTable, quoteAdvancePaymentsTable,
@@ -1108,6 +1108,20 @@ router.post("/:id/status", async (req, res) => {
         to_status: status, note: force_start ? `Force Start Work by ${actor.name}: ${note!.trim()}` : handover ? `Vehicle handed over; customer signed (rating ${handover.rating}/5).` : note?.trim() ?? null, changed_by,
       });
       if (handover) await tx.insert(jobNotesTable).values({ job_id: updated.id, tenant_id: tenant.id, type: "delivery_handover", note: JSON.stringify(handover), media: [], created_by: changed_by });
+      if (status === "delivered" && updated.type === "service_job" && updated.booking_id) {
+        // Delivery closes the linked booking.
+        const [open] = await tx.select({ status: bookingsTable.status }).from(bookingsTable)
+          .where(and(eq(bookingsTable.id, updated.booking_id), eq(bookingsTable.tenant_id, tenant.id))).for("update");
+        if (open && ["confirmed", "checked_in", "in_progress"].includes(open.status)) {
+          await tx.update(bookingsTable).set({ status: "completed", updated_at: now })
+            .where(and(eq(bookingsTable.id, updated.booking_id), eq(bookingsTable.tenant_id, tenant.id)));
+          await tx.insert(bookingActivityTable).values({
+            tenant_id: tenant.id, booking_id: updated.booking_id, type: "status_changed",
+            from_status: open.status, to_status: "completed", created_by: changed_by,
+            note: "Vehicle delivered on the linked Job Card",
+          });
+        }
+      }
       return updated;
     });
 
