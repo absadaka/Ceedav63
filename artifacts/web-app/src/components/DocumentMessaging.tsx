@@ -40,7 +40,10 @@ export function DocumentShareButton({ kind, id }: { kind: Kind; id: string }) {
     },
   });
   return <>
-    <Button size="sm" variant="outline" onClick={() => { setChannels({ whatsapp: false, email: false }); setOpen(true); }}>Share</Button>
+    <Button size="sm" variant={kind === "quotation" ? "default" : "outline"}
+      onClick={() => { setChannels({ whatsapp: false, email: false }); setOpen(true); }}>
+      {kind === "quotation" ? "Send Estimation for Approval" : "Share"}
+    </Button>
     <Dialog open={open} onOpenChange={v => { if (!send.isPending) setOpen(v); }}>
       <DialogContent>
         <DialogHeader><DialogTitle>Share {kind === "invoice" ? "invoice" : "quotation"}</DialogTitle></DialogHeader>
