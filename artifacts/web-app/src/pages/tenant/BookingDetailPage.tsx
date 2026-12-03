@@ -31,7 +31,7 @@ const API     = import.meta.env.BASE_URL.replace(/\/$/, "");
 const STATUS_META: Record<string, { label: string; color: string; next: string[] }> = {
   pending:    { label: "New Booking", color: "bg-yellow-100 text-yellow-800 border-yellow-200",  next: ["confirmed", "checked_in"] },
   confirmed:  { label: "Confirmed",   color: "bg-blue-100 text-blue-800 border-blue-200",        next: ["checked_in", "pending"] },
-  checked_in: { label: "Checked In",  color: "bg-indigo-100 text-indigo-800 border-indigo-200",  next: ["checked_in", "completed", "no_show"] },
+  checked_in: { label: "Checked In",  color: "bg-[#8B5CF6] text-slate-950 border-[#8B5CF6]",  next: ["checked_in", "completed", "no_show"] },
   completed:  { label: "Completed",   color: "bg-green-100 text-green-800 border-green-200",     next: [] },
   cancelled:  { label: "Cancelled",   color: "bg-red-100 text-red-700 border-red-300",          next: [] },
   no_show:    { label: "No Show",     color: "bg-red-100 text-red-700 border-red-200",            next: [] },
@@ -366,7 +366,7 @@ export default function BookingDetailPage() {
                 cancelled: "bg-destructive/10 text-destructive border-destructive/20",
                 completed:  "bg-green-50 text-green-700 border-green-200",
                 confirmed:  "bg-blue-50 text-blue-700 border-blue-200",
-                checked_in: "bg-yellow-50 text-yellow-700 border-yellow-200",
+                checked_in: "bg-[#8B5CF6] text-slate-950 border-[#8B5CF6]",
               };
 
               return activity.map((ev: any, i: number) => {
