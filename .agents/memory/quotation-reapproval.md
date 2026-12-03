@@ -15,6 +15,12 @@ Customer approval links must identify the sent revision. An old link must not ap
 
 **How to apply:** Validate the sent version again under the same job/quotation locks used by item edits; show the customer the revision summary before confirming approval.
 
+Catalog changes must not retroactively replace a price already assigned to Job Card work when generating or syncing its quotation. Preserve the existing automatic estimation of unpriced technician inspection items, but never resolve duplicate catalog names by choosing an arbitrary entry.
+
+**Why:** The user approved preventing future Job Card/quotation price mismatches while leaving existing approved quotations, invoices and catalog records unchanged. Unpriced inspection estimation is an existing workflow, not authorization to replace a saved work-item price.
+
+**How to apply:** Treat an assigned work-item price as a snapshot, keep selected catalog identity where available, and require an unambiguous catalog match for unpriced inspection estimation.
+
 Treat quotation pricing as authoritative during scope comparisons: an inspection item can still have a zero-price placeholder while estimation has assigned its quoted price. Compare quantities, identities, duplicates and zero-priced scope; price edits themselves must revoke approval through the mutation boundary.
 
 **Why:** Blind equality between inspection placeholder prices and quotation prices would block legitimate approved work. Do not reinterpret an explicitly approved free item as permission for newly added free work.
