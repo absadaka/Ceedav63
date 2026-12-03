@@ -250,7 +250,7 @@ function Sidebar({
                 )}
               >
                 <LogOut className="w-[18px] h-[18px] shrink-0" />
-                {!collapsed && <span className="truncate leading-none">Sign out</span>}
+                {!collapsed && <span className="truncate leading-6">Sign out</span>}
               </span>
             </Link>
           </TooltipTrigger>
@@ -259,7 +259,7 @@ function Sidebar({
       </div>
 
       {/* Desktop bottom strip — theme toggle + collapse */}
-      <div className="shrink-0 p-2 border-t border-sidebar-border hidden md:flex items-center gap-1">
+      <div className={cn("shrink-0 p-2 border-t border-sidebar-border hidden md:flex items-center gap-1", collapsed && "flex-col gap-2")}>
         {/* Theme toggle */}
         <button
           onClick={onThemeToggle}
@@ -273,14 +273,16 @@ function Sidebar({
         <button
           onClick={onToggle}
           className={cn(
-            "flex items-center gap-2 h-7 rounded-md text-sidebar-foreground/40 hover:text-sidebar-foreground/80 hover:bg-sidebar-accent/40 transition-colors text-xs px-2 flex-1",
-            collapsed ? "justify-center" : ""
+            "flex items-center gap-2 rounded-md text-sidebar-foreground hover:bg-sidebar-accent transition-colors text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary",
+            collapsed ? "justify-center w-9 h-9 shrink-0 border border-sidebar-border bg-sidebar-accent" : "h-8 px-2 flex-1"
           )}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-expanded={!collapsed}
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
         >
           {collapsed
-            ? <ChevronRight className="w-3.5 h-3.5" />
-            : <><ChevronLeft className="w-3.5 h-3.5" /><span>Collapse</span></>
+            ? <ChevronRight className="w-5 h-5 shrink-0" strokeWidth={2.5} />
+            : <><ChevronLeft className="w-4 h-4 shrink-0" /><span>Collapse</span></>
           }
         </button>
       </div>
