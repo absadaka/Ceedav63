@@ -47,8 +47,17 @@ describe("invoice email PDF", () => {
   it("creates invoice only when no approved report exists", async () => {
     expect(pages(await invoiceAttachment({ ...fixture, report: undefined }))).toBe(1);
   });
-  it("rejects oversized invoices instead of spilling into the report page", async () => {
-    await expect(invoiceAttachment({ ...fixture, lines: Array.from({ length: 100 }, () => fixture.lines[0]) })).rejects.toThrow("too much content");
+  it("paginates long invoices before the approved report", async () => {
+    const pdf = await invoiceAttachment({ ...fixture, lines: Array.from({ length: 100 }, () => fixture.lines[0]) });
+    expect(pages(pdf)).toBeGreaterThan(3);
+  });
+  it("paginates long notes without removing them or requiring a report", async () => {
+    const pdf = await invoiceAttachment({ ...fixture, report: undefined, notes: "Inspection findings and work performed.\n".repeat(100) });
+    expect(pages(pdf)).toBeGreaterThan(1);
+  });
+  it("splits a description taller than an entire page", async () => {
+    const pdf = await invoiceAttachment({ ...fixture, lines: [{ ...fixture.lines[0], description: "Detailed service description ".repeat(1000) }] });
+    expect(pages(pdf)).toBeGreaterThan(3);
   });
   it("embeds the saved shop logo in the combined PDF", async () => {
     const logo = await sharp({ create: { width: 180, height: 60, channels: 3, background: "#161aff" } }).png().toBuffer();

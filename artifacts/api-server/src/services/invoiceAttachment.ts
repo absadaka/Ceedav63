@@ -29,13 +29,13 @@ export interface InvoiceAttachmentInput {
 
 export class InvoiceAttachmentError extends Error {}
 
-/** Exactly one invoice page and one approved report page. Never silently clip content. */
+/** Paginated invoice followed by the approved report. Never silently clip content. */
 export async function invoiceAttachment(input: InvoiceAttachmentInput): Promise<Buffer> {
   const { report } = input;
   if (report && report.report.status !== "approved") throw new Error("Only approved completion reports can be attached.");
   const fonts = loadFonts();
   const shopLogo = await reportShopLogo(input.shop.logoUrl, input.shop.tenantId);
-  const doc = new PDFDocument({ size: "A4", margins: { top: 26, bottom: 18, left: 26, right: 26 }, compress: false });
+  const doc = new PDFDocument({ size: "A4", bufferPages: true, margins: { top: 26, bottom: 18, left: 26, right: 26 }, compress: false });
   doc.registerFont("Body", fonts.regular).registerFont("Bold", fonts.bold);
   const chunks: Buffer[] = [];
   doc.on("data", chunk => chunks.push(chunk));
@@ -54,6 +54,14 @@ export async function invoiceAttachment(input: InvoiceAttachmentInput): Promise<
     } catch (error) {
       throw new InvoiceAttachmentError(error instanceof Error ? error.message : "Report PDF could not be generated.");
     }
+  }
+  const range = doc.bufferedPageRange();
+  for (let page = range.start; page < range.start + range.count; page++) {
+    doc.switchToPage(page);
+    doc.font("Body").fontSize(7).fillColor("#667085").text(
+      `${input.ref} · Page ${page + 1} of ${range.count}`, 390, 809,
+      { width: 179, align: "right", lineBreak: false },
+    );
   }
   doc.end();
   return output;

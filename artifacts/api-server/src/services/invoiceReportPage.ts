@@ -53,7 +53,7 @@ export function drawInvoiceReportPage(doc: PDFKit.PDFDocument, report: Completio
   let size = 9;
   const commentsHeight = () => body.visibility?.comments === false ? 0 : Math.max(66, height(body.comments || "No additional comments.", W - 32, size) + 47);
   while (size > 8 && Math.max(total(left, size), total(right, size)) + commentsHeight() + 12 > 557) size -= 0.5;
-  if (Math.max(total(left, size), total(right, size)) + commentsHeight() + 12 > 557) throw new Error("This document has too much content for the two-page email PDF. Shorten the report or reduce its photos before sending; no content was omitted.");
+  if (Math.max(total(left, size), total(right, size)) + commentsHeight() + 12 > 557) throw new Error("The completion report has too much content for its report page. Shorten the report or reduce its photos before sending; no content was omitted.");
 
   doc.rect(0, 0, 595.28, 841.89).fill("#f5f7fb");
   if (shopLogo) doc.image(shopLogo, X, 26, { fit: [170, 45], valign: "center" });
@@ -83,7 +83,7 @@ export function drawInvoiceReportPage(doc: PDFKit.PDFDocument, report: Completio
   const identityH = height(identity, W, 7);
   text(identity, X, 211, W, 7, false, C.muted);
   const start = 224 + Math.max(0, identityH - 9);
-  if (start + Math.max(total(left, size), total(right, size)) + commentsHeight() + 12 > 790) throw new Error("Report identity and details exceed the two-page PDF layout.");
+  if (start + Math.max(total(left, size), total(right, size)) + commentsHeight() + 12 > 790) throw new Error("Report identity and details exceed the report page layout.");
   function card(card: Card, x: number, y: number) {
     const h = cardHeight(card, size);
     box(x, y, col, h);
@@ -131,5 +131,4 @@ export function drawInvoiceReportPage(doc: PDFKit.PDFDocument, report: Completio
   text(body.comments || "No additional comments.", X + 16, cy + 36, W - 32, size, false, "#344054");
   }
   text(`Approved${report.report.approved_at ? ` · ${new Date(report.report.approved_at).toLocaleDateString("en-GB", { timeZone: "Asia/Dubai" })}` : ""}`, X, 809, 300, 7, false, C.muted);
-  doc.font("Body").fontSize(7).fillColor(C.muted).text(`${context.job_ref} · Page 2 of 2`, 390, 809, { width: 179, align: "right", lineBreak: false });
 }
