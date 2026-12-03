@@ -19,7 +19,7 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: 
 const STATUS_TONES: Record<string, string> = {
   pending:     "border-[#e6a44b] bg-[#ffe1b0] text-[#5b370c]", // amber
   confirmed:   "border-[#3fae6a] bg-[#c9efd6] text-[#14512c]", // green
-  checked_in:  "border-[#4f7fe0] bg-[#cfdcfb] text-[#1d3a78]", // blue
+  checked_in:  "border-[#8B5CF6] bg-[#8B5CF6] text-slate-950", // purple
   in_progress: "border-[#a28cdb] bg-[#e3d9fb] text-[#3e2d69]",
   completed:   "border-[#15803d] bg-[#8fdcab] text-[#0b3d1e]", // deep green: vehicle delivered
   cancelled:   "border-[#dc2626] bg-[#fcd4d4] text-[#7f1d1d]", // red: cancelled
