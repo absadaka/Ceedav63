@@ -427,7 +427,7 @@ function CatalogDropdown({
   onClose,
 }: {
   items: any[];
-  anchorRef: React.RefObject<HTMLDivElement>;
+  anchorRef: React.RefObject<HTMLDivElement | null>;
   onSelect: (item: any) => void;
   onClose: () => void;
 }) {
@@ -594,10 +594,28 @@ function AddDiagnosisForm({ jobId, onAdded }: { jobId: string; onAdded: () => vo
 }
 
 /* ─── AddManualPartForm ───────────────────────────────────────────────────── */
-function AddManualPartForm({ jobId, onAdded }: { jobId: string; onAdded: () => void }) {
+function AddManualPartForm({ jobId, onAdded, catalog = false }: { jobId: string; onAdded: () => void; catalog?: boolean }) {
   const [description, setDescription] = useState("");
   const [qty,         setQty]         = useState("1");
   const [unitPrice,   setUnitPrice]   = useState("");
+  const [picked,      setPicked]      = useState<{ id: string; sku: string } | null>(null);
+  const [open,        setOpen]        = useState(false);
+  const anchorRef = useRef<HTMLDivElement>(null);
+  // Optional parts catalog picker (Express); free typing still adds a custom part.
+  const { data: catData } = useQuery({
+    queryKey: ["catalog", TENANT],
+    queryFn: () => fetch(`${API}/api/settings/catalog?tenant=${TENANT}`).then(r => r.json()),
+    staleTime: 60_000,
+    enabled: catalog,
+  });
+  const partItems: any[] = (catData?.items ?? []).filter((i: any) => i.is_active !== false && ["part", "consumable"].includes(i.type));
+  const term = description.trim().toLowerCase();
+  const partMatches = partItems.filter(i => !term || picked || i.name.toLowerCase().includes(term) || (i.sku ?? "").toLowerCase().includes(term));
+  const pickPart = useCallback((item: any) => {
+    setDescription(item.name); setUnitPrice(String(item.unit_price ?? "0"));
+    setPicked({ id: item.id, sku: item.sku ?? "" }); setOpen(false);
+  }, []);
+  const closeDropdown = useCallback(() => setOpen(false), []);
 
   const priceValid = unitPrice.trim() !== "" && Number.isFinite(Number(unitPrice)) && Number(unitPrice) >= 0;
 
@@ -605,11 +623,11 @@ function AddManualPartForm({ jobId, onAdded }: { jobId: string; onAdded: () => v
     mutationFn: () => fetch(`${API}/api/jobs/${jobId}/parts?tenant=${TENANT}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ description, qty, unit_price: unitPrice, part_number: "" }),
+      body: JSON.stringify({ description, qty, unit_price: unitPrice, part_number: picked?.sku ?? "", ...(picked ? { catalog_item_id: picked.id } : {}) }),
     }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
     onSuccess: () => {
       onAdded();
-      setDescription(""); setQty("1"); setUnitPrice("");
+      setDescription(""); setQty("1"); setUnitPrice(""); setPicked(null);
       toast.success("Part added");
     },
     onError: () => toast.error("Failed to add part"),
@@ -619,15 +637,21 @@ function AddManualPartForm({ jobId, onAdded }: { jobId: string; onAdded: () => v
     <div className="border border-dashed border-border rounded-lg p-4 mt-3 space-y-3 bg-muted/20">
       <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Add part manually</p>
       <div className="grid grid-cols-4 gap-3 items-end">
-        <div className="col-span-2 space-y-1">
+        <div className="col-span-2 space-y-1" ref={anchorRef}>
           <Label className="text-xs">Part description *</Label>
           <Input
-            className="h-8 text-sm"
-            placeholder="e.g. Engine Air Filter"
+            className={cn("h-8 text-sm", picked ? "border-green-500 ring-1 ring-green-500/20" : "")}
+            placeholder={catalog ? "Choose a part or type a custom one…" : "e.g. Engine Air Filter"}
             value={description}
-            onChange={e => setDescription(e.target.value)}
+            onChange={e => { setDescription(e.target.value); setPicked(null); if (catalog) setOpen(true); }}
+            onFocus={() => { if (catalog) setOpen(true); }}
+            onBlur={() => setTimeout(() => setOpen(false), 150)}
             onKeyDown={e => { if (e.key === "Enter" && description.trim() && priceValid) mutation.mutate(); }}
+            data-testid="input-part-description"
           />
+          {catalog && open && (
+            <CatalogDropdown items={partMatches} anchorRef={anchorRef} onSelect={pickPart} onClose={closeDropdown} />
+          )}
         </div>
         <div className="space-y-1">
           <Label className="text-xs">Qty</Label>
@@ -2360,7 +2384,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                     }} />
                   )}
                   {showAddManualPart && (
-                    <AddManualPartForm jobId={job.id} onAdded={() => {
+                    <AddManualPartForm jobId={job.id} catalog={isExpressJob} onAdded={() => {
                       qc.invalidateQueries({ queryKey: ["job", id] });
                       qc.invalidateQueries({ queryKey: ["job-report"] });
                       setShowAddManualPart(false);
