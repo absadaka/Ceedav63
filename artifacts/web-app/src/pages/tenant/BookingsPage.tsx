@@ -20,6 +20,7 @@ import BookingDrawer, { type BookingRow } from "@/components/BookingDrawer";
 import { CheckInDialog } from "@/components/check-in/CheckInDialog";
 import { DayCalendar, MonthCalendar, WeekCalendar } from "./BookingCalendars";
 import { cn } from "@/lib/utils";
+import { ExpressBookingIcon } from "@/components/ExpressBookingIcon";
 
 import { getTenantSlug } from "@/lib/tenant";
 import { getSession } from "@/hooks/useAuth";
@@ -499,7 +500,10 @@ export default function BookingsPage() {
                             <Clock className="w-3 h-3 text-muted-foreground" />
                             {fmt(row.scheduled_at)}
                           </div>
-                          <p className="text-[11px] text-muted-foreground mt-0.5">{row.ref} · {row.duration_min} min</p>
+                          <p className="flex items-center gap-1 text-[11px] text-muted-foreground mt-0.5">
+                            <ExpressBookingIcon type={row.booking_type} compact />
+                            {row.ref} · {row.duration_min} min
+                          </p>
                         </td>
                         <td className="px-4 py-3">
                           {row.client_name

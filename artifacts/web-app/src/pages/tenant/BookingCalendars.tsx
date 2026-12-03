@@ -1,6 +1,7 @@
 import { CalendarDays, ChevronLeft, ChevronRight, Clock3, UserRound } from "lucide-react";
 import type { BookingRow } from "@/components/BookingDrawer";
 import { cn } from "@/lib/utils";
+import { ExpressBookingIcon } from "@/components/ExpressBookingIcon";
 
 type CalendarProps = {
   anchorDate: Date;
@@ -46,7 +47,10 @@ function BookingTile({ row, onClick, compact = false }: { row: BookingRow; onCli
         <span>{time(row.scheduled_at)}{!compact && row.duration_min ? ` · ${row.duration_min} min` : ""}</span>
         <span className="shrink-0 text-[9px] font-semibold capitalize opacity-75">{row.status.replaceAll("_", " ")}</span>
       </span>
-      <span className="block truncate font-semibold">{row.client_name ?? "Walk-in"}</span>
+      <span className="flex min-w-0 items-center gap-1 font-semibold">
+        <ExpressBookingIcon type={row.booking_type} compact={compact} />
+        <span className="truncate">{row.client_name ?? "Walk-in"}</span>
+      </span>
       {!compact && <span className="block truncate opacity-75">{row.plate_number ?? row.booking_type?.replaceAll("_", " ") ?? row.ref}</span>}
     </button>
   );

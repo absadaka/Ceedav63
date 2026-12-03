@@ -21,6 +21,10 @@ Express job card boxes also have white backgrounds; retain orange borders and ac
 
 **Why:** The user explicitly requested white card boxes in addition to white page sides.
 
+Identify Express bookings with a flash (lightning-bolt) symbol in Bookings.
+
+**Why:** The user requested the flash symbol to distinguish Express bookings.
+
 **Why:** The user replaced the earlier amber-card treatment with an explicit orange Express-page theme.
 
 Remove New, Estimation/customer quotation approval, Work Started, Delivered and Paid. The remaining workflow is Checked-in → Inspection → Work Done → Invoiced. Invoice payment tracking remains separate from job stages.
