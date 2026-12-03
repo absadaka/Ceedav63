@@ -13,3 +13,9 @@ Starter and Professional must both have the same 14-day trial.
 **Why:** The user explicitly requested equal 14-day trials for both plans.
 
 **How to apply:** Keep pricing copy and new-signup trial duration consistent. Do not restart or extend existing trial dates merely when a customer selects a plan.
+
+The allowance is data, not code: each plan's monthly job limit lives in the plan catalog (empty = unlimited), and "the upgrade plan" is whichever active plan has no limit and a price.
+
+**Why:** Production plan keys differ from the code's original names (Starter is stored under a different key), so hard-coded plan names made billing claim Starter had no limit.
+
+**How to apply:** Never compare plan keys to decide limits or upgrade targets. When creating Stripe prices, also update the catalog's price IDs in production; Stripe products/prices and catalog rows must stay in step.

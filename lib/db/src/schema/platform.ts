@@ -306,6 +306,8 @@ export const planCatalogTable = pgTable("plan_catalog", {
    stripe_monthly_price_id: text("stripe_monthly_price_id"),
    stripe_annual_price_id:  text("stripe_annual_price_id"),
    stripe_currency:         text("stripe_currency").notNull().default("usd"),
+  /** Jobs allowed per calendar month; null means unlimited. */
+  monthly_job_limit: integer("monthly_job_limit"),
   created_at:        timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updated_at:        timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });

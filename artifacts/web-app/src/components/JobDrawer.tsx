@@ -82,6 +82,7 @@ export default function JobDrawer({ open, onOpenChange, job, defaultClientId, de
       const r = await fetch(`${API}/api/clients?tenant=${TENANT}&limit=200`);
       return r.json() as Promise<{ data: Array<{ id: string; name: string }> }>;
     },
+    enabled: open,
     staleTime: 30_000,
   });
 
@@ -92,6 +93,7 @@ export default function JobDrawer({ open, onOpenChange, job, defaultClientId, de
       const r = await fetch(`${API}/api/vehicles?tenant=${TENANT}&limit=200${qs}`);
       return r.json() as Promise<{ data: Array<{ id: string; plate_number: string; make: string; model: string }> }>;
     },
+    enabled: open,
     staleTime: 30_000,
   });
 

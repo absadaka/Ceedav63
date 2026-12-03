@@ -1,4 +1,4 @@
-import { db, tenantsTable, jobsTable } from "@workspace/db";
+import { db, tenantsTable, jobsTable, planCatalogTable } from "@workspace/db";
 import { and, eq, gte, lt, sql } from "drizzle-orm";
 import type { SeqTx } from "./seqInsert";
 import { jobUsageMonth } from "./jobUsageMonth";
@@ -12,7 +12,7 @@ export class JobLimitError extends Error {
   readonly status = 402;
   readonly code = "job_limit_reached";
   constructor(readonly usage: JobUsage) {
-    super("You have reached Starter's 30 jobs this month. Upgrade to Professional to create unlimited jobs. Existing jobs remain accessible.");
+    super(`You have reached your plan's ${usage.limit} jobs this month. Upgrade to an unlimited plan to create more jobs. Existing jobs remain accessible.`);
   }
 }
 type Connection = typeof db | SeqTx;
@@ -27,8 +27,11 @@ async function monthContext(conn: Connection, tenantId: string) {
     plan: tenantsTable.plan, timezone: tenantsTable.timezone,
     status: tenantsTable.status, trialEndsAt: tenantsTable.trial_ends_at,
     subscriptionStatus: tenantsTable.stripe_subscription_status,
+    // The plan catalog owns the allowance; null (or an unknown plan) means unlimited.
+    limit: planCatalogTable.monthly_job_limit,
   })
-    .from(tenantsTable).where(eq(tenantsTable.id, tenantId)).limit(1);
+    .from(tenantsTable).leftJoin(planCatalogTable, eq(planCatalogTable.plan_key, tenantsTable.plan))
+    .where(eq(tenantsTable.id, tenantId)).limit(1);
   if (!tenant) throw new Error("Workshop not found.");
   const month = jobUsageMonth(tenant.timezone);
   const result = await conn.execute(sql`SELECT
@@ -46,7 +49,7 @@ async function currentCount(conn: Connection, tenantId: string, start: Date, end
 
 function usage(ctx: Awaited<ReturnType<typeof monthContext>>, used: number): JobUsage {
   const { plan, end, timezone, start, trialEndsAt } = ctx;
-  const limit = plan === "starter" ? 30 : null;
+  const limit = ctx.limit ?? null;
   return { plan, limit, used, remaining: limit === null ? null : Math.max(0, limit - used), resets_at: end.toISOString(), timezone, can_create: limit === null || used < limit,
     periodStart: start.toISOString(), periodEnd: end.toISOString(), trialEndsAt: trialEndsAt?.toISOString() ?? null };
 }
@@ -81,7 +84,7 @@ export async function reserveJobAllowance(tx: SeqTx, tenantId: string): Promise<
     logger.error({ err: error, tenantId, month: ctx.month }, "Monthly job usage reservation failed");
     const trial = ctx.status === "trial" && !!ctx.trialEndsAt && ctx.trialEndsAt > new Date();
     const paid = ctx.subscriptionStatus === "active";
-    if (ctx.plan !== "starter" || paid || trial) return;
+    if (ctx.limit == null || paid || trial) return;
     throw new JobUsageUnavailable();
   }
 }

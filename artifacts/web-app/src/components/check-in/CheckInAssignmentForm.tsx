@@ -13,7 +13,7 @@ async function request(path: string, init?: RequestInit) {
 }
 
 export function CheckInAssignmentForm({ jobId, onDone, onBusy }: {
-  jobId: string; onDone: () => void; onBusy: (busy: boolean) => void;
+  jobId: string; onDone: (saved?: boolean) => void; onBusy: (busy: boolean) => void;
 }) {
   const qc = useQueryClient();
   const [bay, setBay] = useState<string | null>(null);
@@ -65,9 +65,11 @@ export function CheckInAssignmentForm({ jobId, onDone, onBusy }: {
       if (sent) toast.success("Assigned and sent to the technician — job moved to Inspection.");
       else if (sendError) toast.warning(`Bay and technician assigned, but the job could not be sent to the technician: ${sendError} Use Send to Technician to retry.`);
       else toast.success("Bay and technician assigned.");
-      onDone();
+      onDone(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Assignment could not be saved.");
+      const message = err instanceof Error ? err.message : "Assignment could not be saved.";
+      setError(message);
+      toast.error(message);
     } finally { setPending(false); onBusy(false); }
   }
   return <form onSubmit={submit} className="checkin-form">
@@ -93,7 +95,7 @@ export function CheckInAssignmentForm({ jobId, onDone, onBusy }: {
       {error && <p role="alert" className="text-sm text-red-600">{error} Your signed check-in is already saved.</p>}
     </div>
     <div className="checkin-dialog-footer flex flex-wrap justify-end gap-2">
-      <button type="button" className="checkin-outline" disabled={pending} onClick={onDone}>Assign later</button>
+      <button type="button" className="checkin-outline" disabled={pending} onClick={() => onDone(false)}>Assign later</button>
       <button type="submit" className="checkin-primary" disabled={pending || !query.data?.technicians.length || query.isError}>
         {pending ? "Saving…" : query.data?.job.type === "service_job" && query.data.job.status === "waiting" ? "Assign & Send to Technician" : "Save assignment"}
       </button>

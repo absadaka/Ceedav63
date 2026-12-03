@@ -38,7 +38,7 @@
 - [Technician role scope](technician-role-policy.md) — assigned Job Cards/Express, work reports and own completion history; no bookings/prices/contacts; approved edits Admin/Owner-only.
 - [Testing account passwords](testing-account-passwords.md) — use the user's shared testing password from Secrets for testing Replit accounts only.
 - [Completion reports](completion-report-policy.md) — submission completes work; manager approval gates sharing; typed comments plus optional editable AI summary; no voice; preserve auditable versions.
-- [Starter monthly allowance](starter-job-allowance.md) — permit 30 jobs monthly; further creation requires a paid upgrade, not merely plan selection.
+- [Starter monthly allowance](starter-job-allowance.md) — 30 jobs monthly via plan-catalog limit (empty = unlimited); paid upgrade required; never hard-code plan keys.
 - [Checkout concurrency](checkout-concurrency.md) — tenant locks do not stop a customer paying on Stripe; account for completion during checkout reuse or replacement.
 - [Express Jobs scope](express-jobs-scope.md) — sole operational Express section; four stages ending at Invoiced; old Express records remain read-only history without stage migration.
 - [Job Card flow gates](job-card-flow-gates.md) — booking intake opens immediately; Send to Technician needs tech+bay; shared auto-quotation; invoice sending needs an approved report.

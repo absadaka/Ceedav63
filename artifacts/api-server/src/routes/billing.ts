@@ -72,7 +72,6 @@ router.post(["/billing/checkout", "/billing/upgrade"], async (req: AuthRequest, 
   if (!tenant) return res.status(404).json({ error: "Tenant not found." });
 
   const upgrading = req.path === "/billing/upgrade";
-  if (upgrading && planKey !== "professional") return res.status(400).json({ error: "Choose Professional to unlock unlimited jobs." });
   if (subscriptionIsOpen(tenant.stripe_subscription_status) && !upgrading) {
     return res.status(409).json({
       error: "This workspace already has a subscription. Use Manage billing to change it.",
@@ -88,6 +87,7 @@ router.post(["/billing/checkout", "/billing/upgrade"], async (req: AuthRequest, 
     ))
     .limit(1);
   if (!plan) return res.status(404).json({ error: "Plan not found or unavailable." });
+  if (upgrading && plan.monthly_job_limit !== null) return res.status(400).json({ error: "Choose a plan without a monthly job limit to unlock unlimited jobs." });
 
   const priceId = interval === "annual"
     ? plan.stripe_annual_price_id

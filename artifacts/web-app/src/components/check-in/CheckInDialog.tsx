@@ -39,7 +39,11 @@ export function CheckInDialog({ jobId, open, onOpenChange, onSuccess }: { jobId:
   const [busy, setBusy] = useState(false);
   const [assigning, setAssigning] = useState(false);
   useEffect(() => { if (!open) { setAssigning(false); setBusy(false); } }, [open, jobId]);
-  const finish = () => { onSuccess?.(); onOpenChange(false); };
+  const finish = (saved = false) => {
+    // Closing without saving must never look like a silent success.
+    if (!saved) toast.info("Check-in saved. Bay and technician are not assigned yet — use Edit on Vehicle & Job Details to assign them.");
+    onSuccess?.(); onOpenChange(false);
+  };
   // Mount a fresh form for each opening; booking data is always fetched, never editable here.
   return <Dialog open={open} onOpenChange={v => { if (!busy) { if (!v && assigning) finish(); else onOpenChange(v); } }}>
     <DialogContent className={`checkin-scope checkin-production ${assigning ? "checkin-assignment" : "sm:max-w-[1180px]"}`} onInteractOutside={e => e.preventDefault()}>

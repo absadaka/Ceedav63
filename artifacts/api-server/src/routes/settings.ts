@@ -79,6 +79,7 @@ router.get("/plans", async (req, res) => {
        stripe_currency:   p.stripe_currency,
        has_monthly_price: Boolean(p.stripe_monthly_price_id),
        has_annual_price:  Boolean(p.stripe_annual_price_id),
+      monthly_job_limit: p.monthly_job_limit,
       is_trial:          p.is_trial,
       visible_countries: p.visible_countries,
     })),
