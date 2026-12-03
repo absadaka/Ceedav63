@@ -80,6 +80,9 @@ function JobView({tenant,id}:{tenant:string;id:string}) {
       {job.scheduled_date&&<p className="text-sm">{job.scheduled_date}</p>}{job.bay&&<p className="text-sm">Bay {job.bay}</p>}</article>
     {locked&&<p role="status" className="rounded-lg border bg-muted p-4">Inspection approved. Only an Admin or Owner can change inspection notes, services or parts.</p>}
     {readOnly&&<p className="rounded-lg border p-4">Read-only job history. Your work reports remain available here.</p>}
+    {!readOnly&&job.status==="qc"&&locked&&<p role="status" className="rounded-lg border border-primary/30 bg-primary/5 p-4 text-primary">
+      {data.work_dispatched ? "Approved work has been sent to you. Press Start the Work when you begin; your timer will start then." : "Waiting for the workshop to send the approved work to you."}
+    </p>}
     <div className="flex flex-wrap gap-3">
       {inspection&&!readOnly&&!locked&&inspectionStatus==="not_started"&&<Button disabled={mutation.isPending} onClick={()=>mutation.mutate({action:"inspection/start",body:{expected_status:job.status}})}>Start Inspection</Button>}
       {inspection&&!readOnly&&!locked&&inspectionStatus==="running"&&!expressJob&&<Button disabled={mutation.isPending} onClick={()=>setSubmitOpen(true)}>Stop &amp; submit findings</Button>}

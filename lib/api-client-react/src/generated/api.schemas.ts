@@ -776,6 +776,20 @@ export type UpdateJobDetailsParams = {
 tenant: string;
 };
 
+export type DispatchApprovedJobWorkParams = {
+tenant: string;
+};
+
+export type DispatchApprovedJobWork200WorkDispatch = {
+  sent_at?: string;
+  /** @nullable */
+  sent_by?: string | null;
+};
+
+export type DispatchApprovedJobWork200 = {
+  workDispatch?: DispatchApprovedJobWork200WorkDispatch;
+};
+
 export type UpdateJobStageParams = {
 tenant: string;
 };

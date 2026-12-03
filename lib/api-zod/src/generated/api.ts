@@ -863,6 +863,25 @@ export const UpdateJobDetailsResponse = zod.unknown()
 
 
 /**
+ * Sends the currently approved Job Card work to its assigned technician without starting work or its timer. Repeated handoffs are idempotent.
+ */
+export const DispatchApprovedJobWorkParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const DispatchApprovedJobWorkQueryParams = zod.object({
+  "tenant": zod.coerce.string()
+})
+
+export const DispatchApprovedJobWorkResponse = zod.object({
+  "workDispatch": zod.object({
+  "sent_at": zod.date().optional(),
+  "sent_by": zod.string().nullish()
+}).optional()
+})
+
+
+/**
  * Technicians may change only currently assigned jobs. They may start approved
  * work, complete Work Started with a required customer-facing work report in
  * note, or return Work Started to Inspection with confirmation and a reason.

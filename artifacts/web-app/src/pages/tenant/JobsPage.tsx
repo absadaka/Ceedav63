@@ -79,7 +79,10 @@ function elapsed(d: string) {
 
 function KanbanCard({ job, onClick, express = false }: { job: KanbanJob; onClick: () => void; express?: boolean }) {
   return (
-    <div onClick={onClick} className={cn("border rounded-lg px-4 py-3.5 flex flex-col gap-2.5 cursor-pointer hover:shadow-sm transition-all group", express ? EXPRESS_CARD_CLASS : "bg-background border-border hover:border-primary/40")}>
+    <div onClick={onClick} className={cn("border rounded-lg px-4 py-3.5 flex flex-col gap-2.5 cursor-pointer hover:shadow-sm transition-all group", express ? EXPRESS_CARD_CLASS : job.status === "in_progress" ? "border-primary bg-primary/5 ring-1 ring-primary/20" : "bg-background border-border hover:border-primary/40")}>
+      {!express && job.status === "in_progress" && <p className="flex items-center gap-1.5 text-xs font-bold text-primary">
+        <span aria-hidden="true" className="h-2 w-2 rounded-full bg-primary motion-safe:animate-pulse" />Work started
+      </p>}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <Wrench className="w-4 h-4 shrink-0" style={{ color: "#1418ff" }} />

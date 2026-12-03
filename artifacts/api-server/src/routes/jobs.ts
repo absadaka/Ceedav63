@@ -23,10 +23,11 @@ import { parseCheckIn } from "../lib/jobCheckIn.js";
 import { checkInvoiceNeedsSync } from "../services/invoiceSync.js";
 import { JobDeliveryBlocked, requirePaidDeliveryInvoice } from "../lib/jobDeliveryPolicy.js";
 import { approvalChanges, quotationItemsMatch, QuotationRevisionError, withJobQuoteRevision } from "../services/quotationRevision.js";
-import { UpdateJobStageBody, UpdateJobDetailsBody } from "@workspace/api-zod";
+import { UpdateJobStageBody, UpdateJobDetailsBody, DispatchApprovedJobWorkParams } from "@workspace/api-zod";
 import { applyJobMileage, MileageError } from "../lib/jobMileage.js";
 import { isBackwardMove, JobTransitionBlocked, parseComebackLink, requireStageTransition } from "../lib/jobTransitionPolicy.js";
 import jobComebacksRouter from "./jobComebacks.js";
+import { getWorkDispatch, workDispatchNote } from "../lib/workDispatch.js";
 
 const router = Router();
 router.use(jobComebacksRouter);
@@ -41,6 +42,44 @@ async function resolveTenant(slug: string) {
 
 const VALID_STATUSES = ["new", "waiting", "in_progress", "waiting_parts", "on_hold", "qc", "completed", "invoiced", "paid", "delivered", "cancelled"] as const;
 type JobStatus = typeof VALID_STATUSES[number];
+
+router.post("/:id/dispatch-work", async (req: AuthRequest, res) => {
+  const params = DispatchApprovedJobWorkParams.safeParse(req.params);
+  if (!params.success) { res.status(400).json({ error: "Invalid Job Card ID." }); return; }
+  const actor = req.user;
+  if (!actor || !["owner", "admin", "service_advisor"].includes(actor.role)) {
+    res.status(403).json({ error: "Only workshop managers can send approved work to a technician." }); return;
+  }
+  try {
+    const workDispatch = await db.transaction(async tx => {
+      const [job] = await tx.select().from(jobsTable).where(and(
+        eq(jobsTable.id, params.data.id), eq(jobsTable.tenant_id, actor.tenantId),
+      )).for("update");
+      if (!job) throw new QuotationRevisionError("Job not found.", 404);
+      if (job.type !== "service_job" || job.status !== "qc") throw new QuotationRevisionError("Only Job Cards in Estimation can be sent to start work.");
+      if (!job.technician_id || !job.bay?.trim()) throw new QuotationRevisionError("Assign a technician and bay first.");
+      const [quote] = job.quotation_id ? await tx.select().from(quotationsTable).where(and(
+        eq(quotationsTable.id, job.quotation_id), eq(quotationsTable.tenant_id, actor.tenantId),
+      )).for("update") : [];
+      if (quote?.status !== "approved") throw new QuotationRevisionError("Obtain current customer approval before sending work to the technician.");
+      const parts = await tx.select().from(jobPartsTable).where(and(eq(jobPartsTable.job_id, job.id), eq(jobPartsTable.tenant_id, actor.tenantId)));
+      const lines = await tx.select().from(quoteLineItemsTable).where(eq(quoteLineItemsTable.quotation_id, quote.id));
+      if (!quotationItemsMatch(parts, lines)) throw new QuotationRevisionError("The job scope changed. Obtain fresh customer approval.");
+      const existing = await getWorkDispatch(tx, job, quote);
+      if (existing) return existing;
+      const [event] = await tx.insert(jobStatusHistoryTable).values({
+        tenant_id: actor.tenantId, job_id: job.id, from_status: "qc", to_status: "qc",
+        changed_by: actor.id, note: workDispatchNote(quote),
+      }).returning();
+      return { sent_at: event.created_at, sent_by: actor.id };
+    });
+    res.json({ workDispatch });
+  } catch (error) {
+    if (error instanceof QuotationRevisionError) { res.status(error.status).json({ error: error.message }); return; }
+    console.error("POST /jobs/:id/dispatch-work", error);
+    res.status(500).json({ error: "Could not send work to the technician." });
+  }
+});
 
 /* ─── GET /jobs ───────────────────────────────────────────────────────────── */
 
@@ -433,6 +472,7 @@ router.get("/:id", async (req, res) => {
       photos,
       quotation: quotation[0] ?? null,
       quotationOutOfSync,
+      workDispatch: await getWorkDispatch(db, { ...job, tenant_id: tenant.id }, quotation[0]),
       quotationChanges: quotation[0] ? approvalChanges(notes, quotation[0].id) : [],
       quoteLineItems: quoteLines,
       quoteAdvancePayments: advancePayments,

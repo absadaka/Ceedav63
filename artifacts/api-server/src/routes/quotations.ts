@@ -437,7 +437,10 @@ router.get("/:id", async (req, res) => {
       .from(jobNotesTable).innerJoin(jobsTable, eq(jobNotesTable.job_id, jobsTable.id))
       .where(and(eq(jobsTable.quotation_id, quotation.id), eq(jobNotesTable.tenant_id, tenant.id), eq(jobNotesTable.type, "quotation_revision")))
       .orderBy(jobNotesTable.created_at);
-    res.json({ quotation, lineItems, advancePayments, totalPaid, balance, approvalChanges: approvalChanges(revisionNotes, quotation.id) });
+    const [linkedJob] = await db.select({ id: jobsTable.id }).from(jobsTable).where(and(
+      eq(jobsTable.quotation_id, quotation.id), eq(jobsTable.tenant_id, tenant.id), eq(jobsTable.type, "service_job"),
+    )).limit(1);
+    res.json({ quotation, linkedJobId: linkedJob?.id ?? null, lineItems, advancePayments, totalPaid, balance, approvalChanges: approvalChanges(revisionNotes, quotation.id) });
   } catch (e: any) {
     console.error("GET /quotations/:id", e);
     res.status(500).json({ error: e.message });

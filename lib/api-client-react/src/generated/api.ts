@@ -48,6 +48,8 @@ import type {
   CreateJobCompletionReportParams,
   DemoRequestInput,
   DemoRequestReceipt,
+  DispatchApprovedJobWork200,
+  DispatchApprovedJobWorkParams,
   DocumentMessageLog,
   DocumentSendInput,
   DocumentSendResult,
@@ -3147,6 +3149,86 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getUpdateJobDetailsMutationOptions(options));
+    }
+
+export const getDispatchApprovedJobWorkUrl = (id: string,
+    params: DispatchApprovedJobWorkParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/jobs/${id}/dispatch-work?${stringifiedParams}` : `/api/jobs/${id}/dispatch-work`
+}
+
+/**
+ * Sends the currently approved Job Card work to its assigned technician without starting work or its timer. Repeated handoffs are idempotent.
+ */
+export const dispatchApprovedJobWork = async (id: string,
+    params: DispatchApprovedJobWorkParams, options?: Parameters<typeof customFetch>[1]): Promise<DispatchApprovedJobWork200> => {
+
+  return customFetch<DispatchApprovedJobWork200>(getDispatchApprovedJobWorkUrl(id,params),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getDispatchApprovedJobWorkMutationKey = () => ['dispatchApprovedJobWork'] as const;
+
+export const getDispatchApprovedJobWorkMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof dispatchApprovedJobWork>>, TError,DispatchApprovedJobWorkMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof dispatchApprovedJobWork>>, TError,DispatchApprovedJobWorkMutationVariables, TContext> => {
+
+const mutationKey = getDispatchApprovedJobWorkMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof dispatchApprovedJobWork>>, DispatchApprovedJobWorkMutationVariables> = (props) => {
+          const {id,params} = props ?? {};
+
+          return  dispatchApprovedJobWork(id,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DispatchApprovedJobWorkMutationResult = NonNullable<Awaited<ReturnType<typeof dispatchApprovedJobWork>>>
+
+    export type DispatchApprovedJobWorkMutationError = ErrorType<void>
+    export type DispatchApprovedJobWorkMutationVariables = {id: string;params: DispatchApprovedJobWorkParams}
+
+    export const useDispatchApprovedJobWork = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof dispatchApprovedJobWork>>, TError,DispatchApprovedJobWorkMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof dispatchApprovedJobWork>>,
+        TError,
+        DispatchApprovedJobWorkMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDispatchApprovedJobWorkMutationOptions(options));
     }
 
 export const getUpdateJobStageUrl = (id: string,

@@ -649,6 +649,29 @@ paths:
         "401": { description: Sign in required }
         "404": { description: Job not found }
         "409": { description: Lower mileage needs an explicit reasoned override or readings have changed }
+  /jobs/{id}/dispatch-work:
+    post:
+      operationId: dispatchApprovedJobWork
+      description: Sends the currently approved Job Card work to its assigned technician without starting work or its timer. Repeated handoffs are idempotent.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: tenant, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Work handed to the technician
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  workDispatch:
+                    type: object
+                    properties:
+                      sent_at: { type: string, format: date-time }
+                      sent_by: { type: [string, "null"] }
+        "403": { description: Action unavailable to this role }
+        "404": { description: Job not found in this tenant }
+        "409": { description: "Current approval, matching scope, technician and bay are required" }
   /jobs/{id}/status:
     post:
       operationId: updateJobStage
