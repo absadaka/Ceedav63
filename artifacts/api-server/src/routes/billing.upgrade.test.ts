@@ -79,7 +79,7 @@ beforeEach(() => {
     status: "trial", trial_ends_at: new Date("2026-03-29"), stripe_customer_id: "cus_fixture",
     stripe_subscription_id: null, stripe_subscription_status: null,
   };
-  state.plan = { plan_key: "professional", stripe_monthly_price_id: "price_monthly", stripe_annual_price_id: "price_annual" };
+  state.plan = { plan_key: "professional", monthly_job_limit: null, stripe_monthly_price_id: "price_monthly", stripe_annual_price_id: "price_annual" };
   state.invoice = { id: "in_fixture", status: "paid" };
   state.lines = [{ pricing: { price_details: { price: "price_monthly" } }, amount: 9900 }];
   state.subscription = {
@@ -333,8 +333,13 @@ describe("owner checkout and signed payment webhook", () => {
   it("rejects an unavailable plan or missing price without creating Checkout", async () => {
     state.plan = null;
     expect((await request(app).post("/api/billing/upgrade").send({ plan_key: "professional" })).status).toBe(404);
-    state.plan = { plan_key: "professional" };
+    state.plan = { plan_key: "professional", monthly_job_limit: null };
     expect((await request(app).post("/api/billing/upgrade").send({ plan_key: "professional" })).status).toBe(409);
+    expect(state.stripe.checkout.sessions.create).not.toHaveBeenCalled();
+  });
+  it("rejects upgrading to a plan that still has a monthly job limit", async () => {
+    state.plan = { plan_key: "ceeda", monthly_job_limit: 30, stripe_monthly_price_id: "price_monthly", stripe_annual_price_id: "price_annual" };
+    expect((await request(app).post("/api/billing/upgrade").send({ plan_key: "ceeda" })).status).toBe(400);
     expect(state.stripe.checkout.sessions.create).not.toHaveBeenCalled();
   });
   it("does not create a second subscription for an existing subscriber", async () => {

@@ -17,17 +17,25 @@ async function call<T>(path: string, tenant: string, method: string, body?: unkn
 }
 
 /** Customer-facing Express work summary; printed on the invoice. */
-export function ExpressWorkSummary({ jobId, tenant, saved, editable, hasItems }: {
+export function ExpressWorkSummary({ jobId, tenant, saved, editable, hasItems, onDraftChange }: {
   jobId: string; tenant: string; saved: string | null; editable: boolean; hasItems: boolean;
+  /** Lets Create Invoice use (and save) text typed here without a separate Save click. */
+  onDraftChange?: (draft: string) => void;
 }) {
   const qc = useQueryClient();
   const [text, setText] = useState(saved ?? "");
   useEffect(() => { setText(saved ?? ""); }, [saved]);
   const dirty = text.trim() !== (saved ?? "").trim();
+  useEffect(() => { onDraftChange?.(text); }, [text, onDraftChange]);
 
   const save = useMutation({
     mutationFn: (summary: string) => call<{ summary: string }>(`${jobId}/work-summary`, tenant, "PUT", { summary }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["job", jobId] }); toast.success("Work summary saved"); },
+    onSuccess: ({ summary }) => {
+      // Update the cached job now so Create Invoice works without waiting for a refetch.
+      qc.setQueriesData({ queryKey: ["job", jobId] }, (previous: any) => previous ? { ...previous, workSummary: summary } : previous);
+      qc.invalidateQueries({ queryKey: ["job", jobId] });
+      toast.success("Work summary saved");
+    },
     onError: (e: Error) => toast.error(e.message),
   });
   const ai = useMutation({

@@ -7,7 +7,7 @@ import {
   jobsTable, jobPartsTable, jobNotesTable, jobStatusHistoryTable,
   invoicesTable, invoiceLineItemsTable, paymentsTable,
   quotationsTable, quoteLineItemsTable,
-  tenantSettingsTable,
+  tenantSettingsTable, catalogItemsTable,
 } from "@workspace/db";
 import { getCachedTenantBySlug } from "../lib/authCache.js";
 import { retryOnSeqConflict, withTenantSeqLock, type SeqTx } from "../lib/seqInsert.js";
@@ -187,12 +187,19 @@ export async function syncDraftInvoicesForQuotation(quotationId: string) {
   }
 }
 
-async function syncInvoiceFromJobParts(invoiceId: string, jobId: string, tenantId: string) {
-  const parts = await db
-    .select()
+/** Job parts with the line type taken from their catalog item (custom lines are parts). */
+async function jobPartsWithType(jobId: string, tenantId: string) {
+  const rows = await db
+    .select({ part: jobPartsTable, catalogType: catalogItemsTable.type })
     .from(jobPartsTable)
+    .leftJoin(catalogItemsTable, and(eq(catalogItemsTable.id, jobPartsTable.catalog_item_id), eq(catalogItemsTable.tenant_id, tenantId)))
     .where(and(eq(jobPartsTable.job_id, jobId), eq(jobPartsTable.tenant_id, tenantId)))
     .orderBy(jobPartsTable.sort_order);
+  return rows.map(({ part, catalogType }) => ({ ...part, line_type: catalogType ?? "part" }));
+}
+
+async function syncInvoiceFromJobParts(invoiceId: string, jobId: string, tenantId: string) {
+  const parts = await jobPartsWithType(jobId, tenantId);
 
   await db.delete(invoiceLineItemsTable).where(eq(invoiceLineItemsTable.invoice_id, invoiceId));
 
@@ -202,7 +209,7 @@ async function syncInvoiceFromJobParts(invoiceId: string, jobId: string, tenantI
       invoice_id:  invoiceId,
       sort_order:  lineOrder++,
       description: p.description,
-      type:        "part",
+      type:        p.line_type,
       part_number: p.part_number ?? null,
       qty:         p.qty,
       unit_price:  p.unit_price,
@@ -508,11 +515,7 @@ router.post("/from-job/:jobId", async (req, res) => {
     // 2. Job parts (Quick Repair / jobs without an approved quotation).
     // 3. Quotation lines as fallback when no job parts exist.
     let lineOrder = 0;
-    const jobParts = await db
-      .select()
-      .from(jobPartsTable)
-      .where(and(eq(jobPartsTable.job_id, job.id), eq(jobPartsTable.tenant_id, tenant.id)))
-      .orderBy(jobPartsTable.sort_order);
+    const jobParts = await jobPartsWithType(job.id, tenant.id);
 
     if (approvedQuotation && job.quotation_id) {
       await syncInvoiceFromQuotation(inv.id, job.quotation_id);
@@ -522,7 +525,7 @@ router.post("/from-job/:jobId", async (req, res) => {
           invoice_id:  inv.id,
           sort_order:  lineOrder++,
           description: p.description,
-          type:        "part",
+          type:        p.line_type,
           part_number: p.part_number ?? null,
           qty:         p.qty,
           unit_price:  p.unit_price,

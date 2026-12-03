@@ -389,13 +389,38 @@ router.get("/:id", async (req, res) => {
 
     // Resolve the parent in this tenant before reading its child rows. Legacy
     // cross-tenant links must not disclose either quotation data or payments.
-    const quotation = job.quotation_id
-      ? await db.select().from(quotationsTable).where(and(
-          eq(quotationsTable.id, job.quotation_id), eq(quotationsTable.tenant_id, tenant.id),
-        )).limit(1)
-      : [];
-    const ownedQuotationId = quotation[0]?.id;
-    const [statusHistory, assignments, timeLogs, parts, photos, quoteLines, advancePayments, inspectionParts, inspectionJob, notes] = await Promise.all([
+    // Every child read runs in one parallel batch. Quotation children are
+    // joined to a quotation in this tenant, so legacy cross-tenant links stay hidden.
+    const quotationId = job.quotation_id;
+    const ownedQuotation = and(eq(quotationsTable.id, quotationId ?? ""), eq(quotationsTable.tenant_id, tenant.id));
+    const [quotation, invRows, statusHistory, assignments, timeLogs, parts, photos, quoteLines, advancePayments, inspectionParts, inspectionJob, notes] = await Promise.all([
+      quotationId
+        ? db.select().from(quotationsTable).where(ownedQuotation).limit(1)
+        : Promise.resolve([] as (typeof quotationsTable.$inferSelect)[]),
+
+      db
+        .select({
+          id:                 invoicesTable.id,
+          ref:                invoicesTable.ref,
+          status:             invoicesTable.status,
+          subtotal:           invoicesTable.subtotal,
+          discount:           invoicesTable.discount,
+          tax_rate:           invoicesTable.tax_rate,
+          tax_amount:         invoicesTable.tax_amount,
+          total:              invoicesTable.total,
+          paid_amount:        invoicesTable.paid_amount,
+          advance_from_quotation: invoicesTable.advance_from_quotation,
+          notes:              invoicesTable.notes,
+          due_at:             invoicesTable.due_at,
+          sent_at:            invoicesTable.sent_at,
+          paid_at:            invoicesTable.paid_at,
+          created_at:         invoicesTable.created_at,
+          stripe_payment_url: invoicesTable.stripe_payment_url,
+        })
+        .from(invoicesTable)
+        .where(and(eq(invoicesTable.job_id, job.id), eq(invoicesTable.tenant_id, tenant.id)))
+        .orderBy(desc(invoicesTable.created_at)),
+
       db
         .select({
           id:          jobStatusHistoryTable.id,
@@ -445,13 +470,19 @@ router.get("/:id", async (req, res) => {
         .orderBy(jobPhotosTable.created_at),
 
       // Quotation line items (for sync-status comparison)
-      ownedQuotationId
-        ? db.select().from(quoteLineItemsTable).where(eq(quoteLineItemsTable.quotation_id, ownedQuotationId)).orderBy(quoteLineItemsTable.sort_order)
+      quotationId
+        ? db.select({ line: quoteLineItemsTable }).from(quoteLineItemsTable)
+            .innerJoin(quotationsTable, eq(quotationsTable.id, quoteLineItemsTable.quotation_id))
+            .where(and(eq(quoteLineItemsTable.quotation_id, quotationId), ownedQuotation))
+            .orderBy(quoteLineItemsTable.sort_order).then(rows => rows.map(r => r.line))
         : Promise.resolve([]),
 
       // Quotation advance payments
-      ownedQuotationId
-        ? db.select().from(quoteAdvancePaymentsTable).where(eq(quoteAdvancePaymentsTable.quotation_id, ownedQuotationId)).orderBy(quoteAdvancePaymentsTable.paid_at)
+      quotationId
+        ? db.select({ payment: quoteAdvancePaymentsTable }).from(quoteAdvancePaymentsTable)
+            .innerJoin(quotationsTable, eq(quotationsTable.id, quoteAdvancePaymentsTable.quotation_id))
+            .where(and(eq(quoteAdvancePaymentsTable.quotation_id, quotationId), ownedQuotation))
+            .orderBy(quoteAdvancePaymentsTable.paid_at).then(rows => rows.map(r => r.payment))
         : Promise.resolve([]),
 
       // Source inspection parts (read-only reference for service jobs)
@@ -498,6 +529,22 @@ router.get("/:id", async (req, res) => {
     const qtTotalPaid = (advancePayments as any[]).reduce((s: number, p: any) => s + parseFloat(p.amount ?? "0"), 0);
     const qtBalance = quotation[0] ? parseFloat(quotation[0].total ?? "0") - qtTotalPaid : 0;
 
+    const invoiceIds = invRows.map(inv => inv.id);
+    const [invoiceLines, invoicePayments, workDispatch] = await Promise.all([
+      invoiceIds.length
+        ? db.select().from(invoiceLineItemsTable).where(inArray(invoiceLineItemsTable.invoice_id, invoiceIds)).orderBy(invoiceLineItemsTable.sort_order)
+        : Promise.resolve([] as (typeof invoiceLineItemsTable.$inferSelect)[]),
+      invoiceIds.length
+        ? db.select().from(paymentsTable).where(inArray(paymentsTable.invoice_id, invoiceIds)).orderBy(desc(paymentsTable.paid_at))
+        : Promise.resolve([] as (typeof paymentsTable.$inferSelect)[]),
+      getWorkDispatch(db, { ...job, tenant_id: tenant.id }, quotation[0]),
+    ]);
+    const invoices = invRows.map(inv => ({
+      ...inv,
+      lineItems: invoiceLines.filter(line => line.invoice_id === inv.id),
+      payments: invoicePayments.filter(payment => payment.invoice_id === inv.id),
+    }));
+
     return res.json({
       job,
       statusHistory,
@@ -508,7 +555,7 @@ router.get("/:id", async (req, res) => {
       photos,
       quotation: quotation[0] ?? null,
       quotationOutOfSync,
-      workDispatch: await getWorkDispatch(db, { ...job, tenant_id: tenant.id }, quotation[0]),
+      workDispatch,
       quotationChanges: quotation[0] ? approvalChanges(notes, quotation[0].id) : [],
       quoteLineItems: quoteLines,
       quoteAdvancePayments: advancePayments,
@@ -523,45 +570,7 @@ router.get("/:id", async (req, res) => {
       workSummary: notes.find(note => note.type === "work_summary")?.note ?? null,
       techNotes: normalizedNotes.filter(note => !["report", "check_in", "quotation_revision", "comeback_link", "delivery_handover", "work_summary"].includes(note.type)),
       reportNotes: normalizedNotes.filter(note => note.type === "report"),
-      invoices: await (async () => {
-        const invRows = await db
-          .select({
-            id:                 invoicesTable.id,
-            ref:                invoicesTable.ref,
-            status:             invoicesTable.status,
-            subtotal:           invoicesTable.subtotal,
-            discount:           invoicesTable.discount,
-            tax_rate:           invoicesTable.tax_rate,
-            tax_amount:         invoicesTable.tax_amount,
-            total:              invoicesTable.total,
-            paid_amount:        invoicesTable.paid_amount,
-            advance_from_quotation: invoicesTable.advance_from_quotation,
-            notes:              invoicesTable.notes,
-            due_at:             invoicesTable.due_at,
-            sent_at:            invoicesTable.sent_at,
-            paid_at:            invoicesTable.paid_at,
-            created_at:         invoicesTable.created_at,
-            stripe_payment_url: invoicesTable.stripe_payment_url,
-          })
-          .from(invoicesTable)
-          .where(and(eq(invoicesTable.job_id, req.params.id), eq(invoicesTable.tenant_id, tenant.id)))
-          .orderBy(desc(invoicesTable.created_at));
-
-        const enriched = await Promise.all(invRows.map(async (inv) => {
-          const lineItems = await db
-            .select()
-            .from(invoiceLineItemsTable)
-            .where(eq(invoiceLineItemsTable.invoice_id, inv.id))
-            .orderBy(invoiceLineItemsTable.sort_order);
-          const pmts = await db
-            .select()
-            .from(paymentsTable)
-            .where(eq(paymentsTable.invoice_id, inv.id))
-            .orderBy(desc(paymentsTable.paid_at));
-          return { ...inv, lineItems, payments: pmts };
-        }));
-        return enriched;
-      })(),
+      invoices,
     });
   } catch (err) {
     console.error("GET /jobs/:id", err);

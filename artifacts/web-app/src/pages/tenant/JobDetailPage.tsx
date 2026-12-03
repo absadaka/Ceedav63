@@ -1132,8 +1132,16 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   });
 
   // Express: Create Invoice completes the work (if needed) and invoices the recorded work items.
+  const expressSummaryDraft = useRef<string | null>(null);
+  const trackExpressSummaryDraft = useCallback((draft: string) => { expressSummaryDraft.current = draft; }, []);
   const expressInvoiceMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async ({ summary }: { summary?: string } = {}) => {
+      if (summary !== undefined) {
+        const r = await fetch(`${API}/api/jobs/${id}/work-summary?tenant=${TENANT}`, {
+          method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ summary }),
+        });
+        if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || "Could not save the work summary");
+      }
       if (data?.job && ["waiting", "on_hold"].includes(data.job.status)) {
         const r = await fetch(`${API}/api/jobs/${id}/status?tenant=${TENANT}`, {
           method: "POST", headers: { "Content-Type": "application/json" },
@@ -1158,15 +1166,20 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
     onError: (e: Error) => { qc.invalidateQueries({ queryKey: ["job", id] }); toast.error(e.message); },
   });
   const startExpressInvoice = () => {
+    if (expressInvoiceMutation.isPending) return;
     const hasItems = !!data && ((data as any).parts?.length ?? 0) > 0;
-    if (!hasItems || !data?.workSummary?.trim()) {
+    const draft = expressSummaryDraft.current?.trim() ?? "";
+    const savedSummary = data?.workSummary?.trim() ?? "";
+    const summary = draft || savedSummary;
+    if (!hasItems || !summary) {
       setActiveTab("parts");
       setTimeout(() => document.getElementById(hasItems ? "express-work-summary" : "express-work-items")
         ?.scrollIntoView({ behavior: "smooth", block: "center" }), 80);
-      toast.info(hasItems ? "Write and save the work summary, then create the invoice." : "Add the services and parts used, then the work summary.");
+      toast.info(hasItems ? "Write the work summary, then create the invoice." : "Add the services and parts used, then the work summary.");
       return;
     }
-    expressInvoiceMutation.mutate();
+    // Unsaved summary text is saved as part of the same click.
+    expressInvoiceMutation.mutate({ summary: draft && draft !== savedSummary ? draft : undefined });
   };
 
   const sendInvoiceMutation = useMutation({
@@ -1972,7 +1985,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                                 isExpressJob ? startExpressInvoice() : createInvoiceMutation.mutate();
                               }
                             }}
-                            disabled={createInvoiceMutation.isPending || sendInvoiceMutation.isPending}
+                            disabled={createInvoiceMutation.isPending || expressInvoiceMutation.isPending || sendInvoiceMutation.isPending}
                             className={cn(
                               "w-full h-10 rounded-xl border-2 transition-colors flex items-center justify-center gap-2 disabled:opacity-50",
                               isSent
@@ -1982,7 +1995,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                           >
                             {hasInvoice ? <Send className="w-4 h-4" /> : <Receipt className="w-4 h-4" />}
                             <span className="text-xs font-bold">
-                              {createInvoiceMutation.isPending ? "Creating…" : sendInvoiceMutation.isPending ? "Sending…" : isSent ? "Resend Invoice" : hasInvoice ? "Send Invoice" : "Create Invoice"}
+                              {createInvoiceMutation.isPending || expressInvoiceMutation.isPending ? "Creating…" : sendInvoiceMutation.isPending ? "Sending…" : isSent ? "Resend Invoice" : hasInvoice ? "Send Invoice" : "Create Invoice"}
                             </span>
                           </button>}
                         </div>
@@ -2534,7 +2547,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
               )}
 
               {isExpressJob && !!data.checkIn && (
-                <ExpressWorkSummary jobId={job.id} tenant={TENANT} saved={data.workSummary ?? null} hasItems={parts.length > 0}
+                <ExpressWorkSummary jobId={job.id} tenant={TENANT} saved={data.workSummary ?? null} hasItems={parts.length > 0} onDraftChange={trackExpressSummaryDraft}
                   editable={!isFinance && ["waiting", "on_hold", "completed"].includes(job.status) && !invoices.length} />
               )}
             </TabsContent>
@@ -2746,11 +2759,11 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                     <Button
                       size="sm"
                       className="h-7 text-xs gap-1"
-                      disabled={createInvoiceMutation.isPending}
+                      disabled={createInvoiceMutation.isPending || expressInvoiceMutation.isPending}
                       onClick={() => isExpressJob ? startExpressInvoice() : createInvoiceMutation.mutate()}
                     >
                       <Plus className="w-3 h-3" />
-                      {createInvoiceMutation.isPending ? "Creating…" : "Create Invoice"}
+                      {createInvoiceMutation.isPending || expressInvoiceMutation.isPending ? "Creating…" : "Create Invoice"}
                     </Button>
                   </div>
                   <div className="px-4 py-8 text-center">

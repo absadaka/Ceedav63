@@ -215,11 +215,13 @@ function ProgressBars({ current }: { current: number }) {
 /* ─── Wizard top bar ────────────────────────────────────────────────────── */
 
 function WizardTopBar({
-  step, onBack, submitFormId, submitLabel = "Continue", loading = false, disabled = false,
+  step, onBack, submitFormId, submitLabel = "Continue", loading = false, disabled = false, disabledHint,
 }: {
   step: number; onBack?: () => void;
   submitFormId?: string; submitLabel?: string;
   loading?: boolean; disabled?: boolean;
+  /** Explains why the submit button is disabled. */
+  disabledHint?: string;
 }) {
   return (
     <div className="fixed top-0 left-0 right-0 z-20 bg-white">
@@ -251,11 +253,15 @@ function WizardTopBar({
             Cancel
           </button>
 
+          {disabled && !loading && disabledHint && (
+            <span className="hidden sm:inline text-xs text-amber-700" data-testid="text-submit-disabled-hint">{disabledHint}</span>
+          )}
           {/* Continue */}
           <button
           type="submit"
           form={submitFormId}
           disabled={disabled || loading}
+          title={disabled && !loading ? disabledHint : undefined}
           className="flex items-center gap-2 bg-[#0a0a0a] text-white px-5 h-10 rounded-full text-sm font-semibold disabled:opacity-50 hover:bg-[#222] transition-colors"
         >
           {loading ? (
@@ -787,6 +793,7 @@ function Step6Launch({
       <WizardTopBar
         step={6} onBack={onBack} submitFormId="step6-form"
         submitLabel="Launch workshop" loading={loading} disabled={!agreed}
+        disabledHint="Accept the Terms below to launch"
       />
       <form id="step6-form" onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>
         <StepHeader title="Branding & plan" desc="Add your logo and choose a plan to launch your workshop." />
@@ -875,17 +882,20 @@ function Step6Launch({
           14-day free trial on all plans. No credit card required.
         </div>
 
-        {/* Terms & Privacy consent — required to submit */}
-        <label className="flex items-start gap-3 mt-5 cursor-pointer group">
-          <div className="relative mt-0.5 shrink-0">
+        {/* Terms consent — required to submit. The text ticks the box; only "Terms" opens the page. */}
+        <div className="flex items-start gap-3 mt-5 group">
+          <label htmlFor="accept-terms" className="relative mt-0.5 shrink-0 cursor-pointer">
             <input
+              id="accept-terms"
               type="checkbox"
               checked={agreed}
               onChange={(e) => setAgreed(e.target.checked)}
-              className="sr-only"
+              aria-describedby={agreed ? undefined : "accept-terms-hint"}
+              className="peer sr-only"
+              data-testid="checkbox-accept-terms"
             />
             <div className={cn(
-              "w-5 h-5 rounded border-2 flex items-center justify-center transition-all",
+              "w-5 h-5 rounded border-2 flex items-center justify-center transition-all peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40",
               agreed ? "border-primary bg-primary" : "border-gray-300 bg-white group-hover:border-primary/50",
             )}>
               {agreed && (
@@ -894,20 +904,26 @@ function Step6Launch({
                 </svg>
               )}
             </div>
-          </div>
-          <span className="text-sm text-gray-600 leading-relaxed">
-            I accept the{" "}
+          </label>
+          <p className="text-sm text-gray-600 leading-relaxed">
+            <label htmlFor="accept-terms" className="cursor-pointer">I accept the </label>
             <a
               href="/legal#terms"
               target="_blank"
               rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
               className="text-primary font-medium hover:underline"
+              data-testid="link-terms"
             >
-              Terms and Conditions
+              Terms
             </a>
-          </span>
-        </label>
+            <label htmlFor="accept-terms" className="cursor-pointer"> and Conditions</label>
+          </p>
+        </div>
+        {!agreed && (
+          <p id="accept-terms-hint" className="mt-2 ml-8 text-xs text-amber-700" data-testid="text-terms-hint">
+            Tick the box to accept the Terms and enable Launch workshop.
+          </p>
+        )}
       </form>
     </>
   );

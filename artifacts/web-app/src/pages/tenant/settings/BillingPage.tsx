@@ -28,6 +28,7 @@ type PlanData = {
   stripe_currency: string;
   has_monthly_price: boolean;
   has_annual_price: boolean;
+  monthly_job_limit: number | null;
 };
 
 function fmtDate(d?: string | null, timezone?: string) {
@@ -87,8 +88,15 @@ function BillingPageInner() {
   });
   const usage = usageQuery.data;
 
+  const { data: plansData, isLoading: plansLoading } = useQuery<{ plans: PlanData[] }>({
+    queryKey: ["public-plans"],
+    queryFn: () => fetch(`${API}/api/plans`).then((r) => r.json()),
+    staleTime: 300_000,
+  });
+  // The catalog marks unlimited plans with a null monthly job limit.
+  const upgradePlanKey = (plansData?.plans ?? []).find(p => p.monthly_job_limit === null && (p.has_monthly_price || p.has_annual_price))?.plan_key;
   useEffect(() => {
-    if (pending && data?.tenant?.plan === "professional" && data.tenant.stripe_subscription_status === "active") {
+    if (pending && !!data?.tenant?.plan && data.tenant.plan === upgradePlanKey && data.tenant.stripe_subscription_status === "active") {
       sessionStorage.removeItem(PENDING_KEY);
       setPending(false);
       // Remove the untrusted redirect flag so a reload does not restart polling.
@@ -98,14 +106,15 @@ function BillingPageInner() {
       queryClient.invalidateQueries({ queryKey: ["billing-invoices", TENANT] });
       queryClient.invalidateQueries({ queryKey: ["billing-usage", TENANT] });
     }
-  }, [pending, data?.tenant?.plan, data?.tenant?.stripe_subscription_status, queryClient]);
+  }, [pending, data?.tenant?.plan, data?.tenant?.stripe_subscription_status, upgradePlanKey, queryClient]);
 
   const upgradeMutation = useMutation({
     mutationFn: async () => {
+      if (!upgradePlanKey) throw new Error("No unlimited plan is available for upgrade yet.");
       const response = await fetchWithAuth(`${API}/api/billing/upgrade?tenant=${TENANT}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan_key: "professional", interval }),
+        body: JSON.stringify({ plan_key: upgradePlanKey, interval }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error ?? `Upgrade failed (HTTP ${response.status}).`);
@@ -118,11 +127,6 @@ function BillingPageInner() {
     },
   });
 
-  const { data: plansData, isLoading: plansLoading } = useQuery<{ plans: PlanData[] }>({
-    queryKey: ["public-plans"],
-    queryFn: () => fetch(`${API}/api/plans`).then((r) => r.json()),
-    staleTime: 300_000,
-  });
 
   const plan     = data?.tenant?.plan;
   const billing = billingStatus(data?.tenant ?? {});
@@ -332,11 +336,11 @@ function BillingPageInner() {
             )
           ) : null}
 
-          {plan && plan !== "professional" && (plan === "starter" || status === "trial" || status === "trial_expired") && (
+          {plan && upgradePlanKey && plan !== upgradePlanKey && (usage?.limit != null || status === "trial" || status === "trial_expired") && (
             <div className="border-t border-border pt-4 space-y-2">
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <p className="text-sm font-medium text-foreground">Upgrade to Professional</p>
+                  <p className="text-sm font-medium text-foreground">Upgrade to {plans.find(p => p.plan_key === upgradePlanKey)?.name ?? "an unlimited plan"}</p>
                   <p className="text-xs text-muted-foreground">Remove the monthly job limit. Billed {interval}.</p>
                 </div>
                 <Button
@@ -443,14 +447,14 @@ function BillingPageInner() {
                         || (interval === "annual" ? !p.has_annual_price : !p.has_monthly_price)
                       }
                       onClick={() =>
-                        p.plan_key === "professional"
+                        p.plan_key === upgradePlanKey
                           ? upgradeMutation.mutate()
                           : billingMutation.mutate({ action: "checkout", planKey: p.plan_key })}
                       data-testid={`button-subscribe-${p.plan_key}`}
                       className="w-full gap-1.5"
                     >
                       {isCurrent && data?.tenant?.stripe_subscription_id ? "Current plan" : p.plan_key === "enterprise" ? "Contact sales" : (
-                        <>{billingMutation.isPending || upgradeMutation.isPending ? "Opening checkout…" : p.plan_key === "professional" ? "Upgrade" : "Subscribe"}<ArrowRight className="w-3.5 h-3.5" /></>
+                        <>{billingMutation.isPending || upgradeMutation.isPending ? "Opening checkout…" : p.plan_key === upgradePlanKey ? "Upgrade" : "Subscribe"}<ArrowRight className="w-3.5 h-3.5" /></>
                       )}
                     </Button>
                     {p.plan_key !== "enterprise" && !(interval === "annual" ? p.has_annual_price : p.has_monthly_price) && (

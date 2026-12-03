@@ -77,11 +77,9 @@ export function useJobReport(jobId: string, tenant: string, enabled: boolean) {
     enabled,
     staleTime: 0,
     refetchInterval: enabled ? 15000 : false,
-    queryFn: async () => {
-      const env = await reportRequest(`job/${jobId}`, tenant);
-      if (env.report) return reportRequest(env.report.id, tenant);
-      return env;
-    },
+    // The job endpoint already returns the full report envelope; a second
+    // request by report id only added another round trip.
+    queryFn: () => reportRequest(`job/${jobId}`, tenant),
   });
 }
 

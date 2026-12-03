@@ -97,6 +97,12 @@ function KanbanCard({ job, onClick, express = false }: { job: KanbanJob; onClick
           <Clock className="w-4 h-4" />{elapsed(job.started_at ?? job.created_at)}
         </div>
       </div>
+      {express && (
+        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground min-w-0" data-testid={`express-assignment-${job.id}`}>
+          <span className="truncate">Bay: <span className={job.bay ? "font-medium text-foreground" : "italic"}>{job.bay || "Not set"}</span></span>
+          <span className="truncate">Tech: <span className={job.technician_name ? "font-medium text-foreground" : "italic"}>{job.technician_name || "Not assigned"}</span></span>
+        </div>
+      )}
     </div>
   );
 }
