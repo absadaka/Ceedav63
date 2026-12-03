@@ -45,6 +45,8 @@ export type Plan = {
   is_active: boolean;
   is_trial: boolean;
   visible_countries: string[];
+  /** Enforced jobs per month; null = unlimited. */
+  monthly_job_limit: number | null;
   tenants: number;
 };
 

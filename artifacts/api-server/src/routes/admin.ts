@@ -1210,6 +1210,15 @@ router.post("/admin/seed-super-admin", async (req, res) => {
 ───────────────────────────────────────────────────────────────────────── */
 
 /* ─── POST /admin/plans — create a new plan ──────────────────────────── */
+/** Enforced monthly job limit: undefined = unchanged, null/"" = unlimited, else a whole number 1–100000. */
+function parseJobLimit(value: unknown): { ok: true; value: number | null | undefined } | { ok: false } {
+  if (value === undefined) return { ok: true, value: undefined };
+  if (value === null || value === "") return { ok: true, value: null };
+  const n = typeof value === "number" ? value : typeof value === "string" && /^\d+$/.test(value.trim()) ? Number(value) : NaN;
+  return Number.isInteger(n) && n >= 1 && n <= 100_000 ? { ok: true, value: n } : { ok: false };
+}
+const JOB_LIMIT_ERROR = "Monthly job limit must be a whole number from 1 to 100,000, or empty for unlimited.";
+
 function validPlanPricing(body: any): boolean {
   return [body.monthly_price, body.annual_price].every(value =>
     value === undefined || value === null || value === "" ||
@@ -1243,6 +1252,8 @@ router.post("/admin/plans", requirePlatformAdmin, async (req: any, res) => {
   const { name, monthly_price, annual_price, description, features, badge, is_trial, visible_countries, is_active } = req.body;
   if (!validPlanPricing(req.body)) return res.status(400).json({ error: "Use a plan name and valid, non-negative prices." });
   if (!name?.trim()) return res.status(400).json({ error: "name is required" });
+  const jobLimit = parseJobLimit(req.body.monthly_job_limit);
+  if (!jobLimit.ok) return res.status(400).json({ error: JOB_LIMIT_ERROR });
 
   const plan_key = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 
@@ -1263,6 +1274,7 @@ router.post("/admin/plans", requirePlatformAdmin, async (req: any, res) => {
     is_trial:      Boolean(is_trial),
     visible_countries: Array.isArray(visible_countries) ? visible_countries : [],
     is_active:     is_active !== false,
+    monthly_job_limit: jobLimit.value ?? null,
     sort_order:    Number(maxOrder) + 1,
   }).returning();
 
@@ -1327,6 +1339,8 @@ router.put("/admin/plans/:id", requirePlatformAdmin, async (req: any, res) => {
   }
   const { name, monthly_price, annual_price, description, features, badge, sort_order, is_active, is_trial, visible_countries } = req.body;
   if (!validPlanPricing(req.body)) return res.status(400).json({ error: "Use a plan name and valid, non-negative prices." });
+  const jobLimit = parseJobLimit(req.body.monthly_job_limit);
+  if (!jobLimit.ok) return res.status(400).json({ error: JOB_LIMIT_ERROR });
 
   const [updated] = await db
     .update(planCatalogTable)
@@ -1341,6 +1355,7 @@ router.put("/admin/plans/:id", requirePlatformAdmin, async (req: any, res) => {
       ...(is_active         !== undefined && { is_active: Boolean(is_active) }),
       ...(is_trial          !== undefined && { is_trial: Boolean(is_trial) }),
       ...(visible_countries !== undefined && { visible_countries: Array.isArray(visible_countries) ? visible_countries : [] }),
+      ...(jobLimit.value    !== undefined && { monthly_job_limit: jobLimit.value }),
       updated_at: new Date(),
     })
     .where(eq(planCatalogTable.id, req.params.id))
