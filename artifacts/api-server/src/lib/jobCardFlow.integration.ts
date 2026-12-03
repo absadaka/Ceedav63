@@ -80,13 +80,39 @@ try {
   assert.equal(lines.length, 3, "No duplicate quotation lines");
   assert.equal(lines.find(line => line.description === "Brake fluid")?.unit_price, "35.00");
 
-  // 4. Start the Work moves straight to Work Started with the work timer running.
+  // 4. Approval alone does not start work: the manager sends it, then the technician starts.
+  await call("post", `/jobs/${jobId}/dispatch-work`).expect(409);
+  await call("post", `/jobs/${randomUUID()}/dispatch-work`).expect(404);
   await db.update(quotationsTable).set({ status: "approved", approved_at: new Date() }).where(eq(quotationsTable.id, quote.id));
-  await call("post", `/jobs/${jobId}/status`).send({ status: "in_progress", expected_status: "qc" }).expect(200);
+  const techDispatch = await call("post", `/jobs/${jobId}/dispatch-work`, tech);
+  assert.ok([403, 404].includes(techDispatch.status), "Technicians cannot authorize their own dispatch");
+  await db.update(jobsTable).set({ bay: null }).where(eq(jobsTable.id, jobId));
+  await call("post", `/jobs/${jobId}/dispatch-work`).expect(409);
+  await db.update(jobsTable).set({ bay: "Bay 1" }).where(eq(jobsTable.id, jobId));
+  await call("post", `/jobs/${jobId}/status`, tech).send({ status: "in_progress", expected_status: "qc" }).expect(409);
+  const firstDispatch = await call("post", `/jobs/${jobId}/dispatch-work`).expect(200);
+  const repeatDispatch = await call("post", `/jobs/${jobId}/dispatch-work`).expect(200);
+  assert.equal(firstDispatch.body.workDispatch.sent_at, repeatDispatch.body.workDispatch.sent_at, "Retry reuses the handoff");
+  // A fresh approval invalidates an older handoff, even if the quotation reference is unchanged.
+  await db.update(quotationsTable).set({ approved_at: new Date(Date.now() + 1000) }).where(eq(quotationsTable.id, quote.id));
+  assert.equal((await call("get", `/jobs/${jobId}`).expect(200)).body.workDispatch, null);
+  await call("post", `/jobs/${jobId}/status`, tech).send({ status: "in_progress", expected_status: "qc" }).expect(409);
+  await call("post", `/jobs/${jobId}/dispatch-work`).expect(200);
+  const beforeStart = await call("get", `/jobs/${jobId}`).expect(200);
+  assert.equal(beforeStart.body.job.status, "qc", "Sending work does not start it");
+  assert.ok(beforeStart.body.workDispatch);
+  assert.equal(beforeStart.body.timeLogs.filter((log:any) => !log.ended_at).length, 0, "No premature work timer");
+  const techReady = await call("get", `/jobs/${jobId}`, tech).expect(200);
+  assert.equal(techReady.body.can_start, true);
+  await call("post", `/jobs/${jobId}/status`, tech).send({ status: "in_progress", expected_status: "qc" }).expect(200);
   const [working] = await db.select().from(jobsTable).where(eq(jobsTable.id, jobId));
   assert.equal(working.status, "in_progress");
   const openLogs = await db.select().from(jobTimeLogsTable).where(and(eq(jobTimeLogsTable.job_id, jobId), isNull(jobTimeLogsTable.ended_at)));
   assert.equal(openLogs.length, 1, "Work timer running");
+  assert.equal(openLogs[0].technician_id, tech.id, "The technician started the timer");
+  const liveAdmin = await call("get", `/jobs/${jobId}`).expect(200);
+  assert.equal(liveAdmin.body.job.status, "in_progress");
+  assert.ok(liveAdmin.body.timeLogs.some((log:any) => !log.ended_at), "Admin sees technician's running work timer");
 
   // 5/6. Work Done: invoice is allowed with an unapproved report; sharing the report is not.
   await db.update(jobsTable).set({ status: "completed" }).where(eq(jobsTable.id, jobId));

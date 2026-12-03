@@ -1,4 +1,5 @@
 import { JobWorkTimer } from "@/components/JobWorkTimer";
+import { WorkDispatchButton } from "@/components/WorkDispatchButton";
 import {
   ArrowLeft, Wrench, User, Car as CarIcon, Clock, AlertTriangle, Plus,
   ChevronRight, Timer, Package, Camera, History, CheckCircle2,
@@ -1790,16 +1791,13 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                       </button>
                     ) : job.status === "qc" ? (() => {
                       const qApproved = quotation?.status === "approved" && !quotationOutOfSync;
+                      if (qApproved) return <WorkDispatchButton jobId={job.id} detail={data} />;
                       return (
                         <button
                           onClick={() => {
-                            if (qApproved) {
-                              moveStatus("in_progress");
-                            } else {
                               if (!quotation) createQuotationMutation.mutate();
                               setActiveTab("cost");
                               setTimeout(() => tabsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
-                            }
                           }}
                           disabled={moveStatusMutation.isPending}
                           className={cn(
@@ -1808,7 +1806,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                           )}
                         >
                           {qApproved ? <Hammer className="w-4 h-4" /> : <Calculator className="w-4 h-4" />}
-                          <span className="text-xs font-bold">{qApproved ? "Start the Work" : quotation ? "Review Quotation" : "Create Quotation"}</span>
+                          <span className="text-xs font-bold">{quotation ? "Review Quotation" : "Create Quotation"}</span>
                         </button>
                       );
                     })() : job.status === "in_progress" ? (() => {

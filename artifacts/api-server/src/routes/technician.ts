@@ -7,6 +7,7 @@ import type { AuthRequest } from "../middleware/requireTenant.js";
 import { TECHNICIAN_STATUSES, technicianStage, technicianCanTransition, selectFields, SAFE_JOB_FIELDS } from "../lib/technicianPolicy.js";
 import { assignedTo, completedBy, activeTechnicianStage } from "../lib/technicianScope.js";
 import { quotationItemsMatch, withJobQuoteRevision } from "../services/quotationRevision.js";
+import { getWorkDispatch } from "../lib/workDispatch.js";
 import { notifyCustomerEvent } from "../services/customerEmails.js";
 import { logger } from "../lib/logger.js";
 import { jobTimeLogsTable } from "@workspace/db";
@@ -79,7 +80,7 @@ router.get("/jobs/:id", async (req: AuthRequest,res) => {
   if(!job) fail("This job is not assigned to you or in your completed history.",403);
   const [active]=await db.select({id:jobsTable.id}).from(jobsTable).where(and(eq(jobsTable.id,id),eq(jobsTable.tenant_id,tenantId),activeTechnicianStage(),assignedTo(tenantId,req.user!.id)));
   const [link]=await db.select({quotation_id:jobsTable.quotation_id}).from(jobsTable).where(and(eq(jobsTable.id,id),eq(jobsTable.tenant_id,tenantId)));
-  const [quote]=link.quotation_id ? await db.select({status:quotationsTable.status,approved_at:quotationsTable.approved_at}).from(quotationsTable)
+  const [quote]=link.quotation_id ? await db.select({ref:quotationsTable.ref,status:quotationsTable.status,approved_at:quotationsTable.approved_at}).from(quotationsTable)
     .where(and(eq(quotationsTable.id,link.quotation_id),eq(quotationsTable.tenant_id,tenantId))) : [];
   const parts=await db.select({id:jobPartsTable.id,description:jobPartsTable.description,part_number:jobPartsTable.part_number,qty:jobPartsTable.qty})
     .from(jobPartsTable).where(and(eq(jobPartsTable.job_id,id),eq(jobPartsTable.tenant_id,tenantId),
@@ -92,10 +93,12 @@ router.get("/jobs/:id", async (req: AuthRequest,res) => {
     .where(and(eq(jobNotesTable.job_id,id),eq(jobNotesTable.tenant_id,tenantId),eq(jobNotesTable.type,"report"))).orderBy(desc(jobNotesTable.created_at));
   const timeLogs=await db.select({id:jobTimeLogsTable.id,started_at:jobTimeLogsTable.started_at,ended_at:jobTimeLogsTable.ended_at,minutes:jobTimeLogsTable.minutes,notes:jobTimeLogsTable.notes})
     .from(jobTimeLogsTable).where(and(eq(jobTimeLogsTable.job_id,id),eq(jobTimeLogsTable.tenant_id,tenantId))).orderBy(desc(jobTimeLogsTable.started_at));
+  const workDispatch = await getWorkDispatch(db, {...job, tenant_id: tenantId}, quote);
   res.json({job:{...selectFields(job,SAFE_JOB_FIELDS),technician_stage:technicianStage(job.status)},read_only:!active||job.type==="quick_repair",
+    work_dispatched: !!workDispatch,
     inspection_locked:quote?.status==="approved" || !!quote?.approved_at,
     inspection_status:job.type==="quick_repair"?null:job.status==="qc"?"submitted":timeLogs.some(log=>!log.ended_at&&isInspectionLog(log))?"running":["waiting","on_hold"].includes(job.status)?"not_started":null,
-     can_start:!["express_job","quick_repair"].includes(job.type??"") && !!active && quote?.status==="approved",
+     can_start:!["express_job","quick_repair"].includes(job.type??"") && !!active && quote?.status==="approved" && (job.status!=="qc" || !!workDispatch),
     parts,techNotes:notes,reportNotes:reports,timeLogs,totalMinutes:timeLogs.reduce((sum,log)=>sum+(log.minutes??0),0),photos:[],assignments:[],statusHistory:[]});
 });
 router.get("/settings/catalog",async(req:AuthRequest,res)=>{
@@ -155,6 +158,8 @@ router.post("/jobs/:id/status",async(req:AuthRequest,res)=>{
       const lines=await tx.select().from(quoteLineItemsTable).where(eq(quoteLineItemsTable.quotation_id,quote.id));
       if(!quotationItemsMatch(parts,lines)) fail("The inspection changed. An Admin or Owner must obtain fresh approval.",409);
     }
+    if (input.status==="in_progress" && job.type==="service_job" && job.status==="qc" && !await getWorkDispatch(tx,job,quote))
+      fail("Wait for the workshop to send the approved work to you.",409);
     const now=new Date();
     await updateWorkTimer(tx,job,input.status,req.user!.id,now);
     if(input.status==="completed") await tx.insert(jobNotesTable).values({

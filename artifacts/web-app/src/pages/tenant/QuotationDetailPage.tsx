@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { DocumentShareButton, SentHistory } from "@/components/DocumentMessaging";
+import { WorkDispatchButton } from "@/components/WorkDispatchButton";
 import QuotationDrawer, { type QuotationRow } from "@/components/QuotationDrawer";
 
 import { getTenantSlug } from "@/lib/tenant";
@@ -329,7 +330,7 @@ export default function QuotationDetailPage() {
     enabled: !!id,
     refetchInterval: (query) => {
       const status = (query.state.data as any)?.quotation?.status;
-      return status === "sent" || status === "viewed" ? 20_000 : false;
+      return status === "sent" || status === "viewed" || status === "approved" && !!(query.state.data as any)?.linkedJobId ? 15_000 : false;
     },
   });
 
@@ -494,7 +495,9 @@ export default function QuotationDetailPage() {
 
         {/* Right: action buttons */}
         <div className="flex items-center justify-end gap-2">
-          {!isFinanceUser && (
+          {!isFinanceUser && qt.status === "approved" && data.linkedJobId ? (
+            <WorkDispatchButton jobId={data.linkedJobId} />
+          ) : !isFinanceUser && (
             <DocumentShareButton kind="quotation" id={qt.id} />
           )}
           {(qt.status === "sent" || qt.status === "viewed") && !isFinanceUser && (
@@ -507,7 +510,7 @@ export default function QuotationDetailPage() {
               </Button>
             </>
           )}
-          {qt.status === "approved" && !qt.converted_job_id && !isFinanceUser && (
+          {qt.status === "approved" && !qt.converted_job_id && !data.linkedJobId && !isFinanceUser && (
             <Button size="sm" className="gap-1.5 bg-[#161aff] hover:bg-[#0e12cc]" onClick={() => setConvertOpen(true)}>
               <ArrowRight className="w-3.5 h-3.5" />Convert to job
             </Button>

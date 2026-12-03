@@ -24,9 +24,15 @@ export function JobWorkTimer({ logs = [] }: { logs?: WorkTimeLog[] }) {
   return <section className="rounded-xl border bg-background p-4 space-y-3">
     {groups.map(group => {
       const active = group.logs.some(log => !log.ended_at);
-      return <div key={group.label} className="space-y-1">
+      const activeWork = active && group.label === "Work timer";
+      return <div key={group.label} data-testid={activeWork ? "running-work-timer" : undefined}
+        className={activeWork ? "space-y-2 rounded-xl border-2 border-primary bg-primary/5 p-4 shadow-sm" : "space-y-1"}>
+        {activeWork && <p role="status" className="flex items-center gap-2 text-sm font-bold text-primary">
+          <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-primary motion-safe:animate-pulse" />
+          Technician working · Live timer
+        </p>}
         <div className="flex flex-wrap justify-between gap-2"><h2 className="font-semibold">{group.label} · {active ? "Running" : "Stopped"}</h2>
-          <span className="text-xl font-mono tabular-nums">{format(group.logs.reduce((sum, log) => sum + seconds(log), 0))}</span></div>
+          <span className={`${activeWork ? "text-3xl font-bold text-primary" : "text-xl"} font-mono tabular-nums`}>{format(group.logs.reduce((sum, log) => sum + seconds(log), 0))}</span></div>
         <p className="text-sm text-muted-foreground">Internal time. {group.help}</p>
         {group.logs.length > 0 && <details><summary className="cursor-pointer text-sm">Time log ({group.logs.length} sessions)</summary>
           {group.logs.map(log => <div key={log.id} className="border-t py-2 text-sm">

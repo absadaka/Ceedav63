@@ -17,10 +17,22 @@ async function fixturePage(browser, state) {
       tenantSlug: "demo-workshop", role: "owner", name: "Flow tester", email: "flow@example.invalid" }));
     const job = { id: JOB, ref: "JC-FIXTURE", type: "service_job", status: state.jobStatus ?? "new", priority: "normal",
       client_name: "Fictional Customer", technician_id: state.technician ?? null, bay: state.bay ?? null, vin: "VIN", mileage_in: "100" };
+    if (sessionStorage.getItem("fixture_work_started")) job.status = "in_progress";
+    window.__startTechnicianWork = () => {
+      job.status = "in_progress";
+      sessionStorage.setItem("fixture_work_started", new Date().toISOString());
+    };
     window.fetch = async (input, init) => {
       const url = new URL(typeof input === "string" ? input : input.url, location.origin);
       let result = { data: [], rows: [], items: [], total: 0, unread: 0 };
-      if (url.pathname === `/api/bookings/${BOOKING}/status` && init?.method === "POST")
+      if (url.pathname === `/api/jobs/${JOB}/dispatch-work` && init?.method === "POST") {
+        sessionStorage.setItem("fixture_dispatched", "true");
+        result = { workDispatch: { sent_at: new Date().toISOString(), sent_by: "owner" } };
+      } else if (url.pathname === "/api/quotations/44444444-4444-4444-8444-444444444444")
+        result = { quotation: { ...state.quotation, id: "44444444-4444-4444-8444-444444444444", created_at: new Date().toISOString(), total: "100", subtotal: "100" },
+          linkedJobId: JOB, lineItems: [], advancePayments: [], approvalChanges: [], totalPaid: 0, balance: 100 };
+      else if (url.pathname.endsWith("/sent-history")) result = [];
+      else if (url.pathname === `/api/bookings/${BOOKING}/status` && init?.method === "POST")
         result = { booking: { id: BOOKING, status: "checked_in" }, job };
       else if (url.pathname === `/api/bookings/${BOOKING}`)
         result = { booking: { id: BOOKING, ref: "BK-FIXTURE", status: "confirmed", scheduled_at: new Date().toISOString(), booking_type: "service_job", client_name: "Fictional Customer" }, activity: [] };
@@ -32,8 +44,10 @@ async function fixturePage(browser, state) {
         result = { context, defaults: body, catalog: [], history: [], can_edit: false, can_review: true, can_share: false,
           report: { id: "22222222-2222-4222-8222-222222222222", revision: 1, version: 1, status: "submitted", context, body } };
       } else if (url.pathname === `/api/jobs/${JOB}`) result = {
-        job, parts: [], photos: [], statusHistory: [], assignments: [], timeLogs: [], totalMinutes: 0,
-        quotation: null, invoices: [], techNotes: [], reportNotes: [], checkIn: state.jobStatus ? { note: "{}" } : null,
+        job, parts: [], photos: [], statusHistory: [], assignments: [],
+        timeLogs: sessionStorage.getItem("fixture_work_started") ? [{ id: "work-log", started_at: sessionStorage.getItem("fixture_work_started"), ended_at: null, notes: "Work started — automatic time log" }] : [],
+        workDispatch: sessionStorage.getItem("fixture_dispatched") ? { sent_at: "2026-12-03T00:00:00Z" } : null, totalMinutes: 0,
+        quotation: state.quotation ?? null, invoices: [], techNotes: [], reportNotes: [], checkIn: state.jobStatus ? { note: "{}" } : null,
       };
       return new Response(JSON.stringify(result), { headers: { "Content-Type": "application/json" } });
     };
@@ -41,6 +55,35 @@ async function fixturePage(browser, state) {
   return { page, errors };
 }
 const text = page => page.evaluate(() => document.body.innerText);
+
+test("approved quotation hands work to the technician; only technician start opens the highlighted live timer", { timeout: 120_000 }, async () => {
+  const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium",
+    headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const { page, errors } = await fixturePage(browser, {
+      jobStatus: "qc", technician: "technician", bay: "Bay 1", quotation: { ref: "QT-FIXTURE", status: "approved" },
+    });
+    await page.goto("http://localhost:80/quotations/44444444-4444-4444-8444-444444444444?tenant=demo-workshop", { waitUntil: "networkidle0" });
+    const send = await page.waitForSelector("xpath/.//button[contains(., 'Send to Technician to Start Work')]");
+    assert.equal(await page.$("xpath/.//button[contains(., 'Send Estimation for Approval')]"), null);
+    await send.click();
+    await page.waitForSelector("xpath/.//button[contains(., 'Awaiting Start')]");
+    await page.reload({ waitUntil: "networkidle0" });
+    await page.waitForSelector("xpath/.//button[contains(., 'Awaiting Start')]");
+    await page.goto(`http://localhost:80/jobs/${JOB}?tenant=demo-workshop`, { waitUntil: "networkidle0" });
+    await page.waitForSelector("xpath/.//button[contains(., 'Awaiting Start')]");
+    assert.equal(await page.$('[data-testid="running-work-timer"]'), null, "Sending does not start time");
+    await page.evaluate(() => window.__startTechnicianWork());
+    await page.waitForSelector('[data-testid="running-work-timer"]', { timeout: 25000 });
+    const timer = await page.$eval('[data-testid="running-work-timer"] .font-mono', el => el.textContent);
+    await page.waitForFunction(previous => document.querySelector('[data-testid="running-work-timer"] .font-mono')?.textContent !== previous, {}, timer);
+    assert.match(await text(page), /Technician working · Live timer/);
+    await page.reload({ waitUntil: "networkidle0" });
+    await page.waitForSelector('[data-testid="running-work-timer"]');
+    assert.deepEqual(errors, []);
+    await page.close();
+  } finally { await browser.close(); }
+});
 
 test("Job Card flow: confirmed booking opens its Job Card for intake, technician gate and report sharing gate", { timeout: 120_000 }, async () => {
   const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium",
