@@ -112,7 +112,7 @@ export function CommentsSection({ body, patch, ro, reportId, tenant }: { body: R
     } catch (e) { toast.error((e as Error).message); } finally { setDrafting(false); }
   };
   return (
-    <SectionCard testId="section-comments" collapsed={body.visibility?.comments === false} icon={<MessageSquareText className="w-5 h-5" />} title="Technician's Final Comments" hint="AI can write a short summary from the report. You can edit it." action={<ReportVisibility body={body} patch={patch} ro={ro} section="comments" />}>
+    <SectionCard testId="section-comments" collapsed={body.visibility?.comments === false} icon={<MessageSquareText className="w-5 h-5" />} title="Work Summary" hint="AI can write a short summary from the report. You can edit it." action={<ReportVisibility body={body} patch={patch} ro={ro} section="comments" />}>
       {!ro && reportId && <div className="flex justify-end">
         <Button type="button" size="sm" variant="outline" className="rounded-lg border-blue-200 text-blue-700 hover:bg-blue-50" disabled={drafting} onClick={draft} data-testid="button-ai-summary">
           {drafting ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Sparkles className="w-4 h-4 mr-1" />}{body.comments.trim() ? "Rewrite with AI" : "Write summary with AI"}

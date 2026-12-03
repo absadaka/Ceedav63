@@ -18,7 +18,7 @@ export function completionReportEmailHtml(body: ReportBody, context: Record<stri
     ${section("Inspection Results", body.inspections.map(i => paragraph(`<strong>${text(i.name)}</strong>: ${label(i.status)}${i.reading !== null ? ` · ${i.reading} ${text(i.unit)}` : ""}${i.comments ? `<br>${text(i.comments)}` : ""}`)).join(""))}
     ${section("Additional Findings", body.findings.map(f => paragraph(`<strong>${label(f.severity)}</strong>: ${text(f.description)}${f.recommendation ? `<br>${text(f.recommendation)}` : ""}<br>${label(f.timing)}`)).join(""))}
     ${section("Photos and Evidence", body.photos.map(p => `<div style="margin:12px 0;"><p>${label(p.label)}</p><img src="cid:report-${p.asset_id}" alt="${escapeReportHtml(p.caption || p.label)}" style="display:block;width:100%;max-width:480px;height:auto;">${paragraph(text(p.caption))}${p.annotation ? paragraph(text(p.annotation)) : ""}</div>`).join(""))}
-    ${body.visibility?.comments === false ? "" : section("Technician’s Final Comments", paragraph(text(body.comments)))}
+    ${body.visibility?.comments === false ? "" : section("Work Summary", paragraph(text(body.comments)))}
   </div>`;
 }
 

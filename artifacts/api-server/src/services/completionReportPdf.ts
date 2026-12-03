@@ -309,7 +309,7 @@ export async function renderCompletionReportPdf({ report, context, body, images 
   // ── Comments ──
   if (body.visibility?.comments !== false) {
   const comments = body.comments;
-  section("Technician's Final Comments");
+  section("Work Summary");
   const paras = (comments || "No comments recorded.").split(/\n+/);
   for (const para of paras) {
     const ph = h(para, CW - 34, 9.5);
