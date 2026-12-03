@@ -20,3 +20,5 @@ description: User-specified rules for booking intake, sending to technician, aut
 **How to apply:** keep these gates aligned in both UI and API; don't extend them to Express without asking.
 - "Deliver the Vehicle" on Job Cards opens a signed handover: Vehicle condition confirmed and Keys Returned (both required; the user removed the Customer Paid check — paid invoice is still enforced separately), customer rating 1–5 (+ optional comment) and a drawn customer signature; only then does the job become Delivered. API requires the handover for service_job → delivered.
   **Why:** the user asked for this handover popup on 2026-12-03.
+- The post-check-in "Assign bay and technician" popup also sends the Job Card to the technician (Checked-in → Inspection) in one step; the manual Send to Technician button remains only as a fallback.
+  **Why:** the user asked on 2026-12-03 to skip the separate button press. Express was not changed.
