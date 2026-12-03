@@ -14,27 +14,17 @@ type CalendarProps = {
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const dateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 const time = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-// Appointment colors combine the local time slot with the booking status.
-// Using both keeps adjacent appointments distinct without assigning arbitrary colors.
-const appointmentColors = [
-  "border-[#68bce1] bg-[#b8e8f9] text-[#123f60]", // morning / sky
-  "border-[#e6a44b] bg-[#ffcf87] text-[#5b370c]", // midday / amber
-  "border-[#41b7ae] bg-[#91e0d8] text-[#104e4d]", // afternoon / teal
-  "border-[#ef7eaa] bg-[#ffbed7] text-[#652344]", // evening / rose
-  "border-[#a28cdb] bg-[#d9ccfa] text-[#3e2d69]", // late / lilac
-  "border-[#7294e3] bg-[#c5d5fa] text-[#273d72]", // overnight / periwinkle
-] as const;
+// Appointment colors follow booking status so staff can read the state at a glance.
+const STATUS_TONES: Record<string, string> = {
+  pending:     "border-[#e6a44b] bg-[#ffe1b0] text-[#5b370c]", // amber
+  confirmed:   "border-[#3fae6a] bg-[#c9efd6] text-[#14512c]", // green
+  checked_in:  "border-[#4f7fe0] bg-[#cfdcfb] text-[#1d3a78]", // blue
+  in_progress: "border-[#a28cdb] bg-[#e3d9fb] text-[#3e2d69]",
+  completed:   "border-[#9aa3b8] bg-[#eef0f5] text-[#3d4559]",
+};
 
-export function bookingTone(scheduledAt: string, status: string): string {
-  if (status === "cancelled" || status === "no_show") {
-    return "border-[#c8cddd] bg-[#e9ebf1] text-[#4a5265]";
-  }
-  const hour = new Date(scheduledAt).getHours();
-  const timeSlot = hour < 9 ? 0 : hour < 12 ? 1 : hour < 15 ? 2 : hour < 18 ? 3 : hour < 21 ? 4 : 5;
-  const statusShift: Record<string, number> = {
-    confirmed: 0, pending: 1, checked_in: 2, in_progress: 3, completed: 4,
-  };
-  return appointmentColors[(timeSlot + (statusShift[status] ?? 0)) % appointmentColors.length];
+export function bookingTone(_scheduledAt: string, status: string): string {
+  return STATUS_TONES[status] ?? "border-[#c8cddd] bg-[#e9ebf1] text-[#4a5265]";
 }
 
 function BookingTile({ row, onClick, compact = false }: { row: BookingRow; onClick: () => void; compact?: boolean }) {
