@@ -5,7 +5,6 @@ import { ObjectStorageService } from "./objectStorage.js";
 
 /** Vehicle handover checklist the customer signs when a Job Card is delivered. */
 export const handoverInput = z.object({
-  customerPaid: z.literal(true),
   conditionConfirmed: z.literal(true),
   keysReturned: z.literal(true),
   rating: z.number().int().min(1).max(5),
@@ -16,7 +15,7 @@ export type HandoverInput = z.infer<typeof handoverInput>;
 
 export interface HandoverRecord {
   version: 1;
-  customerPaid: true; conditionConfirmed: true; keysReturned: true;
+  conditionConfirmed: true; keysReturned: true;
   rating: number; feedback: string;
   signature: string; // private object path
   recordedAt: string; recordedBy: string; recordedByName: string | null;

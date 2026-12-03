@@ -1050,7 +1050,7 @@ router.post("/:id/status", async (req, res) => {
       try { signature = await saveHandoverSignature(objectStorageService, input.signature, tenant.id); }
       catch (e) { req.log.error({ err: e }, "Could not store handover signature"); return res.status(503).json({ error: "The signature could not be saved. Please retry; the vehicle has not been marked delivered." }); }
       handover = {
-        version: 1, customerPaid: true, conditionConfirmed: true, keysReturned: true,
+        version: 1, conditionConfirmed: true, keysReturned: true,
         rating: input.rating, feedback: input.feedback, signature,
         recordedAt: now.toISOString(), recordedBy: actor.id, recordedByName: actor.name ?? null,
       };
