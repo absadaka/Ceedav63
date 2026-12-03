@@ -39,6 +39,7 @@ app.use(pinoHttp({
 app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), handleStripeWebhook);
 
 app.use("/api/admin/blog", express.json({ limit: "4mb" }));
+app.use(/^\/api\/jobs\/[^/]+\/status$/, express.json({ limit: "1mb" })); // delivery handover signature
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 

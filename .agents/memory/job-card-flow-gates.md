@@ -18,3 +18,5 @@ description: User-specified rules for booking intake, sending to technician, aut
   **Why:** the user (2026-12-03) reversed the earlier "invoice independent of report approval" rule after customers got invoices without the report.
 **Why:** the user's six-issue Job Card fix list (2026-12-02), with "Do not change anything else" — Express labels/flow were deliberately left unchanged.
 **How to apply:** keep these gates aligned in both UI and API; don't extend them to Express without asking.
+- "Deliver the Vehicle" on Job Cards opens a signed handover: Customer Paid, Vehicle condition confirmed, Keys Returned (all required), customer rating 1–5 (+ optional comment) and a drawn customer signature; only then does the job become Delivered. API requires the handover for service_job → delivered.
+  **Why:** the user asked for this handover popup on 2026-12-03.
