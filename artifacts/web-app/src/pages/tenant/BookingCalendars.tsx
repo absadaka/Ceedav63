@@ -20,7 +20,7 @@ const STATUS_TONES: Record<string, string> = {
   confirmed:   "border-[#3fae6a] bg-[#c9efd6] text-[#14512c]", // green
   checked_in:  "border-[#4f7fe0] bg-[#cfdcfb] text-[#1d3a78]", // blue
   in_progress: "border-[#a28cdb] bg-[#e3d9fb] text-[#3e2d69]",
-  completed:   "border-[#9aa3b8] bg-[#eef0f5] text-[#3d4559]",
+  completed:   "border-[#15803d] bg-[#8fdcab] text-[#0b3d1e]", // deep green: vehicle delivered
 };
 
 export function bookingTone(_scheduledAt: string, status: string): string {
