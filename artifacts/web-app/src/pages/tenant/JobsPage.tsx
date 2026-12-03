@@ -15,7 +15,6 @@ import { EXPRESS_CARD_CLASS, EXPRESS_ROW_CLASS } from "@/lib/expressAppearance";
 import { statusClass, statusLabel } from "@/lib/status";
 import StatusTransitionModal, { JOB_STATUSES, EXPRESS_JOB_STATUSES } from "@/components/StatusTransitionModal";
 import JobDrawer from "@/components/JobDrawer";
-import BookingDrawer from "@/components/BookingDrawer";
 import { Button } from "@/components/ui/button";
 
 import { getTenantSlug } from "@/lib/tenant";
@@ -183,7 +182,7 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
             <Button variant="outline" onClick={() => navigate(`/express-jobs/history?tenant=${encodeURIComponent(tenant)}`)}>Previous Express history</Button>
             <Button onClick={() => setCreateOpen(true)}>New Express</Button>
           </div>}
-          {jobType === "service_job" && <Button onClick={() => setCreateOpen(true)}>New Booking</Button>}
+          {jobType === "service_job" && <Button onClick={() => setCreateOpen(true)}>New Job Card</Button>}
         </div>
 
         <div className="flex items-center gap-2">
@@ -316,7 +315,7 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
                         <div className="flex flex-col items-center gap-3">
                           <Wrench className="w-10 h-10 text-muted-foreground/20" />
                           <p className="text-[15px] font-medium text-muted-foreground">{jobType === "express_job" ? "No Express work yet" : "No job cards yet"}</p>
-                          <p className="text-sm text-muted-foreground/70">{jobType === "express_job" ? "Select New Express to create your first card." : "Create a booking, then confirm it to create its Job Card under New."}</p>
+                          <p className="text-sm text-muted-foreground/70">{jobType === "express_job" ? "Select New Express to create your first card." : "Select New Job Card to create a card and its linked booking."}</p>
                         </div>
                       </td>
                     </tr>
@@ -372,7 +371,7 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
       )}
       </div>
       {jobType === "express_job" && <JobDrawer open={createOpen} onOpenChange={setCreateOpen} jobType="express_job" />}
-      {jobType === "service_job" && <BookingDrawer open={createOpen} onClose={() => setCreateOpen(false)} />}
+      {jobType === "service_job" && <JobDrawer open={createOpen} onOpenChange={setCreateOpen} jobType="service_job" />}
     </div>
   );
 }
