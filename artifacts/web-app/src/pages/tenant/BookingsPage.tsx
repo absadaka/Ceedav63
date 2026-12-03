@@ -550,24 +550,19 @@ export default function BookingsPage() {
                                 Edit booking
                               </DropdownMenuItem>
                               <DropdownMenuSeparator />
-                              {row.status === "confirmed" && ["express_job", "quick_repair", "inspection"].includes(row.booking_type ?? "") && (
-                                <DropdownMenuItem onClick={() => transition.mutate({ id: row.id, status: "pending" })}>
-                                  Set Pending
-                                </DropdownMenuItem>
-                              )}
                               {row.status === "pending" && (
                                 <DropdownMenuItem onClick={() => transition.mutate({ id: row.id, status: "confirmed" })}>
                                   <CheckCircle2 className="w-3.5 h-3.5 mr-2 text-blue-600" />Confirm
                                 </DropdownMenuItem>
                               )}
-                              {row.status === "confirmed" && !["express_job", "quick_repair", "inspection"].includes(row.booking_type ?? "") && (
+                              {row.status === "confirmed" && (
                                 <DropdownMenuItem onClick={() => transition.mutate({ id: row.id, status: "confirmed", openJob: true })}>
-                                  Open Job Card
+                                  {["express_job", "quick_repair", "inspection"].includes(row.booking_type ?? "") ? "Open Express" : "Open Job Card"}
                                 </DropdownMenuItem>
                               )}
-                              {(["express_job", "quick_repair", "inspection"].includes(row.booking_type ?? "") || row.status === "checked_in") && ["pending", "confirmed", "checked_in"].includes(row.status) && (
+                              {row.status === "checked_in" && (
                                 <DropdownMenuItem onClick={() => handleCheckIn(row)}>
-                                  {row.status === "checked_in" ? "Open / recover job" : "Check in"}
+                                  Open / recover job
                                 </DropdownMenuItem>
                               )}
                               <DropdownMenuSeparator />
