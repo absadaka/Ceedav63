@@ -16,7 +16,6 @@ import { approvedInvoiceReport, shortReportSummary } from "../services/completio
 import { invoiceAttachment, InvoiceAttachmentError } from "../services/invoiceAttachment.js";
 import { sendWhatsApp, invoiceSmsBody } from "../services/sms.js";
 import { buildCustomerWhatsApp } from "../services/customerWhatsAppTemplates.js";
-import { getUncachableStripeClient } from "../services/stripeClient.js";
 import { queueSlackAlert, drainSlackAlerts } from "../services/slackAlerts.js";
 import { createDocToken, verifyDocToken, createPaymentReceiptToken } from "../lib/docToken.js";
 import type { AuthRequest } from "../middleware/requireTenant.js";
@@ -24,6 +23,7 @@ import { advanceJobAfterInvoicePaid } from "../services/jobPaymentAdvance.js";
 import { checkInvoiceNeedsSync } from "../services/invoiceSync.js";
 import { INVOICE_SYNC_REQUIRED } from "../services/invoiceSyncComparison.js";
 import { invalidTenantReference } from "../lib/tenantReferences.js";
+import { createWorkshopInvoiceLink, invoiceBalance } from "../services/invoicePayments.js";
 
 const router = Router();
 
@@ -274,39 +274,12 @@ async function createStripePaymentLink(opts: {
   tenantId: string;
   customerName?: string;
   customerEmail?: string;
+  existingSessionId?: string | null;
 }): Promise<{ url: string; sessionId: string } | null> {
-  try {
-    const stripe = await getUncachableStripeClient();
-    const receiptToken = createPaymentReceiptToken("invoice", opts.invoiceId, opts.tenantId);
-    const receiptUrl = `${stripeReturnBase()}/api/payment-success/${opts.invoiceId}?doc_token=${encodeURIComponent(receiptToken)}`;
-    const session = await stripe.checkout.sessions.create({
-      payment_method_types: ["card"],
-      mode: "payment",
-      line_items: [{
-        price_data: {
-          currency: opts.currency.toLowerCase(),
-          unit_amount: opts.totalCents,
-          product_data: {
-            name: `Invoice ${opts.invoiceRef}`,
-            description: opts.customerName ? `Payment for ${opts.customerName}` : undefined,
-          },
-        },
-        quantity: 1,
-      }],
-      metadata: {
-        invoice_id: opts.invoiceId,
-        invoice_ref: opts.invoiceRef,
-      },
-      ...(opts.customerEmail ? { customer_email: opts.customerEmail } : {}),
-      success_url: receiptUrl,
-      cancel_url: receiptUrl,
-    });
-
-    return { url: session.url!, sessionId: session.id };
-  } catch (err: any) {
-    console.error("[stripe] Failed to create payment link:", err.message);
-    return null;
-  }
+  const receiptToken = createPaymentReceiptToken("invoice", opts.invoiceId, opts.tenantId);
+  return createWorkshopInvoiceLink({
+    ...opts, receiptUrl: `${stripeReturnBase()}/api/payment-success/${opts.invoiceId}?doc_token=${encodeURIComponent(receiptToken)}`,
+  });
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
@@ -587,12 +560,11 @@ router.post("/from-job/:jobId", async (req, res) => {
           .from(clientsTable).where(and(eq(clientsTable.id, job.client_id), eq(clientsTable.tenant_id, tenant.id))).limit(1)
       : [null];
 
-    const advancePaid = parseFloat(recalced?.advance_from_quotation ?? "0");
-    const balanceDue = Math.max(0, parseFloat(recalced?.total ?? "0") - advancePaid);
-    const totalCents = Math.round(balanceDue * 100);
+    const balance = invoiceBalance(recalced ?? {});
+    const totalCents = balance.cents;
     const tenantCurrency = tenant.currency ?? "AED";
 
-    if (totalCents > 0) {
+    if (balance.payable) {
       const paymentResult = await createStripePaymentLink({
         invoiceId: inv.id,
         invoiceRef: inv.ref,
@@ -1032,19 +1004,18 @@ router.post("/:id/send", async (req, res) => {
       }
     }
 
-    if (!inv.stripe_payment_url && inv.status !== "paid") {
-      const sendAdvance = parseFloat(inv.advance_from_quotation ?? "0");
-      const sendBalance = Math.max(0, parseFloat(inv.total ?? "0") - sendAdvance);
-      const totalCents = Math.round(sendBalance * 100);
-      if (totalCents > 0) {
+    const balance = invoiceBalance(inv);
+    let paymentUrl: string | null = null;
+    if (balance.payable) {
         const paymentResult = await createStripePaymentLink({
           invoiceId: inv.id,
           invoiceRef: inv.ref,
-          totalCents,
+          totalCents: balance.cents,
           currency: tenant.currency ?? "AED",
           tenantId: tenant.id,
           customerName: client?.name ?? undefined,
           customerEmail: client?.email ?? undefined,
+          existingSessionId: inv.stripe_session_id,
         });
         if (paymentResult) {
           await db.update(invoicesTable).set({
@@ -1054,8 +1025,8 @@ router.post("/:id/send", async (req, res) => {
           }).where(eq(invoicesTable.id, inv.id));
           inv.stripe_payment_url = paymentResult.url;
           inv.stripe_session_id = paymentResult.sessionId;
+          paymentUrl = paymentResult.url;
         }
-      }
     }
 
     let jobReportNotes: string[] = [];
@@ -1100,7 +1071,9 @@ router.post("/:id/send", async (req, res) => {
         lineItems: lines,
         vehicleInfo,
         notes: inv.notes,
-        paymentUrl: inv.stripe_payment_url ?? null,
+        paymentUrl,
+        paymentStatus: balance.paid ? "paid" : "unpaid",
+        paidAmount: inv.paid_amount ?? "0",
         jobReport: completionReport ? [completionReport.summary] : jobReportNotes.length ? [shortReportSummary(jobReportNotes.join(" "))] : undefined,
         advanceFromQuotation: inv.advance_from_quotation ?? undefined,
       });
@@ -1128,7 +1101,7 @@ router.post("/:id/send", async (req, res) => {
         total: inv.total ?? "0",
         currency: tenant.currency ?? "AED",
         dueDate: inv.due_at?.toISOString() ?? null,
-        paymentUrl: inv.stripe_payment_url ?? null,
+        paymentUrl,
         advanceFromQuotation: inv.advance_from_quotation ?? null,
       });
       const meta = {
@@ -1138,7 +1111,7 @@ router.post("/:id/send", async (req, res) => {
           shopName: tenant.name, reference: inv.ref, clientName: client.name ?? "Customer",
           total: inv.total ?? "0", currency: tenant.currency ?? "AED",
           balance: String(Math.max(0, Number(inv.total ?? 0) - Number(inv.paid_amount ?? 0) - Number(inv.advance_from_quotation ?? 0))),
-          dueDate: inv.due_at?.toISOString() ?? null, paymentUrl: inv.stripe_payment_url ?? null,
+          dueDate: inv.due_at?.toISOString() ?? null, paymentUrl,
         }).template,
         tenantId: tenant.id,
         event: "invoice" as const,

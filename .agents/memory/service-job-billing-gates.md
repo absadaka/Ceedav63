@@ -16,3 +16,9 @@ A fully paid invoice automatically moves a Job Card from Work Done to Invoiced (
 The user's request to merge the Delivered board column into Work Done is a display grouping change, not permission to rewind delivered jobs or remove the delivery stage.
 
 **Why:** They asked to remove the column and place its cards under Work Done; existing billing and closed-job safeguards must remain intact.
+
+Invoice emails may offer “Pay Now” only when that workshop has online payments set up and a balance remains. Settled invoices must omit checkout links and may show “Paid.” CEEDA's own Stripe subscription billing setup does not mean a workshop is configured to receive online payments.
+
+**Why:** The user reported an invoice email linking to a live Stripe checkout even though the workshop collected cash and had never set up online payments.
+
+**How to apply:** Gate invoice collection separately from platform subscription billing, never trust a stored payment URL as proof of merchant setup, and include recorded payments and advances when determining the outstanding balance. Changes to new emails cannot update previously delivered static emails or cancel old checkouts by themselves.
