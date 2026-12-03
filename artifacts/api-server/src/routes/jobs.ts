@@ -31,6 +31,7 @@ import { applyJobMileage, MileageError } from "../lib/jobMileage.js";
 import { isBackwardMove, JobTransitionBlocked, parseComebackLink, requireStageTransition } from "../lib/jobTransitionPolicy.js";
 import jobComebacksRouter from "./jobComebacks.js";
 import { getWorkDispatch, workDispatchNote } from "../lib/workDispatch.js";
+import { invalidTenantReference } from "../lib/tenantReferences.js";
 
 const router = Router();
 router.use(jobComebacksRouter);
@@ -272,8 +273,8 @@ router.get("/kanban", async (req, res) => {
         technician_name: techAlias.name,
       })
       .from(jobsTable)
-      .leftJoin(clientsTable, eq(jobsTable.client_id, clientsTable.id))
-      .leftJoin(vehiclesTable, eq(jobsTable.vehicle_id, vehiclesTable.id))
+      .leftJoin(clientsTable, and(eq(jobsTable.client_id, clientsTable.id), eq(clientsTable.tenant_id, jobsTable.tenant_id)))
+      .leftJoin(vehiclesTable, and(eq(jobsTable.vehicle_id, vehiclesTable.id), eq(vehiclesTable.tenant_id, jobsTable.tenant_id)))
       .leftJoin(advisorAlias, eq(jobsTable.advisor_id, advisorAlias.id))
       .leftJoin(techAlias, eq(jobsTable.technician_id, techAlias.id))
       .where(and(
@@ -373,8 +374,8 @@ router.get("/:id", async (req, res) => {
         source_inspection_id: jobsTable.source_inspection_id,
       })
       .from(jobsTable)
-      .leftJoin(clientsTable, eq(jobsTable.client_id, clientsTable.id))
-      .leftJoin(vehiclesTable, eq(jobsTable.vehicle_id, vehiclesTable.id))
+      .leftJoin(clientsTable, and(eq(jobsTable.client_id, clientsTable.id), eq(clientsTable.tenant_id, jobsTable.tenant_id)))
+      .leftJoin(vehiclesTable, and(eq(jobsTable.vehicle_id, vehiclesTable.id), eq(vehiclesTable.tenant_id, jobsTable.tenant_id)))
       .leftJoin(advisorAlias, eq(jobsTable.advisor_id, advisorAlias.id))
       .leftJoin(techAlias, eq(jobsTable.technician_id, techAlias.id))
       .leftJoin(qcAlias, eq(jobsTable.qc_by, qcAlias.id))
@@ -386,7 +387,15 @@ router.get("/:id", async (req, res) => {
     const changedByAlias = alias(usersTable, "changer");
     const asgTechAlias   = alias(usersTable, "asgtech");
 
-    const [statusHistory, assignments, timeLogs, parts, photos, quotation, quoteLines, advancePayments, inspectionParts, inspectionJob, notes] = await Promise.all([
+    // Resolve the parent in this tenant before reading its child rows. Legacy
+    // cross-tenant links must not disclose either quotation data or payments.
+    const quotation = job.quotation_id
+      ? await db.select().from(quotationsTable).where(and(
+          eq(quotationsTable.id, job.quotation_id), eq(quotationsTable.tenant_id, tenant.id),
+        )).limit(1)
+      : [];
+    const ownedQuotationId = quotation[0]?.id;
+    const [statusHistory, assignments, timeLogs, parts, photos, quoteLines, advancePayments, inspectionParts, inspectionJob, notes] = await Promise.all([
       db
         .select({
           id:          jobStatusHistoryTable.id,
@@ -435,29 +444,25 @@ router.get("/:id", async (req, res) => {
         .where(eq(jobPhotosTable.job_id, job.id))
         .orderBy(jobPhotosTable.created_at),
 
-      job.quotation_id
-        ? db.select().from(quotationsTable).where(eq(quotationsTable.id, job.quotation_id!)).limit(1)
-        : Promise.resolve([]),
-
       // Quotation line items (for sync-status comparison)
-      job.quotation_id
-        ? db.select().from(quoteLineItemsTable).where(eq(quoteLineItemsTable.quotation_id, job.quotation_id!)).orderBy(quoteLineItemsTable.sort_order)
+      ownedQuotationId
+        ? db.select().from(quoteLineItemsTable).where(eq(quoteLineItemsTable.quotation_id, ownedQuotationId)).orderBy(quoteLineItemsTable.sort_order)
         : Promise.resolve([]),
 
       // Quotation advance payments
-      job.quotation_id
-        ? db.select().from(quoteAdvancePaymentsTable).where(eq(quoteAdvancePaymentsTable.quotation_id, job.quotation_id!)).orderBy(quoteAdvancePaymentsTable.paid_at)
+      ownedQuotationId
+        ? db.select().from(quoteAdvancePaymentsTable).where(eq(quoteAdvancePaymentsTable.quotation_id, ownedQuotationId)).orderBy(quoteAdvancePaymentsTable.paid_at)
         : Promise.resolve([]),
 
       // Source inspection parts (read-only reference for service jobs)
       job.source_inspection_id
-        ? db.select().from(jobPartsTable).where(eq(jobPartsTable.job_id, job.source_inspection_id)).orderBy(jobPartsTable.sort_order)
+        ? db.select().from(jobPartsTable).where(and(eq(jobPartsTable.job_id, job.source_inspection_id), eq(jobPartsTable.tenant_id, tenant.id))).orderBy(jobPartsTable.sort_order)
         : Promise.resolve([]),
 
       // Source inspection job (for tech notes)
       job.source_inspection_id
         ? db.select({ technician_note: jobsTable.technician_note, ref: jobsTable.ref })
-            .from(jobsTable).where(eq(jobsTable.id, job.source_inspection_id)).limit(1)
+            .from(jobsTable).where(and(eq(jobsTable.id, job.source_inspection_id), eq(jobsTable.tenant_id, tenant.id))).limit(1)
         : Promise.resolve([]),
 
       // Technician notes log
@@ -678,6 +683,10 @@ router.post("/", async (req, res) => {
     const actor = (req as AuthRequest).user;
     if (!actor) return res.status(401).json({ error: "Sign in required." });
     if (type === "express_job" && quotation_id) return res.status(400).json({error:"Express Jobs do not use quotations or customer approval."});
+    const invalidLink = await invalidTenantReference(tenant.id, {
+      client_id, vehicle_id, quotation_id, booking_id, advisor_id, technician_id,
+    });
+    if (invalidLink) return res.status(400).json({ error: `Invalid ${invalidLink} for this workshop` });
     const job = await withTenantSeqLock(tenant.id, async tx => {
     await reserveJobAllowance(tx, tenant.id);
     const [{ seq }] = await tx.select({ seq: sql<number>`cast(coalesce(max(seq),0)+1 as int)` })

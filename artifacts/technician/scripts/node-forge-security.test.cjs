@@ -39,7 +39,7 @@ function signatureFor(algorithmChildren, extraOuterChildren = []) {
 
 test("Expo CLI and certificate signing resolve the same upstream-fixed forge", () => {
   assert.equal(certificateRequire.resolve("node-forge"), cliRequire.resolve("node-forge"));
-  assert.equal(cliRequire("node-forge/package.json").version, "1.4.3");
+  assert.equal(cliRequire("node-forge/package.json").version, "1.4.4");
 });
 
 test("accepts valid SHA-256 DigestInfo with NULL parameters", () => {
@@ -77,6 +77,26 @@ test("normal RSA signing and verification remain compatible", () => {
   assert.equal(publicKey.verify(message.digest().getBytes(), signature), true);
   const otherMessage = md.sha256.create().update("a different message");
   assert.equal(publicKey.verify(otherMessage.digest().getBytes(), signature), false);
+});
+
+test("GHSA-w73w-hhm4-q25p: rejects unsupported RSA versions and extra primes", () => {
+  const invalidKeys = [
+    (key) => { key.value[0].value = "\x01"; },
+    (key) => { key.value.push(sequence([])); },
+  ];
+  for (const mutate of invalidKeys) {
+    const key = pki.privateKeyToAsn1(privateKey);
+    mutate(key);
+    assert.throws(() => pki.privateKeyFromAsn1(key), /Only two-prime RSAPrivateKey version 0 is supported/);
+    const pem = forge.pem.encode({
+      type: "RSA PRIVATE KEY",
+      body: asn1.toDer(key).getBytes(),
+    });
+    assert.throws(() => pki.privateKeyFromPem(pem), /Only two-prime RSAPrivateKey version 0 is supported/);
+    assert.throws(() => pki.privateKeyFromAsn1(pki.wrapRsaPrivateKey(key)),
+      /Only two-prime RSAPrivateKey version 0 is supported/);
+  }
+  assert.equal(pki.privateKeyFromPem(pki.privateKeyToPem(privateKey)).n.equals(privateKey.n), true);
 });
 
 test("GHSA-6889-vf6x-f3g5: rejects Ed25519 signatures forged with the identity key", () => {

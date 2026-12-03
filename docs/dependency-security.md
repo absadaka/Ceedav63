@@ -2,7 +2,7 @@
 
 ## node-forge: GHSA-86w9-cpqp-85rv / CVE-2026-85393
 
-The workspace now pins `node-forge` to upstream-fixed **1.4.3**. No local
+The workspace now pins `node-forge` to upstream-fixed **1.4.4**. No local
 forge patch is needed. This supersedes the historical 1.4.0 patch based on
 [upstream PR 1152](https://github.com/digitalbazaar/forge/pull/1152).
 Both Expo CLI and Expo's certificate-signing package resolve the same release.
@@ -132,3 +132,78 @@ Astro's existing Vite override still produces peer-range warnings, and its
 existing Markdown configuration produces deprecation warnings. The production
 blog build and all blog regression tests passed; no unrelated toolchain or
 application refactor was included.
+
+## Dependency remediation (2026-12-03)
+
+All 24 requested findings are removed by published upstream fixes. Both
+`pnpm audit --json` and the workspace dependency scanner report zero
+vulnerabilities. No advisories were suppressed, and existing security patches
+were preserved.
+
+| Package | Previous | Resolved | Findings addressed |
+| --- | --- | --- | --- |
+| cross-spawn | 7.0.6 | 7.1.2 | GHSA-ghv9-86vm-4v8m |
+| tar | 7.5.22 | 8.0.5 | All 20 findings listed below |
+| ws | 8.21.1 | 8.23.1 | GHSA-37g9-w4hg-h9qr |
+| terser | 5.46.1 | 5.51.4 | GHSA-6jpm-p5cq-9q44 |
+| node-forge | 1.4.3 | 1.4.4 | GHSA-w73w-hhm4-q25p |
+
+The tar findings are GHSA-25mm-r35j-6hgm, GHSA-3wwj-8j6r-q339,
+GHSA-4pf9-5fpx-xmr6, GHSA-6wwr-g865-f46r, GHSA-72fp-85cc-g945,
+GHSA-7c32-79xj-j3jp, GHSA-98v3-7xjr-fg83, GHSA-9hmx-4f52-v64x,
+GHSA-ffhw-4r4q-5cwv, GHSA-gvrf-jx37-rjv5, GHSA-hqgx-p3r3-2cfg,
+GHSA-jmj2-9c5q-vw73, GHSA-mhqm-9wj8-w7r4, GHSA-mpg7-vg3p-wc3m,
+GHSA-ph3c-p786-j4rp, GHSA-qv2w-fc3h-pm27, GHSA-rgjp-p5j7-w36x,
+GHSA-wpwg-r92p-fjjh, GHSA-xm6h-2993-3ch9, and GHSA-p96f-8xj2-g85p.
+The highest minimum fixed version across these is 8.0.2. Version 8.0.5 is the
+latest release eligible under the workspace's existing 24-hour release-age
+policy at verification time; the newer 8.1.0 is not yet eligible. The policy
+was not bypassed.
+
+### tar major-version compatibility
+
+tar 8 is necessary because the complete set of fixes is not available in tar 7.
+It requires Node 22 or later (verification used Node 24.22.3).
+Other affected packages remain on their existing major versions, and the
+Expo SDK and React Native versions are unchanged.
+
+Expo CLI's template extractor expects tar 7's writable-stream return value.
+`patches/@expo__cli@54.0.23.patch` adapts only that helper to tar 8's
+async-iterable `input` and `onEntry` callback. The input iterator must not
+destroy the upstream stream when tar stops at end-of-archive. Remaining bytes
+are drained so the pipeline completes and the checksum covers the entire
+input, including trailing blocks.
+
+Regression tests exercise the actual patched Expo helper, not a test-only
+adapter. They cover path stripping, template-name substitution, `gitignore`
+renaming, filtering, explicit file selection, full-input checksums across
+multiple reads, malformed archives, and the separate file-based extraction API.
+Remove or rebase this compatibility patch when upgrading Expo CLI.
+
+### Verification
+
+- Frozen-lockfile installation passed.
+- All 27 dependency-security tests passed, including lockfile-wide minimum
+  versions, Windows batch escaping, sourcemap source-content exclusion,
+  unsupported RSA private-key rejection, chained symlink containment,
+  failed-entry recovery, PAX parsing, and bounded automatic pong responses.
+- Production workshop web (including public pages and blog), admin console,
+  mockup sandbox, and API builds passed.
+- iOS and Android production JavaScript/Hermes exports, including assets, passed.
+  Native compilation, store signing, and a physical-device Expo Go session were
+  not performed.
+- Shared-library, admin, mockup, technician, and scripts type checks passed.
+- All five development services restarted successfully; API health returned
+  HTTP 200 and the public landing page rendered without browser errors.
+
+Broader checks are not fully passing: `pnpm run typecheck` reports errors in
+untouched API and workshop code. The separate workshop check reports invalid
+logo props, dashboard value types, an invoice field, and job-detail return and
+implicit-any issues. API errors include route parameter types, integration
+script response types, and browser globals imported into server checks.
+
+The API Vitest run (excluding its two existing `node:test` blog files) reported
+407 passing tests, one skipped, and four failures in unchanged files:
+three workshop-access integration cases and one development Stripe-safety
+case. These checks were reported, not suppressed or fixed as part of this
+dependency-only change.

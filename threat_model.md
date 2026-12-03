@@ -17,6 +17,7 @@ CEEDA is a public, internet-facing multi-tenant SaaS for automotive workshops. I
 - **Browser/mobile client to API** — all tenant and admin actions cross this boundary. Clients are untrusted and must not be treated as proof of identity or role.
 - **Tenant user to tenant admin boundary** — owner/admin capabilities must be enforced server-side, not just hidden in the UI.
 - **Tenant to platform boundary** — tenant-scoped identities must never be able to reach platform-admin functionality.
+- **Platform role boundary** — within the admin console, `platform_readonly`/`platform_support` must not perform write actions reserved for `platform_admin`/`platform_finance`.
 - **API to PostgreSQL** — application code enforces tenant isolation and role checks before database access.
 - **API to object storage** — uploaded objects and presigned URLs must be scoped to the authenticated principal and object ACLs must be enforced on reads.
 - **Public internet to public endpoints** — onboarding, OAuth, payment callbacks, health, printable documents, and any explicitly public route must not expose authenticated data or privileged state transitions.
@@ -24,46 +25,37 @@ CEEDA is a public, internet-facing multi-tenant SaaS for automotive workshops. I
 ## Scan Anchors
 
 - **Production entry points:** `artifacts/api-server/src/app.ts`, `artifacts/api-server/src/routes/`, `artifacts/web-app/src/main.tsx`, `artifacts/admin-console/src/hooks/useAdminAuth.tsx`, `artifacts/technician/lib/api.ts`
-- **Highest-risk areas:** `routes/team.ts` (invite flow), `routes/quotations.ts` (line items and advance payments), `routes/invoices.ts` (line items and payments), `routes/auth.ts` (no rate limiting); `lib/docToken.ts` and `services/email.ts` (signing secret fallbacks)
-- **Confirmed clean areas:** `requireTenant` middleware, `requirePlatformAdmin`, primary record lookups (all properly scoped to `tenant_id`), admin session cookie verification
-- **Public vs authenticated vs admin surfaces:** public routes carved out by `isPublicPath()` in `middleware/requireTenant.ts`; platform routes through `routes/admin.ts`; tenant routes require `requireTenant`
-- **Dev-only areas:** `artifacts/mockup-sandbox/` is out of scope for production unless separately deployed
+- **Highest-risk areas:** `routes/invoices.ts` and `routes/jobs.ts` (foreign-key links `client_id`/`vehicle_id`/`quotation_id` accepted without tenant verification, then read back via unscoped joins); `routes/admin.ts` (per-endpoint platform-role enforcement is inconsistent); `routes/authGoogle.ts` (OAuth state not browser-bound); `routes/storage.ts` (unbounded upload URL issuance)
+- **Confirmed clean / hardened since last scan:** `requireTenant` middleware; `requirePlatformAdmin` HMAC cookie chain; quotations line-item and advance-payment write paths (now tenant-scoped + `assertFinanceRole`); `POST /team/invite` and all `team.ts` mutations (tenant-scoped, row-locked, owner/admin gated); invoice `void`/`payment`/`delete` (guarded by `assertFinanceRole`, payments scoped to invoice+tenant); auth rate limiting present (`middleware/rateLimit.ts`); password-reset/invite/email-verify tokens high-entropy, expiring, single-use; Stripe webhook raw-body signature verification; object ACL fail-closed reads; docToken/email secret fallbacks are domain-separated/scoped (not raw key reuse).
+- **Public vs authenticated vs admin surfaces:** public routes carved out by `isPublicPath()` in `middleware/requireTenant.ts`; platform routes through `routes/admin.ts` (self-authenticated, NOT behind tenantMiddleware); tenant routes require `requireTenant`.
+- **Dev-only areas:** `artifacts/mockup-sandbox/` is out of scope for production unless separately deployed.
 
 ## Threat Categories
 
 ### Spoofing
 
-The project relies on application-managed identity across tenant and platform surfaces. The `requireTenant` middleware correctly validates session tokens and tenant membership before attaching `req.user` and `req.tenant`. The admin console uses HMAC-signed HttpOnly cookies (`ADMIN_SESSION_COOKIE`). The key risk is the `ADMIN_SESSION_SECRET` fallback to an ephemeral random key on startup — if the env var is unset, all admin sessions are lost on any restart/autoscale event.
+Identity is application-managed. `requireTenant` validates the `x-session-token` (sha256 → sessions table) and tenant membership before attaching `req.user`/`req.tenant`. The admin console uses HMAC-signed HttpOnly cookies. Google OAuth login is the current weak point: the callback does not bind the OAuth `state`/nonce to the initiating browser, enabling OAuth **login CSRF** (victim silently logged into an attacker-controlled account). See `.local/new_vulnerabilities/authentication/`.
 
 ### Tampering
 
-Several financial mutation endpoints lack correct tenant isolation on their write clauses:
-- `DELETE /quotations/:id/advance/:aid` performs no authorization check — any authenticated user can delete any advance payment by UUID.
-- `PUT/DELETE /quotations/:id/lines/:lid` and `DELETE /invoices/:id/lines/:lineId` do not verify the parent record belongs to the caller's tenant.
-- `POST /team/invite` with a `name` field performs a global user-table lookup that can overwrite active users from other tenants.
-All API mutations must scope their SQL WHERE clauses to `eq(table.tenant_id, req.tenant.id)`.
+Core financial write paths (quotations lines/advance, invoice payments/void/delete, team mutations) are now correctly tenant-scoped and role-gated — this is a change from the previous scan. Remaining gap: invoice and job creation/update accept caller-supplied foreign keys (`client_id`, `vehicle_id`, `quotation_id`) without verifying those records belong to the caller's tenant.
 
 ### Information Disclosure
 
-The primary record lookups (invoices, quotations, bookings, clients, team) are correctly scoped to `tenant_id` — cross-tenant reads on core records are prevented. PDF views require `verifyDocToken` (HMAC-signed, 15-minute TTL). Object storage reads on `/storage/objects/*` enforce per-object ACL policies.
-
-The `lib/docToken.ts` `getSecret()` falls back to `DATABASE_URL` if `SESSION_SECRET` is absent, and `services/email.ts` falls back to `RESEND_API_KEY`. Both cases are silent (no startup error), creating a key-confusion risk.
+Primary record lookups are tenant-scoped, but **second-order cross-tenant disclosure** exists: an attacker can attach another tenant's `client_id`/`vehicle_id` to their own invoice, or another tenant's `quotation_id` to their own job, then read the linked record back through unscoped joins in `GET /invoices/:id` and `GET /jobs/:id`. This leaks customer PII (name/phone/email), vehicle details, and quotation terms/advance payments. Feasibility is gated by knowledge of an unguessable UUID. See `.local/new_vulnerabilities/access-control-idor/`.
 
 ### Denial of Service
 
-No rate limiting is applied anywhere. The login endpoint (`POST /api/auth/login`), password reset (`POST /api/auth/forgot-password`), email check (`POST /api/auth/check-email`), and tenant onboarding (`POST /api/onboarding`) are all unlimited on the public production domain. `express-rate-limit` or an equivalent must be applied, especially to auth and onboarding endpoints.
+Auth endpoints now have rate limiting (`middleware/rateLimit.ts`). The authenticated storage upload endpoint (`POST /storage/uploads/request-url`) issues unbounded presigned PUT URLs with no per-tenant volume/size limit, allowing storage/cost exhaustion by any tenant user. See `.local/new_vulnerabilities/resource-abuse/`.
 
 ### Elevation of Privilege
 
-The admin and platform boundaries are correctly enforced via `requirePlatformAdmin` and the HMAC session cookie chain. Within tenant scope, several authorization gaps exist:
-- Any tenant member (including `technician`) can void invoices, record payments, or delete payment records — no role check guards these endpoints.
-- An admin can reassign any user account across tenant boundaries via the invite flow.
-- Role-change and soft-delete UPDATE clauses are missing `tenant_id` scope (defense-in-depth gap).
+The tenant↔platform boundary is enforced via `requirePlatformAdmin`. Within the platform console, however, several write endpoints (`PATCH /admin/tenants/:id`, `PATCH /admin/flags/:key`, `POST /admin/impersonate`) only require authentication, not a specific platform role, so `platform_readonly`/`platform_support` can change tenant plan/status/trial and global feature flags — unlike pricing/plan/user endpoints which correctly gate on role. Within tenant scope, the invoices router lacks server-side role enforcement, so roles excluded client-side (e.g. `receptionist`) can create/alter/send invoices. See `.local/new_vulnerabilities/access-control-idor/`.
 
 ## Current Scan Guidance
 
-- Scope all SQL write operations to `eq(table.tenant_id, req.tenant.id)` — every SELECT/check already does this but several UPDATE/DELETE do not.
-- Add `express-rate-limit` to auth, onboarding, and email-trigger endpoints immediately.
-- Set `SESSION_SECRET` as a dedicated high-entropy value; remove the `DATABASE_URL` and `RESEND_API_KEY` fallbacks or make the absence a startup-time hard failure.
-- The `POST /team/invite` soft-delete reuse path must filter by `tenant_id` AND verify the record is actually deleted before overwriting it.
-- Add role guards (owner/admin/cashier minimum) to invoice void, payment record, and payment delete endpoints.
+- Verify tenant ownership of every caller-supplied foreign key (`client_id`, `vehicle_id`, `quotation_id`, `booking_id`) on invoice/job create+update before persisting, and scope the read-side joins to `tenant_id`.
+- Add per-endpoint platform-role checks on `PATCH /admin/tenants/:id`, `PATCH /admin/flags/:key`, and `POST /admin/impersonate` (restrict to `platform_admin`).
+- Enforce the invoice-module role policy server-side (not just in `web-app/src/lib/permissions.ts`).
+- Bind Google OAuth `state`/nonce to the initiating browser (cookie/session) and verify it in the callback.
+- Add per-tenant volume/size limits (and content-type/size enforcement) to `POST /storage/uploads/request-url`.
