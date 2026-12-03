@@ -35,13 +35,15 @@ Identify Express bookings with a flash (lightning-bolt) symbol in Bookings.
 
 **Why:** The user replaced the earlier amber-card treatment with an explicit orange Express-page theme.
 
-Express has only three operational stages: **Checked-in → Work Done → Delivered**. Checked-in includes the shared Job Card vehicle check-in form, recording services/parts and notes, and Complete Job. Completion tasks/materials are pre-filled as completed/installed; staff record exceptions and a required final comment. There is no separate Inspection, Estimation, Work Started, Invoiced or Paid stage.
+Express has only three operational stages: **Checked-in → Work Done → Delivered**. Checked-in includes the shared Job Card vehicle check-in form, recording services/parts and optional notes, and Complete Job. Completion requires signed intake and at least one service or part, with no Job Report, report approval or required report comment. Invoice items come directly from Work Items. There is no separate Inspection, Estimation, Work Started, Invoiced or Paid stage.
 
 **Why:** The user explicitly replaced the previous four-stage Express workflow with these three steps.
 
+**Why:** The user subsequently removed the Express Job Report entirely: “the invoice will be enough”; recorded services and parts must become invoice items.
+
 **How to apply:** Keep invoicing and payment inside Work Done. A fully paid, synchronized latest invoice is required for delivery. Express handover requires keys returned, customer rating and signature, not the Job Card vehicle-condition checkbox. Retain ordinary Job Card requirements. Existing Express Inspection records display in Checked-in and Invoiced/Paid records display in Work Done without rewriting stored history.
 
-**How to apply:** Route all new Express bookings and job creation into Express Jobs. Preserve old links as redirects to history, block changes to historical records on the server, and keep ordinary Job Cards unchanged. Keep completion-report, financial and role protections without a quotation-approval dependency in Express Jobs.
+**How to apply:** Route all new Express bookings and job creation into Express Jobs. Preserve old links as redirects to history, block changes to historical records on the server, and keep ordinary Job Cards unchanged. Keep financial and role protections without quotation or report dependencies in Express.
 
 Starting Express at Checked-in does not mean customer authorization and vehicle condition have already been recorded. A signed initial intake is required before completing work, without adding New back to the workflow.
 
@@ -49,8 +51,6 @@ Starting Express at Checked-in does not mean customer authorization and vehicle 
 
 **How to apply:** Treat workflow stage and saved intake as separate facts. Keep form eligibility, attachment uploads and submission aligned, and never reopen an existing signed intake just because the stage is still Checked-in.
 
-Express reports use recorded work services and parts as their source, not quotations. New source items must reach existing drafts without resetting entered work. Express reports omit Inspection Results, Additional Findings, and Photos & Evidence; ordinary Job Cards retain them.
+Preserve stored historical Express reports, but do not create, require or attach reports in the active Express flow. Invoice downloads and sending must contain only the invoice, even if an old Express report exists. Ordinary Job Card reports remain unchanged.
 
-**Why:** The user explicitly selected Inspection services and parts and requested the three sections be removed from Express reports only.
-
-**How to apply:** Sync editable reports and keep financial adjustments out. Preserve submitted/approved versions and stored legacy details; new scope on a locked report requires corrections or an amendment, not a silent rewrite.
+**Why:** The user's invoice-only rule supersedes the earlier simplified Express report requirement without authorizing deletion of historical records.

@@ -23,7 +23,10 @@ export function completionReportEmailHtml(body: ReportBody, context: Record<stri
 }
 
 export async function approvedInvoiceReport(tenantId: string, jobId: string) {
-  const { rows: [report] } = await pool.query("SELECT * FROM job_reports WHERE tenant_id=$1 AND job_id=$2 AND status='approved'", [tenantId, jobId]);
+  const { rows: [report] } = await pool.query(`SELECT r.* FROM job_reports r
+    JOIN jobs j ON j.id=r.job_id AND j.tenant_id=r.tenant_id
+    WHERE r.tenant_id=$1 AND r.job_id=$2 AND r.status='approved'
+    AND j.type IS DISTINCT FROM 'express_job'`, [tenantId, jobId]);
   if (!report) return undefined;
   const body = expressReportBody(reportBodySchema.parse(report.body), report.context?.job_type);
   const images = await reportImages(pool, tenantId, report);

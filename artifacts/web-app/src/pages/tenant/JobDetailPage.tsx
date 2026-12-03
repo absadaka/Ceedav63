@@ -855,7 +855,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   };
   const isTechnician = getSession()?.role === "technician";
   const isFinance = getSession()?.role === "cashier";
-  const useStructuredReport = ["admin", "owner", ...(isExpressJob ? ["service_advisor"] : [])].includes(getSession()?.role ?? "") && moduleType !== "inspection";
+  const useStructuredReport = !isExpressJob && ["admin", "owner"].includes(getSession()?.role ?? "") && moduleType !== "inspection";
   const [activeTab, setActiveTab] = useState(isTechnician ? "parts" : "work");
   const tabsRef = useRef<HTMLDivElement>(null);
 
@@ -925,9 +925,9 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
 
   const validateTransition = (targetStatus: string): boolean => {
     if (!job) return false;
-    if (isExpressJob && targetStatus === "completed") {
-      setActiveTab("report");
-      toast.info("Submit the Job Completion Report to mark this Express work as Work Done.");
+    if (isExpressJob && targetStatus === "completed" && (!data?.checkIn || !parts.length)) {
+      if (!data?.checkIn) setCheckInOpen(true);
+      else { setActiveTab("parts"); toast.error("Add at least one service or part before completing the job."); }
       return false;
     }
     if (isExpressJob && job.status === "waiting" && targetStatus === "on_hold" && !data?.checkIn) {
@@ -1211,8 +1211,8 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   });
 
   const jobStatus = (data as any)?.job?.status;
-  // Invoices go out with the approved completion report, so sending waits for approval.
-  const billingReportQ = useJobReport(id ?? "", TENANT, !!id && ["completed", "invoiced", "paid"].includes(jobStatus));
+  // Job Card invoices require an approved report; Express invoices stand alone.
+  const billingReportQ = useJobReport(id ?? "", TENANT, !isExpressJob && !!id && ["completed", "invoiced", "paid"].includes(jobStatus));
   useEffect(() => {
     if (data?.job.type === "quick_repair") {
       navigate(`/express-jobs/history/${id}?tenant=${encodeURIComponent(TENANT)}`, { replace: true });
@@ -1232,7 +1232,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
     // Technicians can only see Inspection + Job Report tabs — default to Inspection,
     // switch to Job Report once the job is in-progress/completed.
     if (isTechnician) {
-      const technicianTab = ["in_progress", "completed", "invoiced", "paid", "delivered"].includes(jobStatus)
+      const technicianTab = !isExpressJob && ["in_progress", "completed", "invoiced", "paid", "delivered"].includes(jobStatus)
         ? "report"
         : "parts";
       setActiveTab(technicianTab);
@@ -1247,7 +1247,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
     };
     const target = statusTabMap[jobStatus] ?? "work";
     setActiveTab(target);
-  }, [jobStatus, isTechnician]);
+  }, [jobStatus, isTechnician, isExpressJob]);
 
   const cancelMutation = useMutation({
     mutationFn: (note: string) =>
@@ -1753,7 +1753,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
               delivered:     { title: "Vehicle Delivered",               desc: "The vehicle has been handed over to the customer. The job card is completed.",                                    btn: "",                      icon: <CheckCircle2 className="w-4 h-4" /> },
             };
             if (isExpressJob) {
-              NEXT_ACTION.waiting = {title: data?.checkIn ? "Record Work & Complete Job" : "Complete Vehicle Check-in", desc: "Complete check-in, then record services, parts and notes. Complete the job with the pre-filled tasks, any exceptions and a final comment.", btn: "Complete Job", icon: <ClipboardCheck className="w-4 h-4" />};
+              NEXT_ACTION.waiting = {title: data?.checkIn ? "Record Work & Complete Job" : "Complete Vehicle Check-in", desc: "Complete check-in, then record services, parts and notes. Complete the job when finished; the work items will be used directly for the invoice.", btn: "Complete Job", icon: <ClipboardCheck className="w-4 h-4" />};
               NEXT_ACTION.on_hold = NEXT_ACTION.waiting;
               NEXT_ACTION.invoiced = {title:"Work Done — Invoice & Payment",desc:"Collect payment, then deliver the vehicle with keys returned, customer rating and signature.",btn:"Deliver the Vehicle",icon:<Truck className="w-4 h-4" />};
               NEXT_ACTION.paid = NEXT_ACTION.invoiced;
@@ -1797,7 +1797,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                     {isExpressJob && job.status === "waiting" && !data?.checkIn ? (
                       <Button onClick={() => setCheckInOpen(true)}>Complete Check-in</Button>
                     ) : isExpressJob && ["waiting", "on_hold"].includes(job.status) ? (
-                      <Button onClick={() => setActiveTab("report")}>Complete Job</Button>
+                      <Button disabled={moveStatusMutation.isPending || !parts.length} onClick={() => moveStatus("completed")}>Complete Job</Button>
                     ) : isExpressJob && ["completed", "invoiced", "paid"].includes(job.status) && invoices[0]?.status === "paid" ? (
                       <Button onClick={() => setHandoverOpen(true)}>Deliver the Vehicle</Button>
                     ) : isExpressJob && ["invoiced", "paid"].includes(job.status) ? (
@@ -1863,8 +1863,8 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                     })() : job.status === "completed" ? (() => {
                       const inv = (invoices as any[])[0];
                       const rStatus = billingReportQ.data?.report?.status;
-                      const reportOk = rStatus ? rStatus === "approved"
-                        : billingReportQ.isSuccess && (!["service_job", "express_job"].includes(job.type) || reportNotes.length > 0);
+                      const reportOk = isExpressJob || (rStatus ? rStatus === "approved"
+                        : billingReportQ.isSuccess && (job.type !== "service_job" || reportNotes.length > 0));
                       const hasInvoice = !!inv;
                       const isSent = hasInvoice && inv.status !== "draft";
                       return (
@@ -2100,7 +2100,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
               const s = job.status;
               const showInspection = isExpressJob ? !!data.checkIn : !["new", "waiting"].includes(s);
               const showQuotation  = !isExpressJob && !["new", "waiting", "on_hold"].includes(s) && !isTechnician;
-              const showReport     = isExpressJob ? !!data.checkIn : !["new", "waiting", "on_hold", "qc"].includes(s);
+              const showReport     = !isExpressJob && !["new", "waiting", "on_hold", "qc"].includes(s);
               const showInvoices   = !["new", "waiting", "on_hold"].includes(s) && !isTechnician;
               return (
                 <TabsList className="mb-4 flex-wrap h-auto gap-1">
@@ -2119,7 +2119,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   {showQuotation && (
                     <TabsTrigger value="cost">Quotation</TabsTrigger>
                   )}
-                  {(showReport || isTechnician) && (
+                  {!isExpressJob && (showReport || isTechnician) && (
                     <TabsTrigger value="report">Job Report</TabsTrigger>
                   )}
                   {showInvoices && (
@@ -2540,7 +2540,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
 
 
             {/* ── Job Report tab ──────────────────────────────────────── */}
-            <TabsContent value="report" forceMount={useStructuredReport ? true : undefined} className="mt-0 space-y-4 data-[state=inactive]:hidden">
+            {!isExpressJob && <TabsContent value="report" forceMount={useStructuredReport ? true : undefined} className="mt-0 space-y-4 data-[state=inactive]:hidden">
               {useStructuredReport ? <CompletionReportPanel jobId={job.id} tenant={TENANT} /> : <>
               {moduleType !== "inspection" && !isFinance && (
                 <div className="rounded-lg border border-border bg-background p-4 space-y-2">
@@ -2664,7 +2664,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                 </div>
               )}
               </>}
-            </TabsContent>
+            </TabsContent>}
 
             {/* ── Invoices tab ────────────────────────────────────────── */}
             <TabsContent value="invoices" className="mt-0 space-y-4">
@@ -2724,8 +2724,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                             <Button
                               size="sm"
                               className="gap-1.5 h-8 bg-green-600 hover:bg-green-700 text-white"
-                              disabled={markPaidPending || syncInvoiceMutation.isPending || isExpressJob && billingReportQ.data?.report?.status !== "approved"}
-                              title={isExpressJob && billingReportQ.data?.report?.status !== "approved" ? "Approve the completion report before issuing the invoice." : undefined}
+                              disabled={markPaidPending || syncInvoiceMutation.isPending}
                               onClick={async () => {
                                 setMarkPaidPending(true);
                                 try {

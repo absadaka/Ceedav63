@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { requireExpressCompletion } from "../lib/expressCompletion.js";
 import { and, eq, inArray, desc, isNull, or, ne, count, ilike, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, jobsTable, clientsTable, vehiclesTable, jobPartsTable, jobAssignmentsTable, usersTable,
@@ -154,13 +155,14 @@ router.post("/jobs/:id/status",async(req:AuthRequest,res)=>{
   const input=z.object({status:z.enum(["on_hold","in_progress","completed"]),reason:z.string().trim().max(1000).optional(),
     note:z.string().trim().max(2000).optional(),
     confirmed:z.boolean().optional(),expected_status:z.string().optional()}).strict().parse(req.body);
-  if(input.status==="completed" && !input.note) fail("Add a work report describing what was done before completing the job.",400);
   const job=await db.transaction(async tx=>{
     const {job,quote}=await lockedJob(tx,tenantId,id,req.user!.id);
+    if(input.status==="completed" && job.type!=="express_job" && !input.note) fail("Add a work report describing what was done before completing the job.",400);
+    if(input.status==="completed" && job.type==="express_job") await requireExpressCompletion(tx,id,tenantId);
     if(!technicianCanTransition(job.status,input.status,job.type)) fail("Technicians can start work, complete work with a report, or return Work Started to Inspection.");
     if(input.expected_status && input.expected_status!==job.status) fail("The stage changed. Refresh and try again.",409);
     if(input.status==="on_hold" && (!input.confirmed || !input.reason)) fail("Confirm the return to Inspection and provide a reason.",400);
-    if(["in_progress","completed"].includes(input.status) && (job.type!=="quick_repair" || job.quotation_id)) {
+    if(job.type!=="express_job" && ["in_progress","completed"].includes(input.status) && (job.type!=="quick_repair" || job.quotation_id)) {
       if(quote?.status!=="approved") fail("Customer approval is required before starting work.",409);
       const parts=await tx.select().from(jobPartsTable).where(and(eq(jobPartsTable.job_id,id),eq(jobPartsTable.tenant_id,tenantId)));
       const lines=await tx.select().from(quoteLineItemsTable).where(eq(quoteLineItemsTable.quotation_id,quote.id));
@@ -170,14 +172,14 @@ router.post("/jobs/:id/status",async(req:AuthRequest,res)=>{
       fail("Wait for the workshop to send the approved work to you.",409);
     const now=new Date();
     await updateWorkTimer(tx,job,input.status,req.user!.id,now);
-    if(input.status==="completed") await tx.insert(jobNotesTable).values({
+    if(input.status==="completed" && job.type!=="express_job") await tx.insert(jobNotesTable).values({
       job_id:id,tenant_id:tenantId,type:"report",note:input.note!,created_by:req.user!.id,created_at:now,
     });
     const [updated]=await tx.update(jobsTable).set({status:input.status,updated_at:now,updated_by:req.user!.id,
       ...(input.status==="completed"?{completed_at:now}:{}),
       ...(input.status==="in_progress"?{started_at:job.started_at??new Date()}:{})}).where(eq(jobsTable.id,id)).returning();
     await tx.insert(jobStatusHistoryTable).values({job_id:id,tenant_id:tenantId,from_status:job.status,to_status:input.status,
-      changed_by:req.user!.id,note:input.status==="completed"?`${req.user!.name} completed the work: ${input.note}`:`${req.user!.name}: ${input.reason || "Started work"}`});
+      changed_by:req.user!.id,note:input.status==="completed"?`${req.user!.name} completed the work${input.note ? `: ${input.note}` : "."}`:`${req.user!.name}: ${input.reason || "Started work"}`});
     return {...selectFields(updated,SAFE_JOB_FIELDS),completed_at:updated.completed_at,technician_stage:technicianStage(updated.status)};
   });
   if(input.status==="completed") {

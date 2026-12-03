@@ -5,7 +5,7 @@ export function technicianStage(status: string) {
   return ["in_progress", "waiting_parts"].includes(status) ? "in_progress" : "on_hold";
 }
 export function technicianCanTransition(from: string, to: string, type?: string | null) {
-  if (type === "express_job") return false; // Inspection and completion use their dedicated, audited endpoints.
+  if (type === "express_job") return ["waiting", "on_hold"].includes(from) && to === "completed";
   return (from === "waiting" || from === "on_hold" || from === "qc") && to === "in_progress"
     || (from === "in_progress" || from === "waiting_parts") && to === "on_hold"
     || from === "in_progress" && to === "completed"

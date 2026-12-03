@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { requireExpressCompletion } from "../lib/expressCompletion.js";
 import { reserveJobAllowance, respondJobLimit } from "../lib/jobAllowance";
 import { updateWorkTimer, isInspectionLog } from "../lib/workTimer.js";
 import { sql, eq, and, or, not, asc, desc, ilike, isNull, inArray, gte } from "drizzle-orm";
@@ -1081,7 +1082,7 @@ router.post("/:id/status", async (req, res) => {
             eq(jobNotesTable.job_id,current.id),eq(jobNotesTable.tenant_id,tenant.id),eq(jobNotesTable.type,"check_in"))).limit(1);
           if (!parseCheckIn(intake?.note)) throw new JobTransitionBlocked("Complete the vehicle check-in form before inspection.","check_in_required");
         }
-        if (status === "completed") throw new JobTransitionBlocked("Submit the Job Completion Report to mark this Express Job as Work Done.","completion_report_required");
+        if (status === "completed") await requireExpressCompletion(tx, current.id, tenant.id);
         if (status === "invoiced" && !currentInvoice) throw new JobTransitionBlocked("Create the invoice before moving to Invoiced.","invoice_required");
       }
       if (existing.type === "service_job" && status === "in_progress") {

@@ -420,7 +420,7 @@ router.post("/from-job/:jobId", async (req, res) => {
       .limit(1);
     if (!job) return res.status(404).json({ error: "Job not found" });
     if (job.type === "express_job" && !["completed","invoiced","paid"].includes(job.status)) {
-      return res.status(409).json({error:"Submit the Express Job completion report before creating an invoice."});
+      return res.status(409).json({error:"Complete the Express work before creating an invoice."});
     }
 
     const taxRate = (req.body as any).tax_rate !== undefined
@@ -441,7 +441,7 @@ router.post("/from-job/:jobId", async (req, res) => {
 
     const allNotes: string[] = [];
     if (techNotes.length > 0) allNotes.push(...techNotes.map(n => n.note));
-    if (reportNotes.length > 0) {
+    if (job.type !== "express_job" && reportNotes.length > 0) {
       allNotes.push("--- Job Report ---");
       allNotes.push(...reportNotes.map(n => n.note));
     }
@@ -671,7 +671,8 @@ router.get("/:id", async (req, res) => {
       jobReport = await db
         .select({ note: jobNotesTable.note, created_at: jobNotesTable.created_at })
         .from(jobNotesTable)
-        .where(and(eq(jobNotesTable.job_id, inv.job_id), eq(jobNotesTable.tenant_id, tenant.id), eq(jobNotesTable.type, "report")))
+        .where(and(eq(jobNotesTable.job_id, inv.job_id), eq(jobNotesTable.tenant_id, tenant.id), eq(jobNotesTable.type, "report"),
+          sql`NOT EXISTS (SELECT 1 FROM jobs j WHERE j.id=${inv.job_id} AND j.tenant_id=${tenant.id} AND j.type='express_job')`))
         .orderBy(asc(jobNotesTable.created_at));
     }
 
@@ -953,7 +954,7 @@ router.post("/:id/send", async (req, res) => {
           EXISTS (SELECT 1 FROM job_notes n WHERE n.tenant_id = ${tenant.id} AND n.job_id = j.id AND n.type = 'report') AS legacy_report
         FROM jobs j LEFT JOIN job_reports r ON r.tenant_id = j.tenant_id AND r.job_id = j.id
         WHERE j.tenant_id = ${tenant.id} AND j.id = ${inv.job_id}`) as { rows: { type: string | null; report_status: string | null; legacy_report: boolean }[] };
-      const needsReport = gate && (gate.report_status
+      const needsReport = gate && gate.type !== "express_job" && (gate.report_status
         ? gate.report_status !== "approved"
         : ["service_job", "express_job"].includes(gate.type ?? "") && !gate.legacy_report);
       if (needsReport) return res.status(409).json({ error: "Approve the Job Completion Report before sending the invoice.", code: "report_approval_required" });
@@ -1015,7 +1016,8 @@ router.post("/:id/send", async (req, res) => {
         .select({ note: jobNotesTable.note })
         .from(jobNotesTable)
         .where(and(eq(jobNotesTable.job_id, inv.job_id), eq(jobNotesTable.tenant_id, tenant.id), eq(jobNotesTable.type, "report"),
-          sql`NOT EXISTS (SELECT 1 FROM job_reports r WHERE r.tenant_id=${tenant.id} AND r.report_note_id=${jobNotesTable.id})`))
+          sql`NOT EXISTS (SELECT 1 FROM job_reports r WHERE r.tenant_id=${tenant.id} AND r.report_note_id=${jobNotesTable.id})`,
+          sql`NOT EXISTS (SELECT 1 FROM jobs j WHERE j.id=${inv.job_id} AND j.tenant_id=${tenant.id} AND j.type='express_job')`))
         .orderBy(asc(jobNotesTable.created_at));
       jobReportNotes = rNotes.map(n => n.note);
     }
