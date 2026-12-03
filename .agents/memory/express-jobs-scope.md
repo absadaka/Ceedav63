@@ -5,9 +5,9 @@ description: User-confirmed separation, visual reuse and shortened workflow for 
 
 The active section is called **Express**, immediately under Job Cards, not Express Jobs. The old Express page is removed. Its existing records belong in clearly labelled read-only history, with original stages, invoices and reports preserved rather than migrated.
 
-Reuse the design and functions of Job Cards. Express pages, job details and history use the accent **#FF5C00** with white page backgrounds and subtle orange card fills and borders; other modules retain their own themes.
+Reuse the design and functions of Job Cards. Express pages, job details and history use the accent **#FF5C00** with subtle orange backgrounds and stronger orange card borders; other modules retain their own themes.
 
-**Why:** The user replaced the earlier amber-card treatment with an explicit orange Express-page theme, then specified that the page background should be white.
+**Why:** The user replaced the earlier amber-card treatment with an explicit orange Express-page theme.
 
 Remove New, Estimation/customer quotation approval, Work Started, Delivered and Paid. The remaining workflow is Checked-in → Inspection → Work Done → Invoiced. Invoice payment tracking remains separate from job stages.
 
