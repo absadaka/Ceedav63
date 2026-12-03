@@ -80,6 +80,15 @@ describe("invoice email PDF", () => {
   it("rejects draft details rather than exposing them", async () => {
     await expect(invoiceAttachment({ ...fixture, report: { ...fixture.report!, report: { status: "draft", version: 2 } } })).rejects.toThrow("Only approved");
   });
+  it("uses workshop branding in standalone report headers", async () => {
+    const logo = await sharp({ create: { width: 180, height: 60, channels: 3, background: "#161aff" } }).png().toBuffer();
+    const pdf = await renderCompletionReportPdf({
+      ...fixture.report!, shop: { name: fixture.shop.name, logoUrl: `data:image/png;base64,${logo.toString("base64")}` },
+    });
+    expect(pdf.toString("latin1")).toContain("/Subtype /Image");
+    expect(pages(pdf)).toBe(1);
+    if (process.env.WRITE_INVOICE_SAMPLE === "1") writeFileSync("/tmp/ceeda-branded-report.pdf", pdf);
+  });
   it("fails explicitly rather than truncating a long report or adding extra pages", async () => {
     await expect(invoiceAttachment({ ...fixture, report: { ...fixture.report!, body: { ...fixture.report!.body, comments: "Long report details. ".repeat(2000) } } })).rejects.toThrow("too much content");
   });

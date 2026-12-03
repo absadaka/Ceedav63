@@ -4,12 +4,15 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expressReportBody, type ReportBody } from "../lib/completionReportSchema";
 import { reportCarLogo } from "./reportCarLogo";
+import { reportShopLogo } from "./reportShopLogo";
+import { drawPoweredByCeeda } from "./reportBranding";
 
 export interface CompletionReportPdfContext {
   job_id?: string; job_ref: string; job_type?: string; job_status?: string;
   vehicle: string; vehicle_make?: string; vin: string; plate: string; customer_name: string; technician_name: string; workshop_name: string;
 }
 export interface CompletionReportPdfInput {
+  shop?: { name: string; logoUrl?: string | null; tenantId?: string };
   report: { id?: string; status: "draft" | "submitted" | "approved" | "rejected"; version: number; submitted_at?: string | Date | null; approved_at?: string | Date | null };
   context: CompletionReportPdfContext;
   body: ReportBody;
@@ -52,10 +55,11 @@ const AR_RUN = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]+(?: +[\u0
 const fix = (t: string) => AR.test(t) ? t.replace(AR_RUN, run => run.split(/ +/).reverse().join("\u00A0")) : t;
 const num = (n: number) => Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
 
-export async function renderCompletionReportPdf({ report, context, body, images }: CompletionReportPdfInput): Promise<Buffer> {
+export async function renderCompletionReportPdf({ report, context, body, images, shop }: CompletionReportPdfInput): Promise<Buffer> {
   body = expressReportBody(body, context.job_type);
   const make = context.vehicle_make || context.vehicle?.match(/^(?:Land Rover|Range Rover|Alfa Romeo|Aston Martin|Rolls Royce|Mercedes Benz|General Motors)/i)?.[0] || context.vehicle?.split(" ")[0] || "";
   const carLogo = await reportCarLogo(make);
+  const shopLogo = await reportShopLogo(shop?.logoUrl, shop?.tenantId);
   const fonts = loadFonts(); // throws explicitly if fonts are not deployed
   const doc = new PDFDocument({ size: "A4", margins: { top: M, bottom: A4.h - BOTTOM, left: M, right: M }, bufferPages: true, info: { Title: `Job Completion Report ${context.job_ref}`, Author: context.workshop_name || "CEEDA" } });
   doc.registerFont("Body", fonts.regular); doc.registerFont("Body-Bold", fonts.bold); F_REG = "Body"; F_BOLD = "Body-Bold";
@@ -94,8 +98,8 @@ export async function renderCompletionReportPdf({ report, context, body, images 
 
   // ── Brand header ──
   doc.rect(0, 0, A4.w, 6).fill(C.blue);
-  doc.font(F_BOLD).fontSize(22).fillColor(C.ink).text("ceeda", M, y, { continued: true }).fillColor(C.blue).text("»");
-  txt(context.workshop_name || "", M + 160, y + 2, CW - 160, 9, C.mute, false, "right");
+  if (shopLogo) doc.image(shopLogo, M, y, { fit: [170, 28], valign: "center" });
+  else txt(shop?.name || context.workshop_name || "Workshop", M, y, CW, 20, C.ink, true);
   y += 34;
   txt("Job Completion Report", M, y, CW - 150, 20, C.ink, true);
   const statusKind = ({ draft: "grey", submitted: "info", approved: "good", rejected: "bad" } as const)[report.status];
@@ -335,6 +339,7 @@ export async function renderCompletionReportPdf({ report, context, body, images 
     doc.font(F_REG).fontSize(7.5).fillColor(C.mute)
       .text(`${context.workshop_name || "CEEDA"} · Job ${context.job_ref} · Completion report v${report.version}`, M, A4.h - 28, { width: CW / 2, lineBreak: false });
     doc.text(`Page ${i - range.start + 1} of ${range.count}`, M + CW / 2, A4.h - 28, { width: CW / 2, align: "right", lineBreak: false });
+    drawPoweredByCeeda(doc, M, A4.h - 14);
   }
   doc.end();
   return done;

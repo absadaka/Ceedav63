@@ -1,3 +1,4 @@
+import { drawPoweredByCeeda } from "./reportBranding";
 import type { CompletionReportPdfInput } from "./completionReportPdf";
 import { expressReportBody } from "../lib/completionReportSchema";
 
@@ -131,4 +132,5 @@ export function drawInvoiceReportPage(doc: PDFKit.PDFDocument, report: Completio
   text(body.comments || "No additional comments.", X + 16, cy + 36, W - 32, size, false, "#344054");
   }
   text(`Approved${report.report.approved_at ? ` · ${new Date(report.report.approved_at).toLocaleDateString("en-GB", { timeZone: "Asia/Dubai" })}` : ""}`, X, 809, 300, 7, false, C.muted);
+  drawPoweredByCeeda(doc, X, 826, "Bold");
 }
