@@ -18,8 +18,8 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: 
 // Appointment colors follow booking status so staff can read the state at a glance.
 const STATUS_TONES: Record<string, string> = {
   pending:     "border-[#e6a44b] bg-[#ffe1b0] text-[#5b370c]", // amber
-  confirmed:   "border-[#3fae6a] bg-[#c9efd6] text-[#14512c]", // green
-  checked_in:  "border-[#8B5CF6] bg-[#8B5CF6] text-slate-950", // purple
+  confirmed:   "border-[#93C5FD] bg-[#DBEAFE] text-[#1E40AF]", // blue
+  checked_in:  "border-[#C4B5FD] bg-[#EDE9FE] text-[#5B21B6]", // light purple
   in_progress: "border-[#a28cdb] bg-[#e3d9fb] text-[#3e2d69]",
   completed:   "border-[#15803d] bg-[#8fdcab] text-[#0b3d1e]", // deep green: vehicle delivered
   cancelled:   "border-[#dc2626] bg-[#fcd4d4] text-[#7f1d1d]", // red: cancelled
