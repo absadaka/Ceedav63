@@ -94,8 +94,11 @@ window.fetch = async (input, init) => {
       .clone()
       .json()
       .then((payload: unknown) => {
-        if (payload && typeof payload === "object" && (payload as { code?: string }).code === "job_limit_reached") {
+        const code = payload && typeof payload === "object" ? (payload as { code?: string }).code : undefined;
+        if (code === "job_limit_reached") {
           window.dispatchEvent(new CustomEvent("ceeda-job-limit", { detail: payload }));
+        } else if (code === "trial_expired") {
+          window.dispatchEvent(new CustomEvent("ceeda-trial-expired", { detail: payload }));
         }
       })
       .catch(() => {});
