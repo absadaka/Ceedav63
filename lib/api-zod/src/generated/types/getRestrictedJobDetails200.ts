@@ -6,4 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type GetRestrictedJobDetails200 = { [key: string]: unknown };
+export type GetRestrictedJobDetails200 = {
+  check_in_complete?: boolean;
+  [key: string]: unknown;
+ };

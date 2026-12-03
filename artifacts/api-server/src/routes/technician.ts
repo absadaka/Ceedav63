@@ -33,6 +33,11 @@ async function lockedJob(tx: any, tenantId: string, id: string, userId: string) 
   )).for("update");
   if(job.technician_id!==userId && !assignments.length) fail("This job is not assigned to you.",403);
   if (!(TECHNICIAN_STATUSES.includes(job.status as any) || job.type==="quick_repair" && ["new","waiting"].includes(job.status))) fail("This job is read-only and is not available for technician changes.",403);
+  if(job.type==="express_job") {
+    const [intake]=await tx.select({note:jobNotesTable.note}).from(jobNotesTable).where(and(
+      eq(jobNotesTable.job_id,id),eq(jobNotesTable.tenant_id,tenantId),eq(jobNotesTable.type,"check_in"))).limit(1);
+    if(!parseCheckIn(intake?.note)) fail("Ask an Admin or Owner to complete vehicle check-in first.",409);
+  }
   const [quote] = job.quotation_id ? await tx.select().from(quotationsTable).where(and(eq(quotationsTable.id,job.quotation_id),eq(quotationsTable.tenant_id,tenantId))).for("update") : [];
   return {job,quote};
 }
@@ -94,7 +99,10 @@ router.get("/jobs/:id", async (req: AuthRequest,res) => {
   const timeLogs=await db.select({id:jobTimeLogsTable.id,started_at:jobTimeLogsTable.started_at,ended_at:jobTimeLogsTable.ended_at,minutes:jobTimeLogsTable.minutes,notes:jobTimeLogsTable.notes})
     .from(jobTimeLogsTable).where(and(eq(jobTimeLogsTable.job_id,id),eq(jobTimeLogsTable.tenant_id,tenantId))).orderBy(desc(jobTimeLogsTable.started_at));
   const workDispatch = await getWorkDispatch(db, {...job, tenant_id: tenantId}, quote);
+  const [intake]=job.type==="express_job" ? await db.select({note:jobNotesTable.note}).from(jobNotesTable).where(and(
+    eq(jobNotesTable.job_id,id),eq(jobNotesTable.tenant_id,tenantId),eq(jobNotesTable.type,"check_in"))).limit(1) : [];
   res.json({job:{...selectFields(job,SAFE_JOB_FIELDS),technician_stage:technicianStage(job.status)},read_only:!active||job.type==="quick_repair",
+    check_in_complete:!!parseCheckIn(intake?.note),
     work_dispatched: !!workDispatch,
     inspection_locked:quote?.status==="approved" || !!quote?.approved_at,
     inspection_status:job.type==="quick_repair"?null:job.status==="qc"?"submitted":timeLogs.some(log=>!log.ended_at&&isInspectionLog(log))?"running":["waiting","on_hold"].includes(job.status)?"not_started":null,
@@ -187,7 +195,7 @@ router.post("/jobs/:id/inspection/start",async(req:AuthRequest,res)=>{
   const input=z.object({expected_status:z.string().optional()}).strict().parse(req.body??{});
   const job=await db.transaction(async tx=>{
     const {job,quote}=await lockedJob(tx,tenantId,id,req.user!.id);
-    if(job.type==="quick_repair") fail("Express jobs do not use a separate inspection.",400);
+    if(["quick_repair","express_job"].includes(job.type??"")) fail("Express jobs do not use a separate inspection. Record the work and complete the job.",409);
     if(input.expected_status && input.expected_status!==job.status) fail("The stage changed. Refresh and try again.",409);
     if(!["waiting","on_hold"].includes(job.status)) fail("Inspection can only start on a checked-in vehicle that is not yet with the estimation.",409);
     if(job.type==="service_job" && job.status==="waiting" && (!job.technician_id || !job.bay?.trim())) fail("Assign a technician and bay first.",409);

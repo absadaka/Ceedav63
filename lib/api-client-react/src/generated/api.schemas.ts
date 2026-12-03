@@ -322,6 +322,26 @@ export const JobStageInputStatus = {
   cancelled: 'cancelled',
 } as const;
 
+/**
+ * Signed delivery handover. Job Cards additionally require conditionConfirmed true; Express omits that check.
+ */
+export interface JobHandoverInput {
+  conditionConfirmed?: true;
+  keysReturned: true;
+  /**
+     * @minimum 1
+     * @maximum 5
+     */
+  rating: number;
+  /** @maxLength 1000 */
+  feedback?: string;
+  /**
+     * @maxLength 700000
+     * @pattern ^data:image/png;base64,[A-Za-z0-9+/=]+$
+     */
+  signature: string;
+}
+
 export interface JobStageInput {
   status: JobStageInputStatus;
   /** @maxLength 2000 */
@@ -334,6 +354,7 @@ export interface JobStageInput {
   force_start?: boolean;
   /** @maxLength 2000 */
   cancellation_note?: string;
+  handover?: JobHandoverInput;
 }
 
 export interface JobComebackInput {
@@ -772,7 +793,10 @@ export type GetRestrictedJobDetailsParams = {
 tenant: string;
 };
 
-export type GetRestrictedJobDetails200 = { [key: string]: unknown };
+export type GetRestrictedJobDetails200 = {
+  check_in_complete?: boolean;
+  [key: string]: unknown;
+ };
 
 export type UpdateJobDetailsParams = {
 tenant: string;

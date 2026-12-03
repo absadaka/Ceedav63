@@ -10,7 +10,7 @@ import { getTenantSlug } from "@/lib/tenant";
 const API = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 export interface HandoverPayload {
-  conditionConfirmed: true; keysReturned: true;
+  conditionConfirmed?: true; keysReturned: true;
   rating: number; feedback: string; signature: string;
 }
 
@@ -21,8 +21,9 @@ const CHECKS = [
 type CheckKey = typeof CHECKS[number]["key"];
 
 /** Signed handover checklist shown when a Job Card's vehicle is delivered. */
-export function DeliveryHandoverDialog({ open, invoicePaid, pending, onClose, onSubmit }: {
+export function DeliveryHandoverDialog({ open, invoicePaid, pending, onClose, onSubmit, express = false }: {
   open: boolean; invoicePaid: boolean; pending: boolean;
+  express?: boolean;
   onClose: () => void; onSubmit: (payload: HandoverPayload) => void;
 }) {
   const [checks, setChecks] = useState<Record<CheckKey, boolean>>({ conditionConfirmed: false, keysReturned: false });
@@ -44,13 +45,13 @@ export function DeliveryHandoverDialog({ open, invoicePaid, pending, onClose, on
     return { x: (e.clientX - r.left) * c.width / r.width, y: (e.clientY - r.top) * c.height / r.height };
   };
   const clear = () => { const c = canvas.current; c?.getContext("2d")?.clearRect(0, 0, c.width, c.height); setSigned(false); };
-  const ready = checks.conditionConfirmed && checks.keysReturned && rating > 0 && signed;
+  const ready = (express || checks.conditionConfirmed) && checks.keysReturned && rating > 0 && signed;
 
   const submit = () => {
     if (!invoicePaid) return setError("The invoice must be paid before delivering the vehicle.");
     if (!ready || !canvas.current) return setError("Tick every check, choose a customer rating and collect the customer's signature.");
     setError("");
-    onSubmit({ conditionConfirmed: true, keysReturned: true, rating, feedback: feedback.trim(), signature: canvas.current.toDataURL("image/png") });
+    onSubmit({ ...(express ? {} : { conditionConfirmed: true as const }), keysReturned: true, rating, feedback: feedback.trim(), signature: canvas.current.toDataURL("image/png") });
   };
 
   return (
@@ -62,7 +63,7 @@ export function DeliveryHandoverDialog({ open, invoicePaid, pending, onClose, on
         </DialogHeader>
 
         <div className="space-y-2">
-          {CHECKS.map(({ key, label, hint }) => {
+          {CHECKS.filter(check => !express || check.key !== "conditionConfirmed").map(({ key, label, hint }) => {
             return (
               <label key={key} className={cn("flex items-start gap-3 rounded-lg border p-3 cursor-pointer transition-colors", checks[key] ? "border-[#161aff]/50 bg-[#161aff]/5" : "border-border")}>
                 <Checkbox className="mt-0.5" checked={checks[key]} disabled={pending} data-testid={`check-${key}`}
@@ -140,13 +141,13 @@ function SignatureImage({ jobId }: { jobId: string }) {
 /** Read-only summary of the signed handover on a delivered Job Card. */
 export function DeliveryHandoverRecord({ jobId, record, showSignature }: {
   jobId: string; showSignature: boolean;
-  record: { rating: number; feedback: string; recordedAt: string; recordedByName: string | null };
+  record: { conditionConfirmed?: boolean; rating: number; feedback: string; recordedAt: string; recordedByName: string | null };
 }) {
   return (
     <div className="rounded-xl border border-green-200 bg-green-50/60 p-4 space-y-2 text-sm" data-testid="delivery-handover-record">
       <p className="font-semibold text-green-900 flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4" />Vehicle handover</p>
       <ul className="text-green-900 text-xs space-y-0.5">
-        <li>✓ Vehicle condition confirmed</li><li>✓ Keys returned</li>
+        {record.conditionConfirmed && <li>✓ Vehicle condition confirmed</li>}<li>✓ Keys returned</li>
       </ul>
       <div className="flex items-center gap-1">
         {[1, 2, 3, 4, 5].map(n => <Star key={n} className={cn("w-4 h-4", n <= record.rating ? "fill-amber-400 text-amber-400" : "text-slate-300")} />)}

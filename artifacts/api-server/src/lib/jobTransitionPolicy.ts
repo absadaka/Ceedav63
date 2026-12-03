@@ -26,11 +26,15 @@ export function requireStageTransition(input: {
     "This job has changed since you opened it. Refresh and review the current stage.", "stage_changed");
   if (input.from === input.to) throw new JobTransitionBlocked("The job is already at this stage.", "stage_unchanged");
   if (input.type === "express_job") {
-    const stages = ["waiting", "on_hold", "completed", "invoiced"];
+    // Older Express records retain their stored status; treat it as its
+    // equivalent stage rather than rewriting customer history.
+    const stages = ["waiting", "completed", "delivered"];
+    const from = input.from === "on_hold" ? "waiting"
+      : ["invoiced", "paid"].includes(input.from) ? "completed" : input.from;
     if (input.to !== "cancelled" && !stages.includes(input.to)) throw new JobTransitionBlocked(
-      "Express Jobs use Checked-in, Inspection, Work Done and Invoiced only.", "express_job_stage");
+      "Express uses Checked-in, Work Done and Delivered only.", "express_job_stage");
     if (input.to !== "cancelled" && !isBackwardMove(input.from,input.to,input.type) &&
-        stages.indexOf(input.to) !== stages.indexOf(input.from) + 1) throw new JobTransitionBlocked(
+        stages.indexOf(input.to) !== stages.indexOf(from) + 1) throw new JobTransitionBlocked(
       "Complete the current Express Job stage before moving to the next.", "express_job_stage_order");
   }
   if (!isBackwardMove(input.from, input.to, input.type)) return;

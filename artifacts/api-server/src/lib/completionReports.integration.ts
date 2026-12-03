@@ -6,7 +6,7 @@ import express from "express";
 import request from "supertest";
 import sharp from "sharp";
 import { eq, and } from "drizzle-orm";
-import { db,pool,tenantsTable,usersTable,clientsTable,vehiclesTable,jobsTable,jobPartsTable,catalogItemsTable,sessionsTable } from "@workspace/db";
+import { db,pool,tenantsTable,usersTable,clientsTable,vehiclesTable,jobsTable,jobPartsTable,jobNotesTable,catalogItemsTable,sessionsTable } from "@workspace/db";
 import { databaseConnectionConfig } from "../../../../lib/db/src/connectionConfig.js";
 import { tenantMiddleware } from "../middleware/requireTenant.js";
 import router from "../routes/index.js";
@@ -26,6 +26,8 @@ try {
   const [vehicle]=await db.insert(vehiclesTable).values({tenant_id:tenantId,client_id:customer.id,make:"BMW",model:"X5",plate:"TEST",vin:"TEST-VIN"}).returning();
   const [catalog]=await db.insert(catalogItemsTable).values({tenant_id:tenantId,type:"part",name:"Oil filter",unit_price:"50",cost_price:"15"}).returning();
   const [job]=await db.insert(jobsTable).values({tenant_id:tenantId,seq:1,ref:"EX-REPORT-TEST",type:"express_job",status:"on_hold",technician_id:tech.id,client_id:customer.id,vehicle_id:vehicle.id}).returning();
+  await db.insert(jobNotesTable).values({tenant_id:tenantId,job_id:job.id,type:"check_in",created_by:admin.id,
+    note:JSON.stringify({version:1,recordedAt:new Date().toISOString(),signature:{mode:"typed",name:"Fixture customer"},termsAccepted:true})});
   await db.insert(jobPartsTable).values({tenant_id:tenantId,job_id:job.id,catalog_item_id:catalog.id,description:"Oil filter",qty:"1",unit_price:"50",line_total:"50"});
   await pool.query("INSERT INTO job_time_logs(tenant_id,job_id,technician_id,started_at) VALUES($1,$2,$3,now()-interval '5 minutes')",[tenantId,job.id,tech.id]);
   const [foreignJob]=await db.insert(jobsTable).values({tenant_id:foreignId,seq:1,ref:"EX-FOREIGN",status:"on_hold",type:"express_job"}).returning();

@@ -269,7 +269,7 @@ function CheckInForm({ jobId, onClose, onSuccess, onBusy }: { jobId: string; onC
     <div className="checkin-dialog-footer">
       {error && <p role="alert" className="mb-2 w-full text-sm text-red-600">{error}</p>}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-sm text-[10px] text-slate-500">Next: Checked-in — assign the technician and bay after this step.</p>
+        <p className="max-w-sm text-[10px] text-slate-500">{job.type === "express_job" ? "Next: record services, parts and notes, then Complete Job." : "Next: Checked-in — assign the technician and bay after this step."}</p>
         <div className="flex gap-2"><button type="button" className="checkin-outline" disabled={pending} onClick={onClose}>Cancel</button><button type="submit" className="checkin-primary" disabled={pending}><Check size={14} /><span role={pending ? "status" : undefined}>{pending ? saveProgress : "Complete Check-In"}</span></button></div>
       </div>
     </div>

@@ -620,6 +620,8 @@ paths:
         unpriced parts, technician notes and customer-facing work reports.
         Completed historical jobs are read-only. No customer contact, quotation or invoice
         fields are included. Other roles retain the existing full job response.
+        Express technician details include check_in_complete; work entry remains blocked
+        until the signed vehicle check-in is saved.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: tenant, in: query, required: true, schema: { type: string } }
@@ -631,6 +633,8 @@ paths:
               schema:
                 type: object
                 additionalProperties: true
+                properties:
+                  check_in_complete: { type: boolean }
         "403": { description: Action unavailable to this role }
         "404": { description: Job outside the permitted stages or tenant }
     put:
@@ -679,7 +683,10 @@ paths:
         Technicians may change only currently assigned jobs. They may start approved
         work, complete Work Started with a required customer-facing work report in
         note, or return Work Started to Inspection with confirmation and a reason.
-        Express jobs without a quotation may start without a quotation approval.
+        Express uses only waiting (Checked-in), completed (Work Done) and delivered.
+        Express completion uses the structured completion report endpoint, not this
+        status endpoint. Invoice and payment activity stays within Work Done.
+        Delivery requires a fully paid, synchronized latest invoice and signed handover.
         Completion atomically saves the report, completion time and named audit;
         it does not deliver the job or mark an invoice paid.
         Approved inspection edits are restricted to an Admin or Owner.
@@ -1068,6 +1075,20 @@ components:
           type: boolean
           description: Owner/Admin override for dispatched, approved Job Cards awaiting technician start. Requires a nonblank note, confirmed true, expected_status qc and target in_progress. Starts the existing work timer and records the named actor and reason.
         cancellation_note: { type: string, maxLength: 2000 }
+        handover: { $ref: "#/components/schemas/JobHandoverInput" }
+    JobHandoverInput:
+      type: object
+      required: [keysReturned, rating, signature]
+      description: Signed delivery handover. Job Cards additionally require conditionConfirmed true; Express omits that check.
+      properties:
+        conditionConfirmed: { type: boolean, const: true }
+        keysReturned: { type: boolean, const: true }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        feedback: { type: string, maxLength: 1000 }
+        signature:
+          type: string
+          maxLength: 700000
+          pattern: "^data:image/png;base64,[A-Za-z0-9+/=]+$"
     JobComebackInput:
       type: object
       required: [reason, confirmed]

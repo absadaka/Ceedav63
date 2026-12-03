@@ -2991,6 +2991,8 @@ export const getGetRestrictedJobDetailsUrl = (id: string,
  * unpriced parts, technician notes and customer-facing work reports.
  * Completed historical jobs are read-only. No customer contact, quotation or invoice
  * fields are included. Other roles retain the existing full job response.
+ * Express technician details include check_in_complete; work entry remains blocked
+ * until the signed vehicle check-in is saved.
  */
 export const getRestrictedJobDetails = async (id: string,
     params: GetRestrictedJobDetailsParams, options?: Parameters<typeof customFetch>[1]): Promise<GetRestrictedJobDetails200> => {
@@ -3251,7 +3253,10 @@ export const getUpdateJobStageUrl = (id: string,
  * Technicians may change only currently assigned jobs. They may start approved
  * work, complete Work Started with a required customer-facing work report in
  * note, or return Work Started to Inspection with confirmation and a reason.
- * Express jobs without a quotation may start without a quotation approval.
+ * Express uses only waiting (Checked-in), completed (Work Done) and delivered.
+ * Express completion uses the structured completion report endpoint, not this
+ * status endpoint. Invoice and payment activity stays within Work Done.
+ * Delivery requires a fully paid, synchronized latest invoice and signed handover.
  * Completion atomically saves the report, completion time and named audit;
  * it does not deliver the job or mark an invoice paid.
  * Approved inspection edits are restricted to an Admin or Owner.

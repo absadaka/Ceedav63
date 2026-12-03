@@ -71,6 +71,7 @@ export * from './jobCheckInInputSignatureMode';
 export * from './jobComebackInput';
 export * from './jobDetailsUpdate';
 export * from './jobDetailsUpdatePriority';
+export * from './jobHandoverInput';
 export * from './jobStageInput';
 export * from './jobStageInputStatus';
 export * from './listWorkshopBookings200';
