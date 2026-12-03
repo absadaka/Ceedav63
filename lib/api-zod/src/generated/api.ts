@@ -1038,7 +1038,10 @@ export const UpdateJobStageBody = zod.object({
 }).optional().describe('Signed delivery handover. Job Cards additionally require conditionConfirmed true; Express omits that check.')
 })
 
-export const UpdateJobStageResponse = zod.unknown()
+export const UpdateJobStageResponse = zod.object({
+  "job": zod.record(zod.string(), zod.unknown()),
+  "quotation": zod.record(zod.string(), zod.unknown()).optional().describe('Committed quotation returned when entering Estimation.')
+})
 
 
 export const CreateJobComebackParams = zod.object({

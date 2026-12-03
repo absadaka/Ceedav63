@@ -33,8 +33,16 @@ async function fixturePage(browser, state) {
         const body = JSON.parse(init.body);
         window.__forceRequests = [...(window.__forceRequests ?? []), body];
         if (window.__forceFailure) return new Response(JSON.stringify({ error: "Fixture start was refused" }), { status: 409, headers: { "Content-Type": "application/json" } });
-        window.__startTechnicianWork();
-        result = { job };
+        if (body.status === "qc") {
+          job.status = "qc";
+          job.quotation_id = "44444444-4444-4444-8444-444444444444";
+          state.quotation = { id: job.quotation_id, ref: "QT-FIXTURE", status: "draft", total: "100", subtotal: "100" };
+          window.__slowEstimationDetail = true;
+          result = { job, quotation: state.quotation };
+        } else {
+          window.__startTechnicianWork();
+          result = { job };
+        }
       } else if (url.pathname === "/api/quotations/44444444-4444-4444-8444-444444444444")
         result = { quotation: { ...state.quotation, id: "44444444-4444-4444-8444-444444444444", created_at: new Date().toISOString(), total: "100", subtotal: "100" },
           linkedJobId: JOB, lineItems: [], advancePayments: [], approvalChanges: [], totalPaid: 0, balance: 100 };
@@ -50,18 +58,42 @@ async function fixturePage(browser, state) {
         const body = { tasks: [], parts: [], inspections: [], findings: [], photos: [], comments: "Done" };
         result = { context, defaults: body, catalog: [], history: [], can_edit: false, can_review: true, can_share: false,
           report: { id: "22222222-2222-4222-8222-222222222222", revision: 1, version: 1, status: "submitted", context, body } };
-      } else if (url.pathname === `/api/jobs/${JOB}`) result = {
+      } else if (url.pathname === `/api/jobs/${JOB}`) {
+        // Hold background refresh to reproduce the original 50-second detail delay.
+        if (window.__slowEstimationDetail) await new Promise(resolve => setTimeout(resolve, 50_000));
+        result = {
         job, parts: [], photos: [], statusHistory: [], assignments: [],
         timeLogs: sessionStorage.getItem("fixture_work_started") ? [{ id: "work-log", started_at: sessionStorage.getItem("fixture_work_started"), ended_at: null, notes: "Work started — automatic time log" }] : [],
         workDispatch: sessionStorage.getItem("fixture_dispatched") ? { sent_at: "2026-12-03T00:00:00Z" } : null, totalMinutes: 0,
-        quotation: state.quotation ?? null, invoices: [], techNotes: [], reportNotes: [], checkIn: state.jobStatus ? { note: "{}" } : null,
+        quotation: state.quotation ?? null, invoices: [], techNotes: state.jobStatus === "on_hold" ? [{ id: "finding", note: "Inspect brakes", type: "note" }] : [],
+        reportNotes: [], checkIn: state.jobStatus ? { note: "{}" } : null,
       };
+      }
       return new Response(JSON.stringify(result), { headers: { "Content-Type": "application/json" } });
     };
   }, { state, JOB, BOOKING });
   return { page, errors };
 }
 const text = page => page.evaluate(() => document.body.innerText);
+
+test("Move to Estimation shows Send without reload or waiting for the slow detail refresh", { timeout: 45_000 }, async () => {
+  const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium",
+    headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const { page, errors } = await fixturePage(browser, { jobStatus: "on_hold", technician: "technician", bay: "Bay 1" });
+    await page.goto(`http://localhost:80/jobs/${JOB}?tenant=demo-workshop`, { waitUntil: "networkidle0" });
+    const move = await page.waitForSelector("xpath/.//button[normalize-space(.)='Move to Estimation']");
+    const start = Date.now();
+    await move.click();
+    await page.waitForFunction(() => Array.from(document.querySelectorAll("button")).some(button =>
+      !button.disabled && /^Send\b/.test(button.textContent.trim())), { timeout: 8_000 });
+    assert.ok(Date.now() - start < 8_000, "Send is available while the 50-second detail refresh is still pending");
+    assert.equal(await page.evaluate(() => (window.__forceRequests ?? []).length), 1);
+    assert.deepEqual(await page.evaluate(() => window.__forceRequests[0]), { status: "qc", expected_status: "on_hold" });
+    assert.deepEqual(errors, []);
+    await page.close();
+  } finally { await browser.close(); }
+});
 
 test("Force Start Work asks an admin for a reason, preserves errors and starts the highlighted timer", { timeout: 120_000 }, async () => {
   const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium",

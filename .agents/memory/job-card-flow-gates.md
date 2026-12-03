@@ -20,6 +20,8 @@ description: User-specified rules for booking intake, sending to technician, aut
 - While awaiting technician start, show Admin/Owner "Force Start Work" below the waiting message. Require a reason in a dialog and record the named manager and reason in history; start the existing work timer without bypassing current quotation approval or scope checks.
   **Why:** the user requested an admin override with a reason after handing work to the technician.
 - Technician "Stop timer & submit" and manager "Move to Estimation" share one quotation helper: create a draft with catalogue prices, or append only missing items (never duplicate); added items revoke approval.
+- Treat Move to Estimation and quotation readiness as one operation; its Send action must appear without a reload. Informational messaging must not delay the committed stage becoming visible.
+  **Why:** The user reported an approximately 50-second refresh and a missing Send button until reload. A successful stage response must already represent a usable estimate.
 - Sending an invoice requires an approved completion report (UI shows "Approve Report First"; API 409 report_approval_required); creating a draft invoice does not. The approved report goes out as page 2 of the invoice PDF.
   **Why:** the user (2026-12-03) reversed the earlier "invoice independent of report approval" rule after customers got invoices without the report.
 **Why:** the user's six-issue Job Card fix list (2026-12-02), with "Do not change anything else" — Express labels/flow were deliberately left unchanged.

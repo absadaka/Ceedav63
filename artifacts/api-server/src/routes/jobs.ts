@@ -31,6 +31,7 @@ import { applyJobMileage, MileageError } from "../lib/jobMileage.js";
 import { isBackwardMove, JobTransitionBlocked, parseComebackLink, requireStageTransition } from "../lib/jobTransitionPolicy.js";
 import jobComebacksRouter from "./jobComebacks.js";
 import { getWorkDispatch, workDispatchNote } from "../lib/workDispatch.js";
+import { ensureInspectionQuotation } from "../services/jobQuotation.js";
 import { invalidTenantReference } from "../lib/tenantReferences.js";
 
 const router = Router();
@@ -1084,7 +1085,8 @@ router.post("/:id/status", async (req, res) => {
       };
     }
 
-    const job = await db.transaction(async tx => {
+    let estimationQuotation: typeof quotationsTable.$inferSelect | undefined;
+    const job = await retryOnSeqConflict(() => db.transaction(async tx => {
       const [current] = await tx.select().from(jobsTable)
         .where(and(eq(jobsTable.id, existing.id), eq(jobsTable.tenant_id, tenant.id))).for("update");
       if (!current) throw new JobTransitionBlocked("Job not found.", "job_not_found", 404);
@@ -1128,6 +1130,11 @@ router.post("/:id/status", async (req, res) => {
           .orderBy(desc(invoicesTable.created_at), desc(invoicesTable.id)).limit(1).for("update");
         requirePaidDeliveryInvoice(invoice, invoice ? await checkInvoiceNeedsSync(invoice, tenant.id, tx) : false);
       }
+      // Commit the stage and its quotation together, just like technician submission.
+      // A separate client request can race the stage response and leave the Send action missing.
+      if (!rewinding && current.type !== "express_job" && status === "qc" && current.status === "on_hold") {
+        estimationQuotation = (await ensureInspectionQuotation(tx, tenant.id, current.id, changed_by)).quotation;
+      }
       await updateWorkTimer(tx,current,status,current.technician_id??null,now);
       const [updated] = await tx.update(jobsTable).set(updates as any)
         .where(and(eq(jobsTable.id, req.params.id), eq(jobsTable.tenant_id, tenant.id))).returning();
@@ -1166,7 +1173,7 @@ router.post("/:id/status", async (req, res) => {
         }
       }
       return updated;
-    });
+    }));
 
     // When marking as completed with a note, also save it as a report job_note
     // so it appears in the invoice "Job Report" section.
@@ -1189,6 +1196,7 @@ router.post("/:id/status", async (req, res) => {
 
     // Notify customer on meaningful status changes (gated by tenant_settings.notifications.job_status)
     // The dedicated vehicle_ready notification owns completed, avoiding duplicate collection messages.
+    const notifyStatusChange = async () => {
     if (!rewinding && status !== "completed" && NOTIFIABLE_JOB_STATUSES.has(status) && status !== existing.status && job.client_id) {
       const [client] = await db
         .select({ name: clientsTable.name, phone: clientsTable.phone, whatsapp: clientsTable.whatsapp })
@@ -1228,8 +1236,15 @@ router.post("/:id/status", async (req, res) => {
         await sendWhatsApp(meta);
       }
     }
+    };
+    if (status === "qc") {
+      // The committed estimate must not wait for the messaging provider's timeout/retry.
+      void notifyStatusChange().catch(err => req.log.error({ err }, "Estimation status notification failed"));
+    } else {
+      await notifyStatusChange();
+    }
 
-    return res.json({ job });
+    return res.json({ job, ...(estimationQuotation ? { quotation: estimationQuotation } : {}) });
   } catch (err) {
     if (err instanceof JobTransitionBlocked) return res.status(err.status).json({ error: err.message, code: err.code });
     if (err instanceof QuotationRevisionError) return res.status(err.status).json({ error: err.message, code: "quotation_reapproval_required" });

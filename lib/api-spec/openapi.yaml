@@ -772,7 +772,21 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/JobStageInput" }
       responses:
-        "200": { description: Stage updated and authenticated actor recorded }
+        "200":
+          description: Stage updated and authenticated actor recorded. Moving to Estimation atomically creates or synchronizes its quotation.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job]
+                properties:
+                  job:
+                    type: object
+                    additionalProperties: true
+                  quotation:
+                    type: object
+                    description: Committed quotation returned when entering Estimation.
+                    additionalProperties: true
         "400": { description: Invalid input }
         "401": { description: Sign in required }
         "403": { description: Role does not allow this backward move }

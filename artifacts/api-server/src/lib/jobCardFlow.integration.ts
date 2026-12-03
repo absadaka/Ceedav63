@@ -80,6 +80,33 @@ try {
   assert.equal(lines.length, 3, "No duplicate quotation lines");
   assert.equal(lines.find(line => line.description === "Brake fluid")?.unit_price, "35.00");
 
+  // Manager Move to Estimation returns the committed quote in the same response.
+  const [managerJob] = await db.insert(jobsTable).values({
+    tenant_id: tenantId, ref: "JC-manager-estimation", seq: 2, type: "service_job", status: "on_hold",
+    client_id: customer.id, vehicle_id: vehicle.id, technician_id: tech.id, bay: "Bay 2",
+  }).returning();
+  await db.insert(jobPartsTable).values({
+    tenant_id: tenantId, job_id: managerJob.id, description: pads.name,
+    catalog_item_id: pads.id, qty: "2", unit_price: "0.00", line_total: "0.00",
+  });
+  await call("post", `/jobs/${managerJob.id}/status`)
+    .send({ status: "qc", expected_status: "waiting" }).expect(409);
+  assert.equal((await db.select().from(jobsTable).where(eq(jobsTable.id, managerJob.id)))[0].quotation_id, null,
+    "A stale/failed stage change must not create a quotation");
+  const estimation = await call("post", `/jobs/${managerJob.id}/status`)
+    .send({ status: "qc", expected_status: "on_hold" }).expect(200);
+  assert.equal(estimation.body.job.status, "qc");
+  assert.ok(estimation.body.quotation?.id, "Quotation is ready before the stage response");
+  assert.equal(estimation.body.job.quotation_id, estimation.body.quotation.id);
+  assert.equal(estimation.body.quotation.status, "draft");
+  const managerLines = await db.select().from(quoteLineItemsTable)
+    .where(eq(quoteLineItemsTable.quotation_id, estimation.body.quotation.id));
+  assert.equal(managerLines.length, 1);
+  assert.equal(managerLines[0].unit_price, "120.00");
+  const managerReuse = await call("post", `/quotations/from-job/${managerJob.id}`).send({}).expect(200);
+  assert.equal(managerReuse.body.quotation.id, estimation.body.quotation.id);
+  assert.equal(managerReuse.body.added, 0);
+
   // 4. Approval alone does not start work: the manager sends it, then the technician starts.
   await call("post", `/jobs/${jobId}/dispatch-work`).expect(409);
   await call("post", `/jobs/${randomUUID()}/dispatch-work`).expect(404);
@@ -114,16 +141,17 @@ try {
   assert.equal(liveAdmin.body.job.status, "in_progress");
   assert.ok(liveAdmin.body.timeLogs.some((log:any) => !log.ended_at), "Admin sees technician's running work timer");
 
-  // 5/6. Work Done: invoice is allowed with an unapproved report; sharing the report is not.
+  // 5/6. Work Done: draft invoice is allowed, but sending requires report approval.
   await db.update(jobsTable).set({ status: "completed" }).where(eq(jobsTable.id, jobId));
   const report = (await call("post", `/job-reports/job/${jobId}`, tech).send({}).expect(201)).body.report;
   assert.notEqual(report.status, "approved");
   const invoice = await call("post", `/invoices/from-job/${jobId}`).send({}).expect(201);
   const sent = await call("post", `/invoices/${invoice.body.invoice.id}/send`).send({ channels: ["email"] });
-  assert.ok(sent.status < 400, `Invoice send allowed with unapproved report (${sent.status} ${JSON.stringify(sent.body)})`);
+  assert.equal(sent.status, 409);
+  assert.equal(sent.body.code, "report_approval_required");
   const share = await call("post", `/job-reports/${report.id}/share`).send({ revision: report.revision, channels: ["email"] }).expect(409);
   assert.equal(share.body.error, "Report must be approved before sharing.");
-  console.log("PASS Job Card flow: booking intake, technician+bay gate, auto quotation without duplicates, Start the Work timer, invoice independent of report approval, report sharing gated");
+  console.log("PASS Job Card flow: booking intake, technician+bay gate, atomic Estimation quotation without duplicates, Start the Work timer, invoice and report sharing approval gates");
 } finally {
   await pool.query("DELETE FROM job_reports WHERE tenant_id=$1", [tenantId]).catch(() => {});
   await db.delete(tenantsTable).where(eq(tenantsTable.id, tenantId));
