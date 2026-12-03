@@ -191,8 +191,8 @@ function HeroSection() {
             <Link href="/register" className="inline-flex items-center gap-2 px-6 py-2.5 sm:px-12 sm:py-4 rounded-full bg-emerald-300 text-gray-950 text-[11px] sm:text-sm font-medium hover:bg-emerald-400 transition-colors">
                 Get started <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
             </Link>
-            <Link href="/pricing" className="inline-flex items-center gap-2 px-6 py-2.5 sm:px-12 sm:py-4 rounded-full border-2 border-gray-900 text-gray-900 text-[11px] sm:text-sm font-medium hover:bg-gray-900 hover:text-white transition-colors">
-                See pricing <ChevronRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+            <Link href="/demo" className="inline-flex items-center gap-2 px-6 py-2.5 sm:px-12 sm:py-4 rounded-full border-2 border-gray-900 text-gray-900 text-[11px] sm:text-sm font-medium hover:bg-gray-900 hover:text-white transition-colors">
+                Book a demo <ChevronRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
             </Link>
           </div>
         </div>
