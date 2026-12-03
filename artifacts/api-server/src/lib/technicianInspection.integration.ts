@@ -24,7 +24,7 @@ try {
   let view=await request(app).get(`/jobs/${job.id}`).expect(200);
   assert.equal(view.body.inspection_status,"not_started");
   await request(app).post(`/jobs/${express_.id}/inspection/start`).send({}).expect(409);
-  await request(app).post(`/jobs/${job.id}/inspection/submit`).send({findings:"Too early"}).expect(409);
+  await request(app).post(`/jobs/${job.id}/inspection/submit`).send({estimated_hours:1.5,findings:"Too early"}).expect(409);
 
   await request(app).post(`/jobs/${job.id}/inspection/start`).send({expected_status:"waiting"}).expect(201);
   view=await request(app).get(`/jobs/${job.id}`).expect(200);
@@ -33,10 +33,10 @@ try {
   await request(app).post(`/jobs/${job.id}/inspection/start`).send({}).expect(409);
 
   // Findings need at least one service or part for the estimate.
-  await request(app).post(`/jobs/${job.id}/inspection/submit`).send({findings:"Front pads worn"}).expect(400);
+  await request(app).post(`/jobs/${job.id}/inspection/submit`).send({estimated_hours:1.5,findings:"Front pads worn"}).expect(400);
   await request(app).post(`/jobs/${job.id}/parts`).send({description:"Front brake pads",qty:1}).expect(201);
   await request(app).post(`/jobs/${job.id}/inspection/submit`).send({findings:""}).expect(400);
-  await request(app).post(`/jobs/${job.id}/inspection/submit`).send({findings:"Front pads worn",expected_status:"on_hold"}).expect(200);
+  await request(app).post(`/jobs/${job.id}/inspection/submit`).send({estimated_hours:1.5,findings:"Front pads worn",expected_status:"on_hold"}).expect(200);
 
   view=await request(app).get(`/jobs/${job.id}`).expect(200);
   assert.equal(view.body.job.status,"qc");
@@ -48,7 +48,7 @@ try {
   assert.ok(notes.some(n=>n.note==="Inspection findings: Front pads worn"));
   const history=await db.select().from(jobStatusHistoryTable).where(eq(jobStatusHistoryTable.job_id,job.id));
   assert.ok(history.some(h=>h.to_status==="qc"&&/submitted inspection findings/.test(h.note??"")));
-  await request(app).post(`/jobs/${job.id}/inspection/submit`).send({findings:"Again"}).expect(409);
+  await request(app).post(`/jobs/${job.id}/inspection/submit`).send({estimated_hours:1.5,findings:"Again"}).expect(409);
 
   // Admin sees the estimate and creates the quotation from the submitted items.
   const manager=await request(app).get(`/jobs/${job.id}?tenant=insp-test-${tenantId}`).set("x-fixture-role","admin").expect(200);

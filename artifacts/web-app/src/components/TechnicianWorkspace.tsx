@@ -58,11 +58,11 @@ function JobView({tenant,id}:{tenant:string;id:string}) {
   const qc=useQueryClient();
   const [note,setNote]=useState(""),[description,setDescription]=useState(""),[qty,setQty]=useState("1"),[selected,setSelected]=useState("");
   const [returnOpen,setReturnOpen]=useState(false),[reason,setReason]=useState("");
-  const [completeOpen,setCompleteOpen]=useState(false),[submitOpen,setSubmitOpen]=useState(false),[findings,setFindings]=useState("");
+  const [completeOpen,setCompleteOpen]=useState(false),[submitOpen,setSubmitOpen]=useState(false),[findings,setFindings]=useState(""),[estHours,setEstHours]=useState("");
   const result=useQuery({queryKey:["technician-job",getSession()?.email,getSession()?.tenantId,tenant,id],queryFn:()=>request(`jobs/${id}`,tenant),refetchInterval:15000});
   const catalog=useQuery({queryKey:["technician-catalog",tenant],queryFn:()=>request("settings/catalog",tenant)});
   const mutation=useMutation({mutationFn:({action,body}:{action:string;body:unknown})=>request(`jobs/${id}/${action}`,tenant,body),
-    onSuccess:(_data,variables)=>{qc.invalidateQueries({queryKey:["technician-job"]});qc.invalidateQueries({queryKey:["technician-jobs"]});qc.invalidateQueries({queryKey:["job-report"]});setNote("");setDescription("");setSelected("");setQty("1");setReturnOpen(false);setReason("");setCompleteOpen(false);setSubmitOpen(false);setFindings("");
+    onSuccess:(_data,variables)=>{qc.invalidateQueries({queryKey:["technician-job"]});qc.invalidateQueries({queryKey:["technician-jobs"]});qc.invalidateQueries({queryKey:["job-report"]});setNote("");setDescription("");setSelected("");setQty("1");setReturnOpen(false);setReason("");setCompleteOpen(false);setSubmitOpen(false);setFindings("");setEstHours("");
       toast.success((variables.body as any)?.status==="completed"?"Work completed. Report saved for the invoice."
         :variables.action==="inspection/start"?"Inspection started. The timer is running."
         :variables.action==="inspection/submit"?"Findings submitted to the Admin and Owner for the quotation.":"Saved");},
@@ -128,7 +128,13 @@ function JobView({tenant,id}:{tenant:string;id:string}) {
       {data.parts.length===0?<p role="alert" className="rounded-lg border p-3 text-sm">Add at least one service or part the vehicle needs before submitting.</p>
         :<p className="text-sm">{data.parts.length} service{data.parts.length===1?"":"s"} / part{data.parts.length===1?"":"s"} will be included.</p>}
       <Textarea aria-label="Inspection findings" placeholder="Summarise what you found…" value={findings} onChange={e=>setFindings(e.target.value)} maxLength={5000}/>
-      <Button disabled={!findings.trim()||data.parts.length===0||mutation.isPending} onClick={()=>mutation.mutate({action:"inspection/submit",body:{findings,expected_status:job.status}})}>Stop timer &amp; submit</Button>
+      <label className="block text-sm font-medium">Estimated time to complete the job (hours)
+        <Input aria-label="Estimated time to complete the job in hours" data-testid="input-estimated-hours" className="mt-1" type="number" inputMode="decimal" min="0.25" max="999" step="0.25" placeholder="e.g. 2.5" value={estHours} onChange={e=>setEstHours(e.target.value)}/>
+        <span className="block text-xs font-normal text-muted-foreground mt-1">In quarter hours, e.g. 0.5 = 30 minutes.</span>
+      </label>
+      {(()=>{const h=Number(estHours),hoursOk=estHours.trim()!==""&&h>=0.25&&h<=999&&Number.isInteger(h*4);return <>
+        {estHours.trim()!==""&&!hoursOk&&<p role="alert" className="text-sm text-red-600">Enter hours from 0.25 to 999 in quarter-hour steps.</p>}
+        <Button disabled={!findings.trim()||!hoursOk||data.parts.length===0||mutation.isPending} onClick={()=>mutation.mutate({action:"inspection/submit",body:{findings,estimated_hours:h,expected_status:job.status}})}>Stop timer &amp; submit</Button></>;})()}
     </DialogContent></Dialog>
     <Dialog open={returnOpen} onOpenChange={setReturnOpen}><DialogContent className="w-[calc(100%-2rem)] max-h-[90dvh] overflow-y-auto rounded-lg"><DialogHeader><DialogTitle>Return to Inspection?</DialogTitle><DialogDescription>Your name and reason will be recorded. An approved inspection remains locked for technicians.</DialogDescription></DialogHeader>
       <Textarea aria-label="Reason for returning to Inspection" placeholder="Reason for returning…" value={reason} onChange={e=>setReason(e.target.value)}/>

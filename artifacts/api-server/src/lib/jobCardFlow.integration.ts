@@ -57,7 +57,7 @@ try {
   await call("post", `/jobs/${jobId}/inspection/start`, tech).send({ expected_status: "on_hold" }).expect(201);
   await call("post", `/jobs/${jobId}/parts`, tech).send({ description: "Front brake pads", qty: 2, catalog_item_id: pads.id }).expect(201);
   await call("post", `/jobs/${jobId}/parts`, tech).send({ description: "Brake service labour", qty: 1.5 }).expect(201);
-  await call("post", `/jobs/${jobId}/inspection/submit`, tech).send({ findings: "Pads worn", expected_status: "on_hold" }).expect(200);
+  await call("post", `/jobs/${jobId}/inspection/submit`, tech).send({ findings: "Pads worn", estimated_hours: 2, expected_status: "on_hold" }).expect(200);
   const [afterSubmit] = await db.select().from(jobsTable).where(eq(jobsTable.id, jobId));
   assert.equal(afterSubmit.status, "qc"); assert.ok(afterSubmit.quotation_id, "Draft quotation linked");
   const [quote] = await db.select().from(quotationsTable).where(eq(quotationsTable.id, afterSubmit.quotation_id!));

@@ -181,7 +181,7 @@ router.post("/jobs/:id/status",async(req:AuthRequest,res)=>{
   }
   res.json({job});
 });
-const findingsBody=z.object({findings:z.string().trim().min(1).max(5000),expected_status:z.string().optional()}).strict();
+const findingsBody=z.object({findings:z.string().trim().min(1).max(5000),estimated_hours:z.number().min(0.25).max(999).multipleOf(0.25),expected_status:z.string().optional()}).strict();
 router.post("/jobs/:id/inspection/start",async(req:AuthRequest,res)=>{
   const id=idSchema.parse(req.params.id), tenantId=req.user!.tenantId;
   const input=z.object({expected_status:z.string().optional()}).strict().parse(req.body??{});
@@ -223,13 +223,16 @@ router.post("/jobs/:id/inspection/submit",async(req:AuthRequest,res)=>{
     if(!total) fail("Add the services and parts the vehicle needs before submitting.",400);
     const now=new Date();
     const closed=await closeTimeLog(tx,log,now);
-    await tx.insert(jobNotesTable).values({job_id:id,tenant_id:tenantId,type:"technician",note:`Inspection findings: ${input.findings}`,created_by:req.user!.id,created_at:now});
+    await tx.insert(jobNotesTable).values({job_id:id,tenant_id:tenantId,type:"technician",note:`Inspection findings: ${input.findings}\nEstimated time to complete: ${input.estimated_hours} h`,created_by:req.user!.id,created_at:now});
     const [updated]=await tx.update(jobsTable).set({status:"qc",updated_at:now,updated_by:req.user!.id}).where(eq(jobsTable.id,id)).returning();
     await tx.insert(jobStatusHistoryTable).values({job_id:id,tenant_id:tenantId,from_status:job.status,to_status:"qc",
       changed_by:req.user!.id,note:`${req.user!.name} submitted inspection findings for estimation (${closed.minutes} min inspection)`});
     // Same draft quotation as the manager's Move to Estimation, created in the same transaction.
     await ensureInspectionQuotation(tx,tenantId,id,req.user!.id);
     const [withQuote]=await tx.select().from(jobsTable).where(eq(jobsTable.id,id));
+    // The technician's time estimate pre-fills the quotation's estimated hours.
+    if(withQuote.quotation_id) await tx.update(quotationsTable).set({estimated_hours:String(input.estimated_hours),updated_at:now})
+      .where(and(eq(quotationsTable.id,withQuote.quotation_id),eq(quotationsTable.tenant_id,tenantId),eq(quotationsTable.status,"draft")));
     return withQuote;
   }));
   res.json({job:{...selectFields(job,SAFE_JOB_FIELDS),technician_stage:technicianStage(job.status)}});
