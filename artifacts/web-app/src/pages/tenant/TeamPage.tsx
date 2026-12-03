@@ -1,6 +1,6 @@
 import {
   UserPlus, UsersRound, Mail, MoreHorizontal, Search,
-  Shield, UserX, UserCheck, Trash2, Clock, RefreshCw,
+  Shield, UserX, UserCheck, Trash2, Clock, RefreshCw, Pencil,
 } from "lucide-react";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -23,6 +23,7 @@ import { ROLE_LABELS } from "@/lib/auth";
 import { ROLE_COLORS, TENANT_ROLES_FOR_INVITE } from "@/lib/permissions";
 import { useAuth } from "@/hooks/useAuth";
 import { showInvitedMember } from "@/lib/teamCache";
+import { EditMemberDialog } from "@/components/team/EditMemberDialog";
 
 import { getTenantSlug } from "@/lib/tenant";
 const TENANT = getTenantSlug();
@@ -193,10 +194,11 @@ function ChangeRoleDialog({
 /* ─── Member row ─────────────────────────────────────────────────────────── */
 function MemberRow({ member, isManager }: { member: Member; isManager: boolean }) {
   const { user } = useAuth();
-  const canManage = isManager && member.role !== "owner" && member.email.toLowerCase() !== user?.email?.toLowerCase()
+  const canManage = isManager && member.role !== "owner" && member.id !== user?.userId && member.email.toLowerCase() !== user?.email?.toLowerCase()
     && (user?.role === "owner" || member.role !== "admin");
   const qc = useQueryClient();
   const [changeRoleOpen, setChangeRoleOpen] = useState(false);
+  const [editDetailsOpen, setEditDetailsOpen] = useState(false);
 
   const statusMutation = useMutation({
     mutationFn: (is_active: boolean) =>
@@ -272,11 +274,14 @@ function MemberRow({ member, isManager }: { member: Member; isManager: boolean }
           {canManage && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="w-8 h-8">
+                <Button variant="ghost" size="icon" className="w-8 h-8" aria-label={`Actions for ${member.name}`}>
                   <MoreHorizontal className="w-4 h-4" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-44">
+                <DropdownMenuItem onClick={() => setEditDetailsOpen(true)}>
+                  <Pencil className="w-3.5 h-3.5 mr-2" />Edit details
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setChangeRoleOpen(true)}>
                   <Shield className="w-3.5 h-3.5 mr-2" />Change role
                 </DropdownMenuItem>
@@ -302,6 +307,7 @@ function MemberRow({ member, isManager }: { member: Member; isManager: boolean }
         </td>
       </tr>
       <ChangeRoleDialog open={changeRoleOpen} onClose={() => setChangeRoleOpen(false)} member={member} />
+      {editDetailsOpen && <EditMemberDialog member={member} tenant={TENANT} onClose={() => setEditDetailsOpen(false)} />}
     </>
   );
 }
