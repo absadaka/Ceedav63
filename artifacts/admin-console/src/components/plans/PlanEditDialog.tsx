@@ -28,16 +28,33 @@ export function PlanEditDialog({ plan, plans, extras, shared, onClose }: {
   const [isTrial, setIsTrial] = useState(plan.is_trial);
   const [countries, setCountries] = useState<string[]>(plan.visible_countries ?? []);
   const [allowance, setAllowance] = useState(findAllowance(plan) ?? "");
+  const [jobLimit, setJobLimit] = useState(plan.monthly_job_limit == null ? "" : String(plan.monthly_job_limit));
   const [items, setItems] = useState<EditableFeature[]>(() => withIds(extras));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const allowanceBad = paid && allowance.trim() !== "" && !/jobs?\s+per\s+month/i.test(allowance);
+  const limitValue = jobLimit.trim() === "" ? null : Number(jobLimit);
+  const limitBad = limitValue !== null && !(Number.isInteger(limitValue) && limitValue >= 1 && limitValue <= 100_000);
+  // The pricing text must not promise a different number than the one enforced.
+  const allowanceNumber = allowance.match(/\d[\d,]*/)?.[0]?.replace(/,/g, "");
+  const allowanceMismatch = paid && !limitBad && allowance.trim() !== "" && (
+    limitValue === null ? !!allowanceNumber && !/unlimited/i.test(allowance) : allowanceNumber !== String(limitValue)
+  );
+
+  function changeLimit(value: string) {
+    setJobLimit(value);
+    const n = value.trim() === "" ? null : Number(value);
+    if (n === null) setAllowance("Unlimited jobs per month");
+    else if (Number.isInteger(n) && n >= 1) setAllowance(`Up to ${n} jobs per month`);
+  }
 
   async function save() {
     if (!name.trim()) { setError("Plan name is required."); return; }
     const pe = priceError("Monthly price", String(monthly)) ?? priceError("Annual price", String(annual));
     if (pe) { setError(pe); return; }
+    if (limitBad) { setError("Monthly job limit must be a whole number from 1 to 100,000, or empty for unlimited."); return; }
+    if (allowanceMismatch) { setError("The job allowance text must match the enforced monthly job limit."); return; }
     if (allowanceBad) { setError('Job allowance must include "jobs per month", e.g. "Up to 30 jobs per month".'); return; }
     setSaving(true); setError(null);
     try {
@@ -52,6 +69,7 @@ export function PlanEditDialog({ plan, plans, extras, shared, onClose }: {
         annual_price: annual === "" ? null : Number(annual),
         description, badge: badge.trim() || null, is_trial: isTrial, visible_countries: countries,
         features: legacyFeatures,
+        monthly_job_limit: limitValue,
       });
       await qc.invalidateQueries({ queryKey: PLANS_KEY });
       await saveContent(plans, (c) => ({ ...c, plan_features: { ...c.plan_features, [plan.plan_key]: own } }));
@@ -97,20 +115,32 @@ export function PlanEditDialog({ plan, plans, extras, shared, onClose }: {
           </div>
         </div>
 
-        {paid && (
-          <div className="px-6 pb-5">
-            <div className="rounded-xl border border-border bg-muted/40 p-4">
-              <label className={L}>Job allowance</label>
-              <div className="mt-2 flex items-center gap-3">
+        <div className="px-6 pb-5">
+          <div className="rounded-xl border border-border bg-muted/40 p-4 grid sm:grid-cols-[180px_1fr] gap-4">
+            <div>
+              <label className={L} htmlFor="input-plan-job-limit">Monthly job limit</label>
+              <div className="mt-2 flex items-center gap-2">
                 <span className="grid place-items-center w-9 h-9 rounded-lg bg-primary/10 text-primary text-[13px] font-bold shrink-0">
-                  {/unlimited/i.test(allowance) ? <InfinityIcon className="w-4 h-4" /> : allowance.match(/\d[\d,]*/)?.[0] ?? "--"}
+                  {limitValue === null ? <InfinityIcon className="w-4 h-4" /> : limitBad ? "--" : limitValue}
                 </span>
-                <Input value={allowance} onChange={(e) => setAllowance(e.target.value)} placeholder="Up to 30 jobs per month" className="bg-background" data-testid="input-plan-allowance" />
+                <Input id="input-plan-job-limit" type="number" min={1} step={1} value={jobLimit} onChange={(e) => changeLimit(e.target.value)}
+                  placeholder="Unlimited" className="bg-background tabular-nums" data-testid="input-plan-job-limit" />
               </div>
-              {allowanceBad && <p className="text-[11px] text-destructive mt-1.5">Include the words "jobs per month".</p>}
+              <p className={`text-[11px] mt-1.5 ${limitBad ? "text-destructive" : "text-muted-foreground"}`}>
+                {limitBad ? "Use a whole number from 1 to 100,000." : "Enforced for workshops on this plan. Empty = unlimited."}
+              </p>
             </div>
+            {paid && (
+              <div>
+                <label className={L} htmlFor="input-plan-allowance">Pricing page text</label>
+                <Input id="input-plan-allowance" value={allowance} onChange={(e) => setAllowance(e.target.value)} placeholder="Up to 30 jobs per month" className="mt-2 bg-background" data-testid="input-plan-allowance" />
+                {allowanceBad && <p className="text-[11px] text-destructive mt-1.5">Include the words "jobs per month".</p>}
+                {!allowanceBad && allowanceMismatch && <p className="text-[11px] text-destructive mt-1.5" data-testid="text-allowance-mismatch">This text doesn't match the enforced limit.</p>}
+                {!allowanceBad && !allowanceMismatch && <p className="text-[11px] text-muted-foreground mt-1.5">Updates automatically when you change the limit.</p>}
+              </div>
+            )}
           </div>
-        )}
+        </div>
 
         <div className="px-6 pb-5">
           <div className="flex items-baseline justify-between mb-2">

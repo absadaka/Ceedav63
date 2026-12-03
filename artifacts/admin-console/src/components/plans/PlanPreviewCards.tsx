@@ -31,6 +31,9 @@ function Meta({ plan }: { plan: Plan }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
       <span className="inline-flex items-center gap-1" data-testid={`text-tenants-${plan.plan_key}`}><Users className="w-3 h-3" />{plan.tenants} tenant{plan.tenants !== 1 ? "s" : ""}</span>
+      <span className="inline-flex items-center gap-1" data-testid={`text-job-limit-${plan.plan_key}`}>
+        {plan.monthly_job_limit == null ? "Unlimited jobs" : `${plan.monthly_job_limit} jobs/month limit`}
+      </span>
       {plan.is_trial && <span className="inline-flex items-center gap-1 text-amber-600"><FlaskConical className="w-3 h-3" />Trial</span>}
       <span className="inline-flex items-center gap-1"><Globe className="w-3 h-3" />{plan.visible_countries?.length ? plan.visible_countries.slice(0, 4).join(", ") + (plan.visible_countries.length > 4 ? ` +${plan.visible_countries.length - 4}` : "") : "Global"}</span>
     </div>
