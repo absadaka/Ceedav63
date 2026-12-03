@@ -1493,7 +1493,6 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
         </div>
       )}
 
-      <JobWorkTimer logs={timeLogs}/>
       {/* Header Card */}
       <div className="rounded-2xl border border-border bg-gradient-to-br from-background to-muted/20 shadow-sm overflow-hidden">
         <div className="px-6 py-5 flex flex-col lg:flex-row lg:items-center gap-5">
@@ -1639,6 +1638,8 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
         isExpressJob={isExpressJob}
         onStepClick={isFinance ? undefined : (key) => moveStatus(key)}
       />
+      {/* Timers sit directly under the Service Flow Tracker */}
+      <JobWorkTimer logs={timeLogs}/>
       {job.status === "delivered" && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4">
           <div>
