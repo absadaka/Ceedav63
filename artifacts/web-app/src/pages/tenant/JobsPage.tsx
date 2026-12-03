@@ -86,7 +86,7 @@ function KanbanCard({ job, onClick, express = false }: { job: KanbanJob; onClick
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <Wrench className="w-4 h-4 shrink-0" style={{ color: "#1418ff" }} />
-          <span className="text-sm font-mono font-semibold text-muted-foreground">{job.ref}</span>
+          <span className="text-sm font-consolas font-semibold text-muted-foreground">{job.ref}</span>
         </div>
         {job.priority !== "normal" && (
           <span className={cn("text-xs font-medium border rounded px-1.5 py-0.5 shrink-0", PRIORITY_COLORS[job.priority])}>{job.priority}</span>
@@ -99,7 +99,7 @@ function KanbanCard({ job, onClick, express = false }: { job: KanbanJob; onClick
       <div className="flex items-center justify-between gap-1">
         <div className="flex items-center gap-1.5 text-sm text-muted-foreground min-w-0">
           <CarBrandLogo make={job.make} size={22} />
-          <span className="font-mono truncate">{job.plate_number ?? "—"}</span>
+          <span className="font-consolas truncate">{job.plate_number ?? "—"}</span>
         </div>
         <div className="flex items-center gap-1.5 text-sm text-muted-foreground shrink-0">
           <Clock className="w-4 h-4" />{elapsed(job.started_at ?? job.created_at)}
@@ -325,12 +325,12 @@ export default function JobsPage({ jobType = "service_job" }: { jobType?: "servi
                       <tr key={job.id} onClick={() => openCard(job)}
                         className={cn("border-b last:border-0 cursor-pointer transition-colors", jobType === "express_job" ? EXPRESS_ROW_CLASS : "border-border hover:bg-muted/30")}>
                         <td className="px-4 py-3">
-                          <div className="font-mono text-xs font-semibold">{job.ref}</div>
+                          <div className="font-consolas text-xs font-semibold">{job.ref}</div>
                           <div className="text-xs text-muted-foreground mt-0.5 line-clamp-1 max-w-[140px]">{job.customer_concern ?? "—"}</div>
                         </td>
                         <td className="px-4 py-3 hidden md:table-cell text-sm">{job.client_name ?? "—"}</td>
                         <td className="px-4 py-3 hidden lg:table-cell">
-                          {job.plate_number ? <span className="font-mono text-xs">{job.plate_number}</span> : <span className="text-muted-foreground">—</span>}
+                          {job.plate_number ? <span className="font-consolas text-xs">{job.plate_number}</span> : <span className="text-muted-foreground">—</span>}
                         </td>
                         <td className="px-4 py-3">
                           <Badge variant="outline" className={cn("text-xs font-medium border", statusClass(jobType === "express_job" && job.status === "paid" ? "invoiced" : job.status))}>

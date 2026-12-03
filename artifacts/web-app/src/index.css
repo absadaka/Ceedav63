@@ -165,3 +165,6 @@
   .demo-slot, .demo-day, .demo-submit { transition: none; }
   .demo-slot:hover, .demo-submit:hover { transform: none; }
 }
+
+/* Job and vehicle numbers on Job Card / Express cards. Consolas ships with Windows/Office; others fall back to a similar monospace. */
+.font-consolas { font-family: Consolas, "Lucida Console", "Courier New", ui-monospace, monospace; }
