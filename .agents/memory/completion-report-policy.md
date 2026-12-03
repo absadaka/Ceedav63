@@ -36,3 +36,9 @@ Record actual tasks, materials and inspection findings separately from billing. 
 **Why:** Technician reports document what occurred; changing commercial scope must preserve the existing customer re-approval and technician pricing restrictions.
 
 **How to apply:** Keep the report attached to the existing workshop/job/technician, retain source input and approved snapshots, and protect evidence by both tenant and report permissions. Private confirmed evidence must not remain writable via an upload URL.
+
+Invoice attachments may use multiple invoice pages, followed by the approved completion report; do not reinstate an exactly-two-page document limit.
+
+**Why:** The user authorized fixing blocked invoice delivery when legitimate saved invoice notes exceeded one page, without deleting that information.
+
+**How to apply:** Preserve all invoice items and notes and number the complete document, including the report, in order.

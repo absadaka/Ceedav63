@@ -37,7 +37,6 @@ export function drawInvoicePage(doc: PDFKit.PDFDocument, input: InvoiceAttachmen
   const rowH = (l: InvoiceAttachmentInput["lines"][number]) => Math.max(20, measure(description(l), 215, size), measure(l.type || "—", 55, size), measure(l.qty, 40, size), measure(money(l.unit_price), 65, size), measure(money(l.line_total), 77, size)) + 15;
   const finalY = () => infoY + infoH() + 16 + 31 + input.lines.reduce((sum, l) => sum + rowH(l), 0) + 16 + totals.length * 24 + (input.notes ? measure(input.notes, w - 28, size) + 45 : 0);
   while (size > 8 && finalY() > 775) size -= 0.5;
-  if (finalY() > 775) throw new Error("This invoice has too much content for page 1 of the two-page email PDF. Shorten the invoice before sending; no content was omitted.");
 
   doc.rect(0, 0, 595.28, 841.89).fill("#f5f7fb");
   if (logo) doc.image(logo, x, 26, { fit: [170, 45], valign: "center" });
@@ -57,18 +56,54 @@ export function drawInvoicePage(doc: PDFKit.PDFDocument, input: InvoiceAttachmen
   text(details, 310, infoY + 31, 235, size);
   let y = infoY + infoH() + 16;
   const columns = [{ title: "#", x: 36, w: 20 }, { title: "DESCRIPTION", x: 61, w: 215 }, { title: "TYPE", x: 282, w: 55 }, { title: "QTY", x: 340, w: 40 }, { title: "UNIT PRICE", x: 385, w: 65 }, { title: "TOTAL", x: 478, w: 77 }];
-  doc.roundedRect(x, y, w, 28, 6).fill("#e9edf5");
-  columns.forEach((c, i) => text(c.title, c.x, y + 10, c.w, 7, true, muted, i > 2 ? "right" : "left"));
-  y += 31;
+  const footer = () => {
+    doc.moveTo(x, 789).lineTo(x + w, 789).stroke(line);
+    text(`${input.shop.name}${trn ? ` · TRN ${trn}` : ""}`, x, 799, 355, 7, false, muted);
+    text("Powered by ceeda", x, 812, 355, 7, false, muted);
+  };
+  const nextPage = () => {
+    footer();
+    doc.addPage();
+    doc.rect(0, 0, 595.28, 841.89).fill("#f5f7fb");
+    text(input.shop.name, x, 30, 350, 14, true);
+    text(`${input.ref} · continued`, x, 55, w, 9, false, muted);
+    y = 85;
+  };
+  const tableHeader = () => {
+    if (y + 66 > 775) nextPage();
+    doc.roundedRect(x, y, w, 28, 6).fill("#e9edf5");
+    columns.forEach((c, i) => text(c.title, c.x, y + 10, c.w, 7, true, muted, i > 2 ? "right" : "left"));
+    y += 31;
+  };
+  // Split even a single very long description/notes field without dropping characters.
+  const takeText = (value: string, width: number, height: number, bold = false) => {
+    if (!value || measure(value, width, size, bold) <= height) return [value, ""];
+    let low = 0, high = value.length;
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      if (measure(value.slice(0, mid), width, size, bold) <= height) low = mid;
+      else high = mid - 1;
+    }
+    if (!low) throw new Error("Invoice text could not fit on a continuation page.");
+    return [value.slice(0, low), value.slice(low)];
+  };
+  tableHeader();
   input.lines.forEach((l, index) => {
-    const h = rowH(l);
-    doc.rect(x, y, w, h).fill(index % 2 ? "#f0f3f9" : "#ffffff");
-    const values = [String(index + 1), description(l), l.type ? l.type[0].toUpperCase() + l.type.slice(1) : "—", l.qty, money(l.unit_price), money(l.line_total)];
-    columns.forEach((c, i) => text(values[i], c.x, y + 7, c.w, size, i === 5, ink, i > 2 ? "right" : "left"));
-    y += h;
-    doc.moveTo(x, y).lineTo(x + w, y).lineWidth(0.5).stroke(line);
+    if (y + Math.min(rowH(l), 200) > 775) { nextPage(); tableHeader(); }
+    let values = [String(index + 1), description(l), l.type ? l.type[0].toUpperCase() + l.type.slice(1) : "—", l.qty, money(l.unit_price), money(l.line_total)];
+    do {
+      const chunks = values.map((v, i) => takeText(v, columns[i].w, 775 - y - 15, i === 5));
+      const h = Math.max(20, ...chunks.map(([v], i) => v ? measure(v, columns[i].w, size, i === 5) : 0)) + 15;
+      doc.rect(x, y, w, h).fill(index % 2 ? "#f0f3f9" : "#ffffff");
+      columns.forEach((c, i) => text(chunks[i][0], c.x, y + 7, c.w, size, i === 5, ink, i > 2 ? "right" : "left"));
+      y += h;
+      doc.moveTo(x, y).lineTo(x + w, y).lineWidth(0.5).stroke(line);
+      values = chunks.map(([, remaining]) => remaining);
+      if (values.some(Boolean)) { nextPage(); tableHeader(); }
+    } while (values.some(Boolean));
   });
   y += 16;
+  if (y + totals.length * 24 > 775) nextPage();
   for (const [label, value, bold] of totals) {
     if (label === "Total Due") doc.moveTo(310, y - 5).lineTo(555, y - 5).stroke(line);
     if (label === "Balance Due") doc.roundedRect(300, y - 5, 269, 24, 5).fill("#e7ebff");
@@ -78,11 +113,15 @@ export function drawInvoicePage(doc: PDFKit.PDFDocument, input: InvoiceAttachmen
   }
   if (input.notes) {
     y += 8;
-    text("NOTES", x + 14, y, w - 28, 8, true, blue);
-    text(input.notes, x + 14, y + 18, w - 28, size);
+    let remaining = input.notes, continued = false;
+    while (remaining) {
+      if (y + 45 > 775) nextPage();
+      text(continued ? "NOTES (CONTINUED)" : "NOTES", x + 14, y, w - 28, 8, true, blue);
+      const [chunk, rest] = takeText(remaining, w - 28, 775 - y - 18);
+      text(chunk, x + 14, y + 18, w - 28, size);
+      remaining = rest;
+      if (remaining) { nextPage(); continued = true; }
+    }
   }
-  doc.moveTo(x, 789).lineTo(x + w, 789).stroke(line);
-  text(`${input.shop.name}${trn ? ` · TRN ${trn}` : ""}`, x, 799, 355, 7, false, muted);
-  text("Powered by ceeda", x, 812, 355, 7, false, muted);
-  text(`${input.ref} · Page 1 of ${input.report ? 2 : 1}`, 390, 808, 179, 7, false, muted, "right");
+  footer();
 }
