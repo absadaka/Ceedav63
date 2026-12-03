@@ -23,8 +23,22 @@ import type { AuthRequest } from "../middleware/requireTenant.js";
 import { advanceJobAfterInvoicePaid } from "../services/jobPaymentAdvance.js";
 import { checkInvoiceNeedsSync } from "../services/invoiceSync.js";
 import { INVOICE_SYNC_REQUIRED } from "../services/invoiceSyncComparison.js";
+import { invalidTenantReference } from "../lib/tenantReferences.js";
 
 const router = Router();
+
+// Match the invoice module's existing role policy on every endpoint, including
+// direct API calls. Anonymous PDF requests still require their signed document token.
+router.use((req: AuthRequest, res, next) => {
+  if (!req.user && req.method === "GET" && /^\/[^/]+\/pdf\/?$/i.test(req.path)) {
+    next(); return;
+  }
+  if (!req.user || !["owner", "admin", "cashier", "service_advisor", "parts_manager"].includes(req.user.role)) {
+    res.status(403).json({ error: "You don't have permission to access invoices." });
+    return;
+  }
+  next();
+});
 
 async function resolveTenant(slug: string) {
   return getCachedTenantBySlug(slug);
@@ -126,6 +140,11 @@ async function recalcPaid(invoiceId: string) {
 
 /* ─── sync invoice line items from quotation ─────────────────────────────── */
 export async function syncInvoiceFromQuotation(invoiceId: string, quotationId: string) {
+  // Validate both sides before copying any lines (also protects legacy bad links).
+  const [linked] = await db.select({ id: quotationsTable.id }).from(quotationsTable)
+    .innerJoin(invoicesTable, and(eq(invoicesTable.id, invoiceId), eq(invoicesTable.tenant_id, quotationsTable.tenant_id)))
+    .where(eq(quotationsTable.id, quotationId)).limit(1);
+  if (!linked) throw new Error("Linked quotation not found");
   const quoteLines = await db
     .select()
     .from(quoteLineItemsTable)
@@ -374,7 +393,7 @@ router.get("/", async (req, res) => {
         cashier_name: cashier.name,
       })
       .from(invoicesTable)
-      .leftJoin(client,  eq(invoicesTable.client_id,  client.id))
+      .leftJoin(client,  and(eq(invoicesTable.client_id, client.id), eq(client.tenant_id, invoicesTable.tenant_id)))
       .leftJoin(cashier, eq(invoicesTable.cashier_id, cashier.id))
       .where(and(...conditions))
       .orderBy(desc(invoicesTable.created_at))
@@ -464,6 +483,10 @@ router.post("/from-job/:jobId", async (req, res) => {
     // so the fallback line-item path also inherits the correct header discount.
     let quotationDiscount: string | null = null;
     let quotationTaxRate: string | null = null;
+    const invalidLink = await invalidTenantReference(tenant.id, {
+      client_id: job.client_id, vehicle_id: job.vehicle_id, quotation_id: job.quotation_id,
+    });
+    if (invalidLink) return res.status(400).json({ error: `Invalid ${invalidLink} for this workshop` });
     if (job.quotation_id) {
       const [qt] = await db.select({
         advance_type: quotationsTable.advance_type,
@@ -472,7 +495,7 @@ router.post("/from-job/:jobId", async (req, res) => {
         status: quotationsTable.status,
         discount: quotationsTable.discount,
         tax_rate: quotationsTable.tax_rate,
-      }).from(quotationsTable).where(eq(quotationsTable.id, job.quotation_id)).limit(1);
+      }).from(quotationsTable).where(and(eq(quotationsTable.id, job.quotation_id), eq(quotationsTable.tenant_id, tenant.id))).limit(1);
       if (qt && qt.advance_paid === "true" && qt.advance_amount) {
         advanceFromQuotation = qt.advance_amount;
       }
@@ -561,7 +584,7 @@ router.post("/from-job/:jobId", async (req, res) => {
 
     const [client] = job.client_id
       ? await db.select({ name: clientsTable.name, email: clientsTable.email })
-          .from(clientsTable).where(eq(clientsTable.id, job.client_id)).limit(1)
+          .from(clientsTable).where(and(eq(clientsTable.id, job.client_id), eq(clientsTable.tenant_id, tenant.id))).limit(1)
       : [null];
 
     const advancePaid = parseFloat(recalced?.advance_from_quotation ?? "0");
@@ -645,8 +668,8 @@ router.get("/:id", async (req, res) => {
         cashier_name: invCashier.name,
       })
       .from(invoicesTable)
-      .leftJoin(clientsTable, eq(invoicesTable.client_id,  clientsTable.id))
-      .leftJoin(vehiclesTable, eq(invoicesTable.vehicle_id, vehiclesTable.id))
+      .leftJoin(clientsTable, and(eq(invoicesTable.client_id, clientsTable.id), eq(clientsTable.tenant_id, invoicesTable.tenant_id)))
+      .leftJoin(vehiclesTable, and(eq(invoicesTable.vehicle_id, vehiclesTable.id), eq(vehiclesTable.tenant_id, invoicesTable.tenant_id)))
       .leftJoin(invCashier,   eq(invoicesTable.cashier_id, invCashier.id))
       .where(and(eq(invoicesTable.id, req.params.id), eq(invoicesTable.tenant_id, tenant.id)))
       .limit(1);
@@ -795,6 +818,9 @@ router.post("/", async (req, res) => {
 
     const { client_id, vehicle_id, job_id, quotation_id, tax_rate, due_at, notes } = req.body as Record<string, string>;
 
+    const invalidLink = await invalidTenantReference(tenant.id, { client_id, vehicle_id, job_id, quotation_id });
+    if (invalidLink) return res.status(400).json({ error: `Invalid ${invalidLink} for this workshop` });
+
     const inv = await retryOnSeqConflict(() => withTenantSeqLock(tenant.id, async (tx) => {
       const seq = await nextSeq(tenant.id, tx);
       const ref = makeRef(seq);
@@ -832,6 +858,12 @@ router.put("/:id", async (req, res) => {
 
     const { notes, due_at, discount, tax_rate, client_id, vehicle_id } = req.body as Record<string, string>;
 
+    const [existing] = await db.select({ id: invoicesTable.id }).from(invoicesTable)
+      .where(and(eq(invoicesTable.id, req.params.id), eq(invoicesTable.tenant_id, tenant.id))).limit(1);
+    if (!existing) return res.status(404).json({ error: "Invoice not found" });
+    const invalidLink = await invalidTenantReference(tenant.id, { client_id, vehicle_id });
+    if (invalidLink) return res.status(400).json({ error: `Invalid ${invalidLink} for this workshop` });
+
     await db.update(invoicesTable)
       .set({
         notes:      notes      ?? undefined,
@@ -845,7 +877,8 @@ router.put("/:id", async (req, res) => {
       .where(and(eq(invoicesTable.id, req.params.id), eq(invoicesTable.tenant_id, tenant.id)));
 
     await recalcInvoice(req.params.id);
-    const [fresh] = await db.select().from(invoicesTable).where(eq(invoicesTable.id, req.params.id)).limit(1);
+    const [fresh] = await db.select().from(invoicesTable)
+      .where(and(eq(invoicesTable.id, req.params.id), eq(invoicesTable.tenant_id, tenant.id))).limit(1);
     return res.json({ invoice: fresh });
   } catch (err) {
     console.error("PUT /invoices/:id", err);
@@ -868,6 +901,9 @@ router.post("/:id/sync-from-quotation", async (req, res) => {
     if (!inv) return res.status(404).json({ error: "Invoice not found" });
     if (!inv.quotation_id) return res.status(400).json({ error: "Invoice has no linked quotation" });
     if (inv.status !== "draft") return res.status(400).json({ error: "Can only sync draft invoices" });
+    if (await invalidTenantReference(tenant.id, { quotation_id: inv.quotation_id })) {
+      return res.status(400).json({ error: "Invalid quotation_id for this workshop" });
+    }
 
     await syncInvoiceFromQuotation(inv.id, inv.quotation_id);
     const [fresh] = await db.select().from(invoicesTable).where(eq(invoicesTable.id, inv.id)).limit(1);
@@ -902,6 +938,9 @@ router.post("/:id/sync", async (req, res) => {
 
     if (["paid", "void"].includes(inv.status)) {
       return res.status(400).json({ error: "Cannot sync a paid or voided invoice" });
+    }
+    if (await invalidTenantReference(tenant.id, { quotation_id: inv.quotation_id, job_id: inv.job_id })) {
+      return res.status(400).json({ error: "Invalid invoice link for this workshop" });
     }
 
     // Prefer job parts (actual work done) over quotation line items.
@@ -986,7 +1025,7 @@ router.post("/:id/send", async (req, res) => {
     let vehicleDetails: { description: string; plate: string | null; vin: string | null } | undefined;
     if (inv.vehicle_id) {
       const [v] = await db.select({ make: vehiclesTable.make, model: vehiclesTable.model, plate: vehiclesTable.plate, vin: vehiclesTable.vin, year: vehiclesTable.year })
-        .from(vehiclesTable).where(eq(vehiclesTable.id, inv.vehicle_id)).limit(1);
+        .from(vehiclesTable).where(and(eq(vehiclesTable.id, inv.vehicle_id), eq(vehiclesTable.tenant_id, tenant.id))).limit(1);
       if (v) {
         vehicleInfo = [v.make, v.model, v.plate].filter(Boolean).join(" ");
         vehicleDetails = { description: [v.make, v.model, v.year].filter(Boolean).join(" "), plate: v.plate, vin: v.vin };
@@ -1270,7 +1309,7 @@ router.post("/:id/payments", async (req, res) => {
 
     const [customer] = inv.client_id
       ? await db.select({ name: clientsTable.name, email: clientsTable.email }).from(clientsTable)
-        .where(eq(clientsTable.id, inv.client_id)).limit(1)
+        .where(and(eq(clientsTable.id, inv.client_id), eq(clientsTable.tenant_id, tenant.id))).limit(1)
       : [];
     const payment = await db.transaction(async (tx) => {
       const [recorded] = await tx.insert(paymentsTable).values({

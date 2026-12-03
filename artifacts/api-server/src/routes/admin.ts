@@ -563,7 +563,7 @@ router.get("/admin/tenants/:id", async (req, res) => {
    PATCH /admin/tenants/:id
    Update plan / status / trial_ends_at
 ───────────────────────────────────────────────────────────────────────── */
-router.patch("/admin/tenants/:id", async (req, res) => {
+router.patch("/admin/tenants/:id", requirePlatformAdmin, requirePlatformAdminOnly, async (req, res) => {
   const { id } = req.params;
   const { plan, status, trial_ends_at } = req.body as Record<string, string>;
 
@@ -650,7 +650,7 @@ router.get("/admin/flags", async (_req, res) => {
    PATCH /admin/flags/:key
    Toggle or update a feature flag
 ───────────────────────────────────────────────────────────────────────── */
-router.patch("/admin/flags/:key", async (req, res) => {
+router.patch("/admin/flags/:key", requirePlatformAdmin, requirePlatformAdminOnly, async (req, res) => {
   const { key } = req.params;
   if (key === "sms_notifications") return res.status(400).json({ error: "SMS notifications are no longer supported" });
   const { enabled, rollout_pct } = req.body as { enabled?: boolean; rollout_pct?: string };
@@ -675,7 +675,13 @@ router.patch("/admin/flags/:key", async (req, res) => {
    Initiate an impersonation session for a tenant user.
    Body: { tenant_slug, reason }
 ───────────────────────────────────────────────────────────────────────── */
-router.post("/admin/impersonate", async (req, res) => {
+router.post("/admin/impersonate", requirePlatformAdmin, (req: any, res, next) => {
+  if (!["platform_admin", "platform_support"].includes(req.adminUser?.role)) {
+    res.status(403).json({ error: "Insufficient permissions. Platform admin or support role required." });
+    return;
+  }
+  next();
+}, async (req, res) => {
   const { tenant_slug, reason } = req.body as { tenant_slug?: string; reason?: string };
   if (!tenant_slug) return res.status(400).json({ error: "tenant_slug is required" });
   if (!reason?.trim()) return res.status(400).json({ error: "reason is required for audit trail" });
