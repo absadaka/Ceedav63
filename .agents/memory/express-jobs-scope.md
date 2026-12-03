@@ -11,6 +11,10 @@ Keep the outer sides of Express pages white, not amber.
 
 **Why:** The user explicitly corrected the outer-page background; orange remains the content accent.
 
+Express job card boxes also have white backgrounds; retain orange borders and accents.
+
+**Why:** The user explicitly requested white card boxes in addition to white page sides.
+
 **Why:** The user replaced the earlier amber-card treatment with an explicit orange Express-page theme.
 
 Remove New, Estimation/customer quotation approval, Work Started, Delivered and Paid. The remaining workflow is Checked-in → Inspection → Work Done → Invoiced. Invoice payment tracking remains separate from job stages.
