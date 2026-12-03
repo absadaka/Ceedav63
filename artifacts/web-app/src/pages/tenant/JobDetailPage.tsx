@@ -2974,18 +2974,17 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
           <DialogHeader>
             <DialogTitle>Edit Vehicle & Job Details</DialogTitle>
             <DialogDescription>
-              Update VIN, mileage, bay number, estimated completion and technician assignment.
+              Update mileage, bay number, estimated completion and technician assignment.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="edit-vin">VIN</Label>
-              <Input
-                id="edit-vin"
-                placeholder="e.g. 1HGBH41JXMN109186"
-                value={detailsForm.vin}
-                onChange={e => setDetailsForm(f => ({ ...f, vin: e.target.value }))}
-              />
+              <Label>VIN</Label>
+              <p className="rounded-md border bg-muted/40 px-3 py-2 text-sm font-mono" data-testid="text-vin-readonly">{job.vin || "Not set"}</p>
+              <p className="text-[11px] text-muted-foreground">
+                The VIN can only be changed from the customer page.{" "}
+                {job.client_id && <button type="button" className="text-primary underline" onClick={() => navigate(`/customers/${job.client_id}`)}>Open customer</button>}
+              </p>
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">
@@ -3063,7 +3062,6 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
               onClick={async () => {
                 setDetailsSavePending(true);
                 try {
-                  const vinTrimmed = detailsForm.vin.trim();
                   const jobPatch: Record<string, any> = {};
                   const mileageTrimmed = detailsForm.mileage.trim();
                   if (mileageTrimmed !== (mileageBaseline.current.job ?? "")) {
@@ -3089,13 +3087,6 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   }
                   if (Object.keys(jobPatch).length > 0) {
                     await saveJobDetails(jobPatch);
-                  }
-                  if (vinTrimmed !== (job.vin ?? "") && job.vehicle_id) {
-                    const response = await fetch(`${API}/api/vehicles/${job.vehicle_id}?tenant=${TENANT}`, {
-                      method: "PATCH", headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ vin: vinTrimmed }),
-                    });
-                    if (!response.ok) throw new Error("Job details were saved, but the VIN update failed. Please retry the VIN.");
                   }
                   await refreshMileageViews();
                   toast.success("Details saved");
