@@ -14,6 +14,10 @@ import { summarizeReport } from "../services/reportSummary.js";
 const router=Router();
 const uuid=z.string().uuid();
 function actor(req:AuthRequest):Actor {if(!req.user) deny("Sign in to access reports.",401);return req.user;}
+async function workshopBranding(tx: any, tenantId: string) {
+  const { rows: [shop] } = await tx.query("SELECT name,logo_url FROM tenants WHERE id=$1", [tenantId]);
+  return { name: shop?.name || "Workshop", logoUrl: shop?.logo_url ?? null, tenantId };
+}
 // Bound storage and PDF requests per authenticated account.
 const expensive=rateLimit({windowMs:60_000,limit:15,keyGenerator:(req:AuthRequest)=>req.user?.id??"unauthenticated",
   standardHeaders:true,legacyHeaders:false,message:{error:"Too many report requests. Wait a minute and retry."}});
@@ -83,7 +87,7 @@ router.post("/:id/preview",expensive,async(req:AuthRequest,res)=>{
       if(!event) deny("Approved report version not found.",404);
       source=event.snapshot;
     }
-    return renderCompletionReportPdf({report:source,context:source.context,body:source.body,images:await reportImages(tx,user.tenantId,source)});
+    return renderCompletionReportPdf({report:source,context:source.context,body:source.body,images:await reportImages(tx,user.tenantId,source),shop:await workshopBranding(tx,user.tenantId)});
   });
   res.set({"Content-Type":"application/pdf","Content-Disposition":'inline; filename="ceeda-job-completion-report.pdf"',"Cache-Control":"private, no-store"}).send(pdf);
 });
@@ -140,7 +144,7 @@ router.post("/:id/share",expensive,async(req:AuthRequest,res)=>{
     const {report}=await loadReport(tx,user,id);revisionMatches(report,input.revision);
     if(report.status!=="approved") deny("Report must be approved before sharing.",409);
     const {rows:[customer]}=await tx.query("SELECT email FROM clients WHERE tenant_id=$1 AND id=$2",[user.tenantId,report.client_id]);
-    const pdf=await renderCompletionReportPdf({report,context:report.context,body:report.body,images:await reportImages(tx,user.tenantId,report)});
+    const pdf=await renderCompletionReportPdf({report,context:report.context,body:report.body,images:await reportImages(tx,user.tenantId,report),shop:await workshopBranding(tx,user.tenantId)});
     const sent=customer?.email?await sendEmail({to:customer.email,subject:`Job completion report — ${report.context.job_ref}`,
       html:"<p>Your approved vehicle job completion report is attached.</p>",tenantId:user.tenantId,shopName:report.context.workshop_name,
       attachments:[{filename:`job-completion-v${report.version}.pdf`,content:pdf}]}):{success:false,reason:"Customer has no email address."};

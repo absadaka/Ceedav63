@@ -3,6 +3,12 @@ name: Completion report policy
 description: Structured report lifecycle, sharing, typed input and billing boundaries
 ---
 
+Job Completion Reports use the workshop's saved logo at the top, with the CEEDA logo and "Powered by ceeda" at the bottom.
+
+**Why:** The user explicitly requested workshop-first report branding, with CEEDA attribution only at the end.
+
+**How to apply:** Keep standalone previews/downloads and emailed report attachments consistent; when no workshop logo is configured, show the workshop name rather than CEEDA in the header.
+
 Admin and Owner use the structured form directly in the Job Card's Job Report tab, replacing the legacy report-entry editor. They can fill an absent report, review technician submissions, and see a clear approved state.
 
 **Why:** The user requested this manager workflow, including filling reports when the technician has not done so.
