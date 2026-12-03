@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { SupportDialog } from "@/components/SupportDialog";
+import { TrialExpiredBanner } from "@/components/TrialExpiredNotice";
 import { LifeBuoy } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
@@ -578,6 +579,7 @@ export default function TenantLayout({
           onMobileMenuToggle={() => setMobileOpen((v) => !v)}
           onSearchOpen={() => setCmdOpen(true)}
         />
+        <TrialExpiredBanner />
         <main className={cn("flex-1 overflow-y-auto", expressTheme && "express-theme")}>
           <div className="max-w-[1440px] mx-auto p-6">{children}</div>
         </main>

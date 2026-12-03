@@ -5,7 +5,11 @@ import {
   getCachedSessionUserId,
   getCachedTenantBySlug,
   getCachedTenantUser,
+  invalidateTenantSlug,
 } from "../lib/authCache.js";
+import { db, tenantsTable } from "@workspace/db";
+import { eq } from "drizzle-orm";
+import { TRIAL_EXPIRED_CODE, TRIAL_EXPIRED_MESSAGE, trialExpired, trialLockApplies } from "../lib/trialAccess.js";
 
 export interface TenantContext {
   id: string;
@@ -146,6 +150,20 @@ export async function requireTenant(
     if (user.password_change_required) {
       res.status(403).json({ error: "Set your own password before accessing your workshop.", code: "password_setup_required" });
       return;
+    }
+    if (trialLockApplies(req.method, req.path) && trialExpired(tenant)) {
+      // The cached row may predate a payment or a trial extension on another
+      // instance; confirm against the database before refusing the change.
+      const [fresh] = await db.select({
+        status: tenantsTable.status,
+        trial_ends_at: tenantsTable.trial_ends_at,
+        stripe_subscription_status: tenantsTable.stripe_subscription_status,
+      }).from(tenantsTable).where(eq(tenantsTable.id, tenant.id)).limit(1);
+      if (!fresh || trialExpired(fresh)) {
+        res.status(402).json({ error: TRIAL_EXPIRED_MESSAGE, code: TRIAL_EXPIRED_CODE });
+        return;
+      }
+      invalidateTenantSlug(tenant.slug);
     }
     await recordAccountActivity(user.id, tokenHash);
 

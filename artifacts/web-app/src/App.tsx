@@ -11,6 +11,7 @@ import { getSession } from "@/hooks/useAuth";
 import TechnicianWorkspace from "@/components/TechnicianWorkspace";
 import { canAccess, type ModuleKey } from "@/lib/permissions";
 import { recordPublicWebsiteVisit } from "@/lib/websiteVisitor";
+import TrialExpiredDialog from "@/components/TrialExpiredNotice";
 import JobLimitDialog from "@/components/JobLimitDialog";
 
 /* ─── Lazy page imports ───────────────────────────────────────────────────────
@@ -361,6 +362,7 @@ function App() {
         <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
           <AppRouter />
           <JobLimitDialog />
+          <TrialExpiredDialog />
         </WouterRouter>
         <Toaster position="bottom-right" richColors />
       </TooltipProvider>
