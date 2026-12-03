@@ -4,6 +4,7 @@ import { db, usersTable, tenantsTable, sessionsTable } from "@workspace/db";
 import { eq, and, isNull } from "drizzle-orm";
 import { issueAdminSessionCookie } from "./admin.js";
 import { invalidateUser } from "../lib/authCache.js";
+import { consumeGoogleOAuthState, issueGoogleOAuthState } from "../lib/googleOAuthState.js";
 
 const router = Router();
 
@@ -80,14 +81,9 @@ router.get("/auth/google", (req, res) => {
     return res.status(500).json({ error: "Google OAuth is not configured." });
   }
 
-  const tenant = (req.query["tenant"] as string) ?? "";
-  const mode   = (req.query["mode"] as string)   ?? "login";
-
-  // Encode tenant + mode into the state param (we verify nothing sensitive, just pass-through)
-  const statePayload = Buffer.from(JSON.stringify({ tenant, mode })).toString("base64url");
-  // Add a random nonce to prevent CSRF
-  const nonce = randomBytes(16).toString("hex");
-  const state = `${statePayload}.${nonce}`;
+  const tenant = typeof req.query["tenant"] === "string" ? req.query["tenant"] : "";
+  const mode = req.query["mode"] === "register" ? "register" : "login";
+  const state = issueGoogleOAuthState(res, { tenant, mode });
 
   const redirectUri = `${getApiBaseUrl()}/api/auth/google/callback`;
   const url = buildGoogleAuthUrl({ clientId, redirectUri, state });
@@ -101,6 +97,13 @@ router.get("/auth/google", (req, res) => {
    Google redirects here with ?code=...&state=...
 ───────────────────────────────────────────────────────────────────────── */
 router.get("/auth/google/callback", async (req, res) => {
+  const context = consumeGoogleOAuthState(req, res);
+  if (!context) {
+    const msg = encodeURIComponent("Google sign-in could not be verified. Please start sign-in again.");
+    return res.redirect(`${getAppBaseUrl()}/auth?google_error=${msg}`);
+  }
+  const { tenant, mode } = context;
+
   const clientId     = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
 
@@ -108,24 +111,10 @@ router.get("/auth/google/callback", async (req, res) => {
     return res.status(500).json({ error: "Google OAuth is not configured." });
   }
 
-  const code  = req.query["code"]  as string | undefined;
-  const state = req.query["state"] as string | undefined;
-  const error = req.query["error"] as string | undefined;
+  const code = typeof req.query["code"] === "string" ? req.query["code"] : undefined;
+  const error = req.query["error"];
 
-  // Decode state first so we can redirect back to the correct login page on any error
-  let tenant = "";
-  let mode = "login";
-  if (state) {
-    try {
-      const [payloadB64] = state.split(".");
-      const payload = JSON.parse(Buffer.from(payloadB64, "base64url").toString());
-      tenant = payload.tenant ?? "";
-      mode = payload.mode ?? "login";
-    } catch { /* ignore */ }
-  }
-
-  if (error || !code || !state) {
-    console.warn(`[google/callback] aborted: error=${error ?? "none"}, code=${code ? "present" : "missing"}, state=${state ? "present" : "missing"}`);
+  if (error !== undefined || !code) {
     const appBase = getAppBaseUrl();
     const loginPath = tenant ? `/${tenant}/login` : "/auth";
     const msg = encodeURIComponent("Google sign-in was cancelled or denied. Please try again.");
