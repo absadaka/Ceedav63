@@ -11,10 +11,11 @@ import { useAuth } from "@/hooks/useAuth";
 import { fetchWithAuth } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 import type { BillingUsage } from "@/components/JobLimitDialog";
-import { billingStatus } from "@/lib/billingStatus";
+import { billingStatus, BillingRequestError, billingAccessError, retryBillingRequest } from "@/lib/billingStatus";
 
 const TENANT = getTenantSlug();
 const PENDING_KEY = `ceeda_upgrade_pending:${TENANT}`;
+const PENDING_PLAN_KEY = `${PENDING_KEY}:plan`;
 const API = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 type PlanData = {
@@ -55,25 +56,32 @@ function BillingPageInner() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [interval, setInterval] = useState<"monthly" | "annual">("monthly");
+  const [pendingPlan, setPendingPlan] = useState(() => sessionStorage.getItem(PENDING_PLAN_KEY));
 
   // Pending checkout return: never trust the redirect, wait for server-confirmed plan.
   const [pending, setPending] = useState<boolean>(() => {
     const q = new URLSearchParams(window.location.search);
+    if (q.get("checkout") === "cancelled") {
+      sessionStorage.removeItem(PENDING_KEY);
+      sessionStorage.removeItem(PENDING_PLAN_KEY);
+      return false;
+    }
     return q.has("session_id") || q.get("checkout") === "success" || q.get("upgrade") === "pending"
       || sessionStorage.getItem(PENDING_KEY) === "1";
   });
 
-  const { data, isLoading, isError } = useQuery({
-    queryKey: ["settings", TENANT],
+  const { data, isLoading, isError, error: statusError, refetch: refreshStatus } = useQuery({
+    queryKey: ["billing-status", TENANT],
     queryFn: async () => {
       const response = await fetchWithAuth(`${API}/api/settings?tenant=${TENANT}`);
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok || !payload.tenant) throw new Error(payload.error ?? "Unable to load your billing status.");
+      if (!response.ok || !payload.tenant) throw new BillingRequestError(response.status, payload.error ?? "Unable to load your billing status.");
       return payload;
     },
     staleTime: 0,
-    refetchInterval: pending ? 2_000 : 15_000,
-    refetchOnWindowFocus: "always",
+    retry: retryBillingRequest,
+    refetchInterval: query => billingAccessError(query.state.error) ? false : pending ? 2_000 : 15_000,
+    refetchOnWindowFocus: query => !billingAccessError(query.state.error),
   });
 
   const usageQuery = useQuery<BillingUsage>({
@@ -81,10 +89,13 @@ function BillingPageInner() {
     queryFn: async () => {
       const response = await fetchWithAuth(`${API}/api/billing/usage?tenant=${TENANT}`);
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error ?? `Unable to load usage (HTTP ${response.status}).`);
+      if (!response.ok) throw new BillingRequestError(response.status, payload.error ?? `Unable to load usage (HTTP ${response.status}).`);
       return payload as BillingUsage;
     },
-    refetchInterval: pending ? 5_000 : 30_000,
+    retry: retryBillingRequest,
+    enabled: !billingAccessError(statusError),
+    refetchInterval: query => billingAccessError(query.state.error) ? false : pending ? 5_000 : 30_000,
+    refetchOnWindowFocus: query => !billingAccessError(query.state.error),
   });
   const usage = usageQuery.data;
 
@@ -96,8 +107,9 @@ function BillingPageInner() {
   // The catalog marks unlimited plans with a null monthly job limit.
   const upgradePlanKey = (plansData?.plans ?? []).find(p => p.monthly_job_limit === null && (p.has_monthly_price || p.has_annual_price))?.plan_key;
   useEffect(() => {
-    if (pending && !!data?.tenant?.plan && data.tenant.plan === upgradePlanKey && data.tenant.stripe_subscription_status === "active") {
+    if (pending && !isError && !!data?.tenant?.plan && (!pendingPlan || data.tenant.plan === pendingPlan) && data.tenant.stripe_subscription_status === "active") {
       sessionStorage.removeItem(PENDING_KEY);
+      sessionStorage.removeItem(PENDING_PLAN_KEY);
       setPending(false);
       // Remove the untrusted redirect flag so a reload does not restart polling.
       const url = new URL(window.location.href);
@@ -105,8 +117,9 @@ function BillingPageInner() {
       window.history.replaceState(null, "", url);
       queryClient.invalidateQueries({ queryKey: ["billing-invoices", TENANT] });
       queryClient.invalidateQueries({ queryKey: ["billing-usage", TENANT] });
+      queryClient.invalidateQueries({ queryKey: ["settings", TENANT] });
     }
-  }, [pending, data?.tenant?.plan, data?.tenant?.stripe_subscription_status, upgradePlanKey, queryClient]);
+  }, [pending, pendingPlan, isError, data?.tenant?.plan, data?.tenant?.stripe_subscription_status, queryClient]);
 
   const upgradeMutation = useMutation({
     mutationFn: async () => {
@@ -123,6 +136,7 @@ function BillingPageInner() {
     },
     onSuccess: ({ url }) => {
       sessionStorage.setItem(PENDING_KEY, "1");
+      if (upgradePlanKey) sessionStorage.setItem(PENDING_PLAN_KEY, upgradePlanKey);
       window.location.assign(url);
     },
   });
@@ -150,12 +164,15 @@ function BillingPageInner() {
       if (!response.ok) throw new Error(payload.error ?? "Billing request failed.");
       return payload as { url?: string };
     },
-    onSuccess: (payload, { action }) => {
+    onSuccess: (payload, { action, planKey }) => {
       if (payload.url) {
-        if (action === "checkout") sessionStorage.setItem(PENDING_KEY, "1");
+        if (action === "checkout") {
+          sessionStorage.setItem(PENDING_KEY, "1");
+          if (planKey) { sessionStorage.setItem(PENDING_PLAN_KEY, planKey); setPendingPlan(planKey); }
+        }
         window.location.assign(payload.url);
       }
-      else queryClient.invalidateQueries({ queryKey: ["settings", TENANT] });
+      else queryClient.invalidateQueries({ queryKey: ["billing-status", TENANT] });
     },
     onError: (error: Error) => {
       toast({
@@ -209,9 +226,12 @@ function BillingPageInner() {
             <Skeleton className="h-4 w-56" />
             <Skeleton className="h-8 w-28" />
           </div>
-        ) : isError ? (
+        ) : isError && !data?.tenant ? (
           <p role="alert" className="text-sm text-destructive" data-testid="error-billing-status">
-            Unable to load your billing status. Please refresh to try again.
+            {billingAccessError(statusError) ? "Your billing session needs attention. Sign in again to load your current plan." : "Unable to load your billing status. Please try again."}
+            {billingAccessError(statusError)
+              ? <a className="ml-2 underline" href={`/${encodeURIComponent(TENANT)}/login`}>Sign in again</a>
+              : <Button variant="link" size="sm" onClick={() => refreshStatus()}>Retry</Button>}
           </p>
         ) : (
           <div className="bg-background border border-border rounded-lg p-5 flex items-start justify-between gap-4">
@@ -259,8 +279,13 @@ function BillingPageInner() {
             </Button>
           </div>
         )}
+        {isError && data?.tenant && <div role="alert" data-testid="warning-billing-refresh" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          Showing your last confirmed billing status. {billingAccessError(statusError)
+            ? <a className="underline" href={`/${encodeURIComponent(TENANT)}/login`}>Sign in again to refresh it.</a>
+            : <Button variant="link" size="sm" onClick={() => refreshStatus()}>Retry update</Button>}
+        </div>}
 
-        {pending && (
+        {pending && !billingAccessError(statusError) && (
           <div className="border border-amber-200 bg-amber-50 rounded-lg p-4 flex items-start gap-3" role="status" data-testid="status-upgrade-pending">
             <Clock className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
             <div className="flex-1">
@@ -270,7 +295,7 @@ function BillingPageInner() {
               </p>
             </div>
             <Button size="sm" variant="ghost" className="shrink-0 text-amber-800" data-testid="button-dismiss-pending"
-              onClick={() => { sessionStorage.removeItem(PENDING_KEY); setPending(false); }}>
+              onClick={() => { sessionStorage.removeItem(PENDING_KEY); sessionStorage.removeItem(PENDING_PLAN_KEY); setPendingPlan(null); setPending(false); }}>
               Dismiss
             </Button>
           </div>

@@ -14,3 +14,9 @@ Google OAuth initiation must run on the registered callback origin before settin
 **Why:** Starting Google sign-up on the new website domain while returning to the legacy registered callback domain caused legitimate sign-ups to fail state verification.
 
 **How to apply:** Hand off initiation to the configured callback origin first, retaining signup/login and workshop context. After verification, return to the current website origin. Keep preview flows isolated from production.
+
+Billing returns should preserve the exact trusted website origin that initiated checkout or the billing portal, including the distinction between `getceeda.com` and `www.getceeda.com`.
+
+**Why:** Sessions are held in origin-scoped browser storage. A legacy billing return address redirected to another domain, leaving checkout successful but billing-status requests unauthorized and repeatedly refreshing.
+
+**How to apply:** Do not use a stale shared app address for billing returns or accept arbitrary client origins. Keep preview returns in preview, require matching return destinations when reusing payable links, and stop polling when the browser needs to sign in again.

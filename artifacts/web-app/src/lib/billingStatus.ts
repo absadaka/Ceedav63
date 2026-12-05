@@ -6,6 +6,16 @@ type BillingTenant = {
   trial_ends_at?: string | null;
 };
 
+export class BillingRequestError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+export function billingAccessError(error: unknown): boolean {
+  return error instanceof BillingRequestError && [401, 403].includes(error.status);
+}
+export function retryBillingRequest(failureCount: number, error: Error): boolean {
+  return !billingAccessError(error) && failureCount < 1;
+}
+
 /** Subscription state takes precedence over legacy workshop trial fields. */
 export function billingStatus(tenant: BillingTenant, now = Date.now()) {
   const subscription = tenant.stripe_subscription_status;

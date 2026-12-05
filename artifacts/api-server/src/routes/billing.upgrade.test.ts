@@ -1,7 +1,7 @@
 import express from "express";
 import request from "supertest";
 import Stripe from "stripe";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
   tenant: {} as any, plan: {} as any, subscription: {} as any, invoice: {} as any,
@@ -54,6 +54,7 @@ import { handleStripeWebhook } from "./stripeWebhook";
 import { hasPaidPrice } from "../services/subscriptionEntitlement";
 
 const signing = new Stripe("sk_test_not_a_real_key");
+afterEach(() => vi.unstubAllEnvs());
 const app = express();
 app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), handleStripeWebhook);
 app.use(express.json());
@@ -122,6 +123,30 @@ beforeEach(() => {
 });
 
 describe("owner checkout and signed payment webhook", () => {
+  it("returns checkout and portal to the signed-in domain rather than the old APP_URL", async () => {
+    vi.stubEnv("REPLIT_DEPLOYMENT", "1");
+    vi.stubEnv("APP_URL", "https://www.ceeda.me");
+    await request(app).post("/api/billing/checkout").set("Origin", "https://www.getceeda.com")
+      .send({ plan_key: "professional" }).expect(200);
+    expect(state.stripe.checkout.sessions.create.mock.calls[0][0].success_url)
+      .toBe("https://www.getceeda.com/settings/billing?tenant=billing-fixture&checkout=success");
+    await request(app).post("/api/billing/portal").set("Origin", "https://getceeda.com").send({}).expect(200);
+    expect(state.stripe.billingPortal.sessions.create.mock.calls[0][0].return_url)
+      .toBe("https://getceeda.com/settings/billing?tenant=billing-fixture");
+  });
+  it("replaces old-domain checkout links only after safely expiring them", async () => {
+    vi.stubEnv("REPLIT_DEPLOYMENT", "1");
+    await request(app).post("/api/billing/checkout").set("Origin", "https://getceeda.com")
+      .send({ plan_key: "professional" }).expect(200);
+    const old = state.sessions[0];
+    old.success_url = "https://www.ceeda.me/settings/billing?tenant=billing-fixture&checkout=success";
+    await request(app).post("/api/billing/checkout").set("Origin", "https://getceeda.com")
+      .send({ plan_key: "professional" }).expect(200);
+    expect(state.stripe.checkout.sessions.expire).toHaveBeenCalledWith(old.id);
+    expect(old.status).toBe("expired");
+    expect(state.sessions.filter(s => s.status === "open")).toHaveLength(1);
+    expect(state.sessions[0].success_url).toContain("https://getceeda.com/");
+  });
   it("sends the configured monthly price to Checkout and only switches plans after a signed paid event", async () => {
     const checkout = await request(app).post("/api/billing/upgrade").send({ plan_key: "professional", interval: "monthly" });
     expect(checkout.status).toBe(200);

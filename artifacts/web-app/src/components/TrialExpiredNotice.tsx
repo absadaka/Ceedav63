@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { getSession } from "@/hooks/useAuth";
 import { getTenantSlug } from "@/lib/tenant";
 import { fetchWithAuth } from "@/lib/api";
+import { BillingRequestError, billingAccessError, retryBillingRequest } from "@/lib/billingStatus";
 
 const API = import.meta.env.BASE_URL.replace(/\/$/, "");
 const TENANT = getTenantSlug();
@@ -44,10 +45,12 @@ export function TrialExpiredBanner() {
     queryFn: async () => {
       const response = await fetchWithAuth(`${API}/api/settings?tenant=${TENANT}`);
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok || !payload.tenant) throw new Error(payload.error ?? "Unable to load your billing status.");
+      if (!response.ok || !payload.tenant) throw new BillingRequestError(response.status, payload.error ?? "Unable to load your billing status.");
       return payload;
     },
     staleTime: 60_000,
+    retry: retryBillingRequest,
+    refetchOnWindowFocus: query => !billingAccessError(query.state.error),
   });
   if (!isExpired(data?.tenant)) return null;
   const isOwner = getSession()?.role === "owner";
