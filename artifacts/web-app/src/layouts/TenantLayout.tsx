@@ -473,6 +473,8 @@ function TopBar({
 
 /* ─── Layout ─────────────────────────────────────────────────────────────── */
 
+import { WorkshopCategoryProvider } from "@/components/WorkshopCategoryProvider";
+
 interface TenantLayoutProps {
   children: React.ReactNode;
   tenantSlug?: string;
@@ -581,7 +583,9 @@ export default function TenantLayout({
         />
         <TrialExpiredBanner />
         <main className={cn("flex-1 overflow-y-auto", expressTheme && "express-theme")}>
-          <div className="max-w-[1440px] mx-auto p-6">{children}</div>
+          <WorkshopCategoryProvider slug={tenantSlug ?? user?.tenantSlug}>
+            <div className="max-w-[1440px] mx-auto p-6">{children}</div>
+          </WorkshopCategoryProvider>
         </main>
       </div>
 

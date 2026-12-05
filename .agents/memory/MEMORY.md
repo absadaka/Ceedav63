@@ -46,3 +46,4 @@
 - [General upload security](general-upload-security.md) — enforce limits before cloud writes; post-upload checks cannot prevent storage charges from oversized or unclaimed files.
 - [Workshop logo fit](workshop-logo-fit.md) — signup logos need a standard square output and editable fit; preserve the full brand image by default.
 - [Expired trial lockout](trial-expiry-lock.md) — unpaid ended trials are view-only plus Billing/Support; existing expired shops locked on publish by user choice.
+- [Workshop category policy](workshop-category-policy.md) — nine exact multi-select specialties in existing signup; preserve workshops and share selections throughout CEEDA.

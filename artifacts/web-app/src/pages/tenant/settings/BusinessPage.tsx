@@ -16,6 +16,7 @@ import WorkshopLogoPicker from "@/components/branding/WorkshopLogoPicker";
 import { uploadWorkshopLogo } from "@/lib/uploadWorkshopLogo";
 import { fetchWithAuth } from "@/lib/api";
 import { getSession } from "@/hooks/useAuth";
+import { useWorkshopCategoryContext } from "@/components/WorkshopCategoryProvider";
 const TENANT = getTenantSlug();
 const API = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -82,6 +83,7 @@ function Field({ label, required, hint, children }: {
 
 export default function BusinessPage() {
   const qc = useQueryClient();
+  const categories = useWorkshopCategoryContext();
   const [logoUploading, setLogoUploading] = useState(false);
   const { data, isLoading } = useQuery({
     queryKey: ["settings", TENANT],
@@ -215,6 +217,20 @@ export default function BusinessPage() {
           <p className="mt-3 text-xs text-muted-foreground">
             Logo changes save immediately. Other business details use Save changes.
           </p>
+        </Section>
+
+        <Section title="Workshop categories" description="Your workshop specialties, shared across CEEDA.">
+          {categories.isLoading ? <p className="text-sm text-muted-foreground">Loading categories…</p>
+            : categories.isError ? <p role="alert" className="text-sm text-destructive">Could not load workshop categories.</p>
+            : categories.data?.categories.length ? (
+              <div className="flex flex-wrap gap-2">
+                {categories.data.categories.map(category => (
+                  <span key={category.key} className="rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-sm">
+                    {category.label}
+                  </span>
+                ))}
+              </div>
+            ) : <p className="text-sm text-muted-foreground">No categories recorded for this workshop.</p>}
         </Section>
 
         {/* Identity */}

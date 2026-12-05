@@ -34,6 +34,12 @@ test("Settings edits existing logos, preserves branding on failure, persists cha
           id: "fixture", slug: "demo-workshop", name: "Logo workshop", plan: "fixture", status: "active",
           logo_url: sessionStorage.getItem("fixture_logo") || null,
         }, settings: {} };
+        else if (url.pathname === "/api/workshop/categories") result = {
+          tenant_id: "fixture", categories: [
+            { key: "general_auto_repair", label: "General Auto Repair" },
+            { key: "ev_hybrid_specialists", label: "EV & Hybrid Specialists" },
+          ],
+        };
         else if (url.pathname === "/api/storage/uploads/request-url") {
           if (window.__failPrepare) { status = 503; result = { error: "Could not prepare your logo upload." }; }
           else result = {
@@ -63,6 +69,8 @@ test("Settings edits existing logos, preserves branding on failure, persists cha
     await page.goto("http://localhost:80/settings/business?tenant=demo-workshop", { waitUntil: "networkidle0" });
     const edit = 'button[aria-label="Edit workshop logo"]';
     await page.waitForSelector(edit);
+    assert.equal(await page.evaluate(() => document.body.textContent.includes("General Auto Repair")
+      && document.body.textContent.includes("EV & Hybrid Specialists")), true);
     const original = await page.$eval(`${edit} img`, el => el.src);
     const nameInput = 'input[placeholder="Al-Rashidi Auto Services"]';
     await page.focus(nameInput);

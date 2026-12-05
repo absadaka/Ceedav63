@@ -961,6 +961,9 @@ importers:
       '@workspace/api-client-react':
         specifier: workspace:*
         version: link:../../lib/api-client-react
+      '@workspace/api-zod':
+        specifier: workspace:*
+        version: link:../../lib/api-zod
       astro:
         specifier: ^7.4.13
         version: 7.4.13(@astrojs/markdown-remark@7.3.5)(@types/node@25.3.5)(esbuild@0.28.2)(jiti@2.6.1)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.0)

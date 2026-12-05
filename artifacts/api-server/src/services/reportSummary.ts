@@ -20,7 +20,7 @@ function reportFacts(body: ReportBody, vehicle: string) {
   return lines.join("\n").slice(0, 12000);
 }
 
-export async function summarizeReport(body: ReportBody, vehicle: string) {
+export async function summarizeReport(body: ReportBody, vehicle: string, categories: readonly string[] = []) {
   if (!body.tasks.length && !body.parts.length && !body.findings.length) {
     throw Object.assign(new Error("Add tasks or parts before generating a summary."), { status: 400 });
   }
@@ -29,7 +29,10 @@ export async function summarizeReport(body: ReportBody, vehicle: string) {
     max_completion_tokens: 800,
     messages: [
       { role: "system", content: "You write the work summary for a vehicle job completion report shown to the customer. Write 2-4 short, plain sentences in an impersonal, professional voice about the job and the vehicle (for example \"The job was completed...\", \"The front brake pads were replaced...\"). Never use first person (I, we, my, our) and do not refer to the technician. Summarise the work done, anything incomplete and any recommendations. Use only the facts given; do not invent work, parts, prices or measurements. No headings, bullet points or greetings." },
-      { role: "user", content: reportFacts(body, vehicle) },
+      { role: "user", content: [
+        ...(categories.length ? [`Workshop specialities (background only, not evidence of work performed): ${categories.join(", ")}`] : []),
+        reportFacts(body, vehicle),
+      ].join("\n") },
     ],
   });
   const text = res.choices[0]?.message?.content?.replace(/\s*\n\s*/g, " ").trim();
@@ -38,9 +41,11 @@ export async function summarizeReport(body: ReportBody, vehicle: string) {
 }
 
 /** Drafts the customer-facing Express work summary from recorded work items only. */
-export async function summarizeExpressWork(items: { description: string; qty: string }[], vehicle: string, notes: string[]) {
+export async function summarizeExpressWork(items: { description: string; qty: string }[], vehicle: string, notes: string[], categories: readonly string[] = []) {
   if (!items.length) throw Object.assign(new Error("Add at least one service or part before writing the summary."), { status: 400 });
-  const facts = [`Vehicle: ${vehicle || "unknown"}`, "Services and parts:",
+  const facts = [
+    ...(categories.length ? [`Workshop specialities (background only, not evidence of work performed): ${categories.join(", ")}`] : []),
+    `Vehicle: ${vehicle || "unknown"}`, "Services and parts:",
     ...items.map(i => `- ${i.description} x${Number(i.qty)}`),
     ...(notes.length ? ["Workshop notes:", ...notes.map(n => `- ${n}`)] : [])].join("\n").slice(0, 12000);
   const res = await ai().chat.completions.create({

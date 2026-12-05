@@ -4,15 +4,16 @@ import request from "supertest";
 
 const fake = vi.hoisted(() => {
   type Row = Record<string, any>;
-  type State = { tenants: Row[]; users: Row[]; catalog: Row[] };
+  type State = { tenants: Row[]; users: Row[]; catalog: Row[]; categories: Row[] };
   const tables = {
     tenants: { key: "tenants", id: "id", slug: "slug" },
     users: { key: "users", id: "id", email: "email" },
     catalog: { key: "catalog" },
+    categories: { key: "categories" },
     plans: { key: "plans", plan_key: "plan_key" },
   };
   const state = {
-    saved: { tenants: [], users: [], catalog: [] } as State,
+    saved: { tenants: [], users: [], catalog: [], categories: [] } as State,
     fail: "" as string,
     committed: false,
     nextId: 0,
@@ -99,6 +100,7 @@ vi.mock("@workspace/db", () => ({
   usersTable: fake.tables.users,
   catalogItemsTable: fake.tables.catalog,
   planCatalogTable: fake.tables.plans,
+  tenantShopCategoriesTable: fake.tables.categories,
 }));
 vi.mock("drizzle-orm", () => ({
   eq: (column: string, value: unknown) => ({ column, value }),
@@ -129,7 +131,7 @@ const payload = () => ({
   plan: "custom-plan",
   services: [{ name: "Oil change", type: "labour", unit_price: "75.00" }],
 });
-const signup = (body = payload()) => request(app).post("/api/onboarding").send(body);
+const signup = (body: Record<string, any> = payload()) => request(app).post("/api/onboarding").send(body);
 let original: typeof fake.state.saved;
 
 beforeEach(() => {
@@ -138,6 +140,7 @@ beforeEach(() => {
     tenants: [{ id: "existing-shop", slug: "existing-shop", name: "Untouched" }],
     users: [{ id: "existing-owner", tenant_id: "existing-shop", email: "existing@example.test" }],
     catalog: [{ id: "existing-service", tenant_id: "existing-shop", name: "Untouched" }],
+    categories: [{ tenant_id: "existing-shop", category_key: "mobile_mechanics" }],
   };
   original = structuredClone(fake.state.saved);
   fake.state.fail = "";
@@ -153,6 +156,36 @@ beforeEach(() => {
 });
 
 describe("POST /api/onboarding atomic creation", () => {
+  it.each([
+    { categories: ["auto_mechanical"] },
+    { categories: ["general_auto_repair", "ev_hybrid_specialists", "mobile_mechanics"] },
+  ])("saves selected categories on the newly created tenant", async ({ categories }) => {
+    const body = payload();
+    const response = await signup({ ...body, shop: { name: body.shop.name, categories, country: "AE" } });
+    expect(response.status).toBe(201);
+    expect(fake.state.saved.categories.filter(row => row.tenant_id === response.body.tenantId)
+      .map(row => row.category_key)).toEqual(categories);
+    expect(fake.state.saved.categories[0]).toEqual(original.categories[0]);
+    expect(fake.state.saved.tenants).toHaveLength(2);
+  });
+
+  it.each([[], ["unknown"], ["auto_mechanical", "auto_mechanical"], "auto_mechanical", null].map(categories => ({ categories })))(
+    "rejects invalid category selections without creating anything", async ({ categories }) => {
+      const body = payload();
+      const response = await signup({ ...body, shop: { ...body.shop, categories } });
+      expect(response.status).toBe(400);
+      expect(fake.state.saved).toEqual(original);
+      expect(fake.transaction).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rolls back tenant creation if category persistence fails", async () => {
+    fake.state.fail = "categories";
+    expect((await signup()).status).toBe(500);
+    expect(fake.state.saved).toEqual(original);
+    expect(fake.notify).not.toHaveBeenCalled();
+  });
+
   it("commits tenant, owner and catalog before sending verification", async () => {
     const response = await signup();
     expect(response.status).toBe(201);

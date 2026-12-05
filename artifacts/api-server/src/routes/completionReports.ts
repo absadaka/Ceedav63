@@ -10,6 +10,7 @@ import { reserveEvidence, confirmEvidence, evidenceBytes, reportImages } from ".
 import { renderCompletionReportPdf } from "../services/completionReportPdf.js";
 import { sendEmail } from "../services/email.js";
 import { summarizeReport } from "../services/reportSummary.js";
+import { workshopCategoriesForTenant } from "../services/workshopCategories.js";
 
 const router=Router();
 const uuid=z.string().uuid();
@@ -98,7 +99,8 @@ router.post("/:id/summary",expensive,async(req:AuthRequest,res)=>{
     const {job,report}=await loadReport(tx,user,id);requireEdit(user,report,job);
     return String(report.context?.vehicle??"");
   });
-  res.json({summary:await summarizeReport(body,vehicle)});
+  const categories = await workshopCategoriesForTenant(user.tenantId);
+  res.json({summary:await summarizeReport(body,vehicle,categories.map(category => category.label))});
 });
 router.post("/:id/upload",expensive,async(req:AuthRequest,res)=>{
   const user=actor(req),id=uuid.parse(req.params.id);

@@ -1,10 +1,11 @@
 import { Router } from "express";
 import { scryptSync, randomBytes } from "crypto";
-import { db, tenantsTable, usersTable, catalogItemsTable, planCatalogTable } from "@workspace/db";
+import { db, tenantsTable, usersTable, catalogItemsTable, planCatalogTable, tenantShopCategoriesTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { sendEmailVerification } from "./auth.js";
 import { onboardingLimiter } from "../middleware/rateLimit.js";
 import { isUniqueViolation } from "../lib/seqInsert.js";
+import { parseSignupCategories } from "../services/workshopCategories.js";
 
 const router = Router();
 
@@ -36,7 +37,8 @@ interface OnboardingPayload {
   };
   shop: {
     name: string;
-    type: ShopType;
+    type?: ShopType;
+    categories?: unknown;
     phone?: string;
     address?: string;
     country: string;
@@ -104,8 +106,13 @@ router.post("/onboarding", onboardingLimiter, async (req, res) => {
   if (!owner?.name || !owner?.email || !owner?.password) {
     return res.status(400).json({ error: "owner.name, owner.email, and owner.password are required" });
   }
-  if (!shop?.name || !shop?.type) {
-    return res.status(400).json({ error: "shop.name and shop.type are required" });
+  if (!shop?.name) {
+    return res.status(400).json({ error: "shop.name is required" });
+  }
+  let categories;
+  try { categories = parseSignupCategories(shop); }
+  catch (error) {
+    return res.status(400).json({ error: error instanceof Error ? error.message : "Invalid workshop categories." });
   }
   if (owner.password.length < 8) {
     return res.status(400).json({ error: "Password must be at least 8 characters" });
@@ -161,6 +168,10 @@ router.post("/onboarding", onboardingLimiter, async (req, res) => {
         .returning();
 
       /* ── Create owner user ─────────────────────────────────────────── */
+      await tx.insert(tenantShopCategoriesTable).values(categories.map(category_key => ({
+        tenant_id: tenant.id, category_key,
+      })));
+
       const [user] = await tx
         .insert(usersTable)
         .values({
