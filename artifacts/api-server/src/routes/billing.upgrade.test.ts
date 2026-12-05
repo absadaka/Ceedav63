@@ -342,6 +342,7 @@ describe("owner checkout and signed payment webhook", () => {
   it.each(["monthly", "annual"])("uses a valid portal configuration for an existing subscription's %s upgrade", async interval => {
     state.tenant.stripe_subscription_status = "active";
     state.tenant.stripe_subscription_id = "sub_fixture";
+    state.subscription.items.data[0].price.id = "price_starter";
     const price = interval === "annual" ? "price_annual" : "price_monthly";
     const response = await request(app).post("/api/billing/upgrade").send({ plan_key: "professional", interval }).expect(200);
     expect(response.body.url).toBe("https://billing.stripe.com/fixture");
@@ -368,6 +369,57 @@ describe("owner checkout and signed payment webhook", () => {
     }));
     expect(state.stripe.checkout.sessions.create).not.toHaveBeenCalled();
     expect(state.stripe.subscriptions.list).not.toHaveBeenCalled();
+  });
+  it("refreshes an already-paid matching plan without creating a no-op portal session or charging again", async () => {
+    state.tenant.stripe_subscription_status = "active";
+    state.tenant.stripe_subscription_id = "sub_fixture";
+    const response = await request(app).post("/api/billing/upgrade").send({ plan_key: "professional" }).expect(200);
+    expect(response.body).toMatchObject({ unchanged: true, plan_active: true });
+    expect(response.body.message).toContain("already active");
+    expect(response.body.url).toBeUndefined();
+    expect(state.tenant.plan).toBe("professional");
+    expect(state.invalidate).toHaveBeenCalledWith("billing-fixture");
+    expect(state.stripe.billingPortal.configurations.create).not.toHaveBeenCalled();
+    expect(state.stripe.billingPortal.sessions.create).not.toHaveBeenCalled();
+    expect(state.stripe.checkout.sessions.create).not.toHaveBeenCalled();
+  });
+  it.each(["trialing", "past_due", "incomplete"])("does not unlock an already-selected %s subscription", async status => {
+    state.tenant.stripe_subscription_status = status;
+    state.tenant.stripe_subscription_id = "sub_fixture";
+    state.subscription.status = status;
+    const response = await request(app).post("/api/billing/upgrade").send({ plan_key: "professional" }).expect(200);
+    expect(response.body).toMatchObject({ unchanged: true, plan_active: false });
+    expect(response.body.message).toContain("Manage billing");
+    expect(state.tenant.plan).toBe("starter");
+    expect(state.stripe.billingPortal.sessions.create).not.toHaveBeenCalled();
+    expect(state.stripe.checkout.sessions.create).not.toHaveBeenCalled();
+  });
+  it.each(["unpaid", "different_price", "pending_update"])("does not mistake a %s invoice for an already-paid upgrade", async scenario => {
+    state.tenant.stripe_subscription_status = "active";
+    state.tenant.stripe_subscription_id = "sub_fixture";
+    if (scenario === "unpaid") state.invoice.status = "open";
+    if (scenario === "different_price") state.lines[0].pricing.price_details.price = "price_starter";
+    if (scenario === "pending_update") state.subscription.pending_update = {};
+    const response = await request(app).post("/api/billing/upgrade").send({ plan_key: "professional" }).expect(200);
+    expect(response.body).toMatchObject({ unchanged: true, plan_active: false });
+    expect(state.tenant.plan).toBe("starter");
+    expect(state.stripe.billingPortal.sessions.create).not.toHaveBeenCalled();
+  });
+  it("does not reconcile a subscription belonging to a different customer", async () => {
+    state.tenant.stripe_subscription_status = "active";
+    state.tenant.stripe_subscription_id = "sub_fixture";
+    state.subscription.customer = "cus_someone_else";
+    await request(app).post("/api/billing/upgrade").send({ plan_key: "professional" }).expect(409);
+    expect(state.values).toHaveLength(0);
+    expect(state.stripe.billingPortal.sessions.create).not.toHaveBeenCalled();
+  });
+  it("requires review rather than silently changing an existing subscription's quantity", async () => {
+    state.tenant.stripe_subscription_status = "active";
+    state.tenant.stripe_subscription_id = "sub_fixture";
+    state.subscription.items.data[0].quantity = 2;
+    await request(app).post("/api/billing/upgrade").send({ plan_key: "professional" }).expect(409);
+    expect(state.stripe.billingPortal.sessions.create).not.toHaveBeenCalled();
+    expect(state.values).toHaveLength(0);
   });
   it.each(["admin", "technician", "service_advisor"])("rejects %s before creating Checkout", async role => {
     state.role = role;

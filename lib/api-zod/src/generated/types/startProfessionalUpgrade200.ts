@@ -7,5 +7,8 @@
  */
 
 export type StartProfessionalUpgrade200 = {
-  url: string;
+  url?: string;
+  unchanged?: boolean;
+  plan_active?: boolean;
+  message?: string;
 };

@@ -46,7 +46,7 @@ try {
     throw Error(`Timed out: ${expression}\n${await evaluate("document.body.innerText.slice(0,2500)")}`);
   };
   const select = id => `document.querySelector('[data-testid="${id}"]')`;
-  let paid = false, settingsError = false, authError = false, settingsCalls = 0, upgradeRequest;
+  let paid = false, settingsError = false, authError = false, settingsCalls = 0, upgradeRequest, unchangedMode;
   const tenant = {
     id: "billing_fixture", slug: "billing-ui-test", name: "Billing UI fixture",
     plan: "starter", status: "trial", timezone: "Asia/Dubai",
@@ -83,7 +83,14 @@ try {
       responseCode = 503; body = { error: "Isolated usage unavailable" };
     } else if (url.pathname === "/api/billing/upgrade") {
       upgradeRequest = JSON.parse(request.postData);
-      body = { url: "https://checkout.stripe.com/c/pay/fixture" };
+      if (unchangedMode) {
+        paid = unchangedMode === "paid";
+        body = {
+          unchanged: true, plan_active: paid,
+          message: paid ? "This plan is already active. Your billing status has been refreshed; no new payment is needed."
+            : "This plan is already selected in Stripe, but the subscription is still in its trial. Use Manage billing to review your trial and payment details.",
+        };
+      } else body = { url: "https://checkout.stripe.com/c/pay/fixture" };
     } else if (url.pathname === "/api/billing/invoices") body = { invoices: [] };
     else if (url.pathname.endsWith("/public")) body = { tenant };
     await page("Fetch.fulfillRequest", {
@@ -143,6 +150,26 @@ try {
   assert.equal(settingsCalls, stoppedAt, "No settings polling or retries after HTTP 401");
   assert.equal(await evaluate(`!!${select("status-upgrade-pending")}`), false);
   assert.ok(await evaluate(`!!${select("error-billing-status")}`));
+  for (const mode of ["trial", "paid"]) {
+    settingsError = false; authError = false; paid = false; unchangedMode = mode;
+    await page("Page.navigate", { url: base });
+    await until(`${select("button-upgrade-professional")} && !${select("button-upgrade-professional")}.disabled`);
+    await evaluate(`${select("button-upgrade-professional")}.click()`);
+    await until(select("notice-upgrade"));
+    assert.equal(await evaluate("location.hostname"), "127.0.0.1");
+    assert.equal(await evaluate(`!!${select("error-upgrade")}`), false);
+    assert.equal(await evaluate(`!!${select("status-upgrade-pending")}`), false);
+    assert.equal(await evaluate("sessionStorage.getItem('ceeda_upgrade_pending:billing-ui-test')"), null);
+    assert.ok(await evaluate(`${select("notice-upgrade")}.textContent.includes(${JSON.stringify(mode === "paid" ? "already active" : "trial")})`));
+    if (mode === "paid") {
+      await until(`${select("text-current-plan")}?.textContent==='Professional plan'`);
+      await until(`${select("text-billing-status")}?.textContent==='Active'`);
+      await page("Page.navigate", { url: base });
+      await until(`${select("text-current-plan")}?.textContent==='Professional plan'`);
+    } else {
+      assert.ok(await evaluate(`${select("text-current-plan")}.textContent.includes('starter')`));
+    }
+  }
   console.log("PASS billing browser: expired trial, Upgrade → hosted checkout, untrusted redirect, server-confirmed Professional/Active, renewal, reload and explicit load failure.");
 } finally {
   socket?.close(); browser.kill("SIGTERM");

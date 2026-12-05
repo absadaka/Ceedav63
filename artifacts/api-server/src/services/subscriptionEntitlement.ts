@@ -60,4 +60,5 @@ export async function syncSubscriptionEntitlement(stripe: any, subscriptionId: s
     updated_at: new Date(),
   }).where(eq(tenantsTable.id, tenant.id));
   invalidateTenantSlug(tenant.slug);
+  return { paid, plan_key: paid && plan ? plan.plan_key : null, subscription_status: status };
 }
