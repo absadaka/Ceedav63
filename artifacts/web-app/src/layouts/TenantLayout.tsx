@@ -6,10 +6,12 @@ import { LifeBuoy } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
   LayoutDashboard, Users, CalendarCheck, FileText, Wrench, Receipt,
-  Settings, Bell, LogOut, ChevronDown, ChevronLeft, ChevronRight,
   UsersRound, Building2, ShieldCheck, Monitor, Laptop2,
   Menu, X, Search, Sun, Moon, ClipboardCheck, Zap, Star,
+  Settings, LogOut, ChevronDown, ChevronLeft, ChevronRight,
 } from "lucide-react";
+
+import { FeedbackNotifications } from "@/components/delivery/FeedbackNotifications";
 
 function useSidebarTheme() {
   const [dark, setDark] = useState(() =>
@@ -404,20 +406,8 @@ function TopBar({
         </Button>
 
         {/* Notifications */}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="w-8 h-8 relative text-muted-foreground"
-          aria-label={unread > 0 ? `${unread} new support ${unread === 1 ? "reply" : "replies"}` : "Notifications"}
-          onClick={() => navigate(`/settings/support${tenantSlug ? `?tenant=${tenantSlug}` : ""}`)}
-        >
-          <Bell className="w-[17px] h-[17px]" />
-          {unread > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-semibold flex items-center justify-center tabular-nums">
-              {unread > 99 ? "99+" : unread}
-            </span>
-          )}
-        </Button>
+        <FeedbackNotifications tenantSlug={tenantSlug} userId={user?.userId ?? user?.email}
+          manager={user?.role === "owner" || user?.role === "admin"} supportUnread={unread} />
 
         <SupportDialog open={supportOpen} onOpenChange={setSupportOpen} />
 

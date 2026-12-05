@@ -29,6 +29,50 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Owner or admin required }
         "500": { description: Feedback could not be loaded }
+  /settings/feedback-alerts:
+    patch:
+      operationId: updateFeedbackAlertSettings
+      summary: Configure workshop-only low experience alerts for new email feedback
+      parameters:
+        - { name: tenant, in: query, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FeedbackAlertSettings" }
+      responses:
+        "200": { description: Saved }
+        "400": { description: Invalid settings }
+        "403": { description: Workshop manager access required }
+  /delivery-feedback-alerts:
+    get:
+      operationId: listDeliveryFeedbackAlerts
+      summary: List unread low experience alerts for this workshop's managers
+      parameters:
+        - { name: tenant, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Unread count and newest 50 alerts
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeliveryFeedbackAlerts" }
+        "403": { description: Workshop manager access required }
+  /delivery-feedback-alerts/{id}/read:
+    patch:
+      operationId: readDeliveryFeedbackAlert
+      summary: Mark a workshop alert read for all workshop managers
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FeedbackAlertReadInput" }
+      responses:
+        "200": { description: Marked read }
+        "400": { description: Invalid alert ID }
+        "403": { description: Workshop manager access required }
+        "404": { description: Alert not found in this workshop }
   /delivery-feedback:
     get:
       operationId: getDeliveryFeedbackForm
@@ -1494,4 +1538,34 @@ components:
           type: string
       required:
         - status
+    FeedbackAlertSettings:
+      type: object
+      additionalProperties: false
+      required: [enabled, threshold]
+      properties:
+        enabled: { type: boolean }
+        threshold: { type: integer, minimum: 1, maximum: 5, default: 2 }
+    FeedbackAlertReadInput:
+      type: object
+      required: [tenant]
+      properties:
+        tenant: { type: string }
+    DeliveryFeedbackAlert:
+      type: object
+      required: [id, jobId, jobRef, jobType, rating, submittedAt]
+      properties:
+        id: { type: string, format: uuid }
+        jobId: { type: string, format: uuid }
+        jobRef: { type: string }
+        jobType: { type: string }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        submittedAt: { type: string, format: date-time }
+    DeliveryFeedbackAlerts:
+      type: object
+      required: [unread, alerts]
+      properties:
+        unread: { type: integer }
+        alerts:
+          type: array
+          items: { $ref: "#/components/schemas/DeliveryFeedbackAlert" }
 

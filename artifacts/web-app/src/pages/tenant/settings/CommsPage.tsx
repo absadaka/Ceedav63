@@ -60,6 +60,8 @@ export default function CommsPage() {
   });
 
   const [waEnabled, setWaEnabled] = useState(false);
+  const [feedbackEnabled, setFeedbackEnabled] = useState(false);
+  const [feedbackThreshold, setFeedbackThreshold] = useState("2");
 
   const [notifications, setNotifications] = useState({
     booking_confirmation_email: true,
@@ -95,6 +97,8 @@ export default function CommsPage() {
     }
     // Load per-event notification flags while exposing email and WhatsApp only.
     const n = s.notifications ?? {};
+    setFeedbackEnabled(n.feedback_alert?.enabled === true);
+    setFeedbackThreshold(String(n.feedback_alert?.threshold ?? 2));
     setNotifications((prev) => ({
       ...prev,
       booking_confirmation_email:    n.booking_confirmation?.email    ?? prev.booking_confirmation_email,
@@ -172,6 +176,26 @@ export default function CommsPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  const feedbackMutation = useMutation({
+    mutationFn: async () => {
+      const threshold = Number(feedbackThreshold);
+      if (!Number.isInteger(threshold) || threshold < 1 || threshold > 5) {
+        throw new Error("Choose a whole-number rating from 1 to 5.");
+      }
+      const r = await fetch(`${API}/api/settings/feedback-alerts?tenant=${TENANT}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: feedbackEnabled, threshold }),
+      });
+      const result = await r.json();
+      if (!r.ok) throw new Error(result.error ?? "Could not save feedback alert settings");
+    },
+    onSuccess: () => {
+      toast.success("Internal feedback alert settings saved");
+      void queryClient.invalidateQueries({ queryKey: ["settings", TENANT] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
   const saveAll = () => {
     commsMutation.mutate();
     waMutation.mutate();
@@ -202,7 +226,7 @@ export default function CommsPage() {
           <div>
             <h1 className="page-title">Communication setup</h1>
             <p className="text-sm text-muted-foreground mt-0.5">
-              Configure email and WhatsApp notifications for your customers.
+              Configure customer messages and private workshop feedback alerts.
             </p>
           </div>
           <Button
@@ -210,9 +234,40 @@ export default function CommsPage() {
             onClick={saveAll} disabled={isSaving}
           >
             <Save className="w-3.5 h-3.5" />
-            {isSaving ? "Saving…" : "Save changes"}
+            {isSaving ? "Saving…" : "Save customer messages"}
           </Button>
         </div>
+
+        <Section title="Internal feedback alerts" icon={Bell}
+          description="Private workshop alerts for Owners and Admins, not customer messages."
+          badge={<StatusBadge enabled={feedbackEnabled} />}>
+          <div className="flex items-start justify-between gap-6">
+            <div>
+              <Label htmlFor="feedback-alert-enabled">Alert on low post-delivery experience ratings</Label>
+              <p className="text-xs text-muted-foreground mt-1">
+                Disabled by default. New ratings submitted through the customer email feedback link can
+                appear in the notification bell, linked to the original job.
+              </p>
+            </div>
+            <Switch id="feedback-alert-enabled" checked={feedbackEnabled} onCheckedChange={setFeedbackEnabled}
+              disabled={feedbackMutation.isPending} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="feedback-alert-threshold">Alert when the rating is at or below</Label>
+            <Input id="feedback-alert-threshold" type="number" min={1} max={5} step={1}
+              className="w-24" value={feedbackThreshold} disabled={feedbackMutation.isPending}
+              onChange={e => setFeedbackThreshold(e.target.value)} />
+            <p className="text-xs text-muted-foreground">
+              1–5, inclusive. Applies only to new email feedback, not signed handover ratings or past feedback.
+              Each job alerts once. Read status is shared across workshop managers. No automatic customer
+              follow-up or CEEDA platform Slack messages are sent.
+            </p>
+          </div>
+          <Button size="sm" variant="outline" disabled={feedbackMutation.isPending || !data?.settings}
+            onClick={() => feedbackMutation.mutate()}>
+            {feedbackMutation.isPending ? "Saving…" : "Save internal alerts"}
+          </Button>
+        </Section>
 
         {/* Email */}
         <Section title="Email" description="Configure outbound email sender details." icon={Mail}>

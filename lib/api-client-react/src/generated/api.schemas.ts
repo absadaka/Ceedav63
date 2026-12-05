@@ -704,6 +704,37 @@ export interface HealthStatus {
   status: string;
 }
 
+export interface FeedbackAlertSettings {
+  enabled: boolean;
+  /**
+     * @minimum 1
+     * @maximum 5
+     */
+  threshold: number;
+}
+
+export interface FeedbackAlertReadInput {
+  tenant: string;
+}
+
+export interface DeliveryFeedbackAlert {
+  id: string;
+  jobId: string;
+  jobRef: string;
+  jobType: string;
+  /**
+     * @minimum 1
+     * @maximum 5
+     */
+  rating: number;
+  submittedAt: string;
+}
+
+export interface DeliveryFeedbackAlerts {
+  unread: number;
+  alerts: DeliveryFeedbackAlert[];
+}
+
 export type GetCustomerSatisfactionParams = {
 /**
  * Inclusive response date in UTC
@@ -717,6 +748,14 @@ to?: string;
  * @minimum 1
  */
 page?: number;
+};
+
+export type UpdateFeedbackAlertSettingsParams = {
+tenant: string;
+};
+
+export type ListDeliveryFeedbackAlertsParams = {
+tenant: string;
 };
 
 export type GetDeliveryFeedbackFormParams = {

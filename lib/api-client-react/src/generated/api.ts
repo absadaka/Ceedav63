@@ -47,6 +47,7 @@ import type {
   CreateJobCompletionReport201,
   CreateJobCompletionReportParams,
   CustomerSatisfaction,
+  DeliveryFeedbackAlerts,
   DeliveryFeedbackSubmission,
   DemoRequestInput,
   DemoRequestReceipt,
@@ -55,6 +56,8 @@ import type {
   DocumentMessageLog,
   DocumentSendInput,
   DocumentSendResult,
+  FeedbackAlertReadInput,
+  FeedbackAlertSettings,
   GetCheckInMediaParams,
   GetCompletionReport200,
   GetCompletionReportParams,
@@ -72,6 +75,7 @@ import type {
   JobComebackInput,
   JobDetailsUpdate,
   JobStageInput,
+  ListDeliveryFeedbackAlertsParams,
   ListWorkshopBookings200,
   ListWorkshopBookingsParams,
   ListWorkspaceJobs200,
@@ -100,6 +104,7 @@ import type {
   StorageUploadReservation,
   TeamMemberDetailsInput,
   TeamMemberDetailsResult,
+  UpdateFeedbackAlertSettingsParams,
   UpdateJobDetailsParams,
   UpdateJobStage200,
   UpdateJobStageParams,
@@ -220,6 +225,275 @@ export function useGetCustomerSatisfaction<TData = Awaited<ReturnType<typeof get
 
 
 
+
+export const getUpdateFeedbackAlertSettingsUrl = (params: UpdateFeedbackAlertSettingsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/settings/feedback-alerts?${stringifiedParams}` : `/api/settings/feedback-alerts`
+}
+
+/**
+ * @summary Configure workshop-only low experience alerts for new email feedback
+ */
+export const updateFeedbackAlertSettings = async (feedbackAlertSettings: FeedbackAlertSettings,
+    params: UpdateFeedbackAlertSettingsParams, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<void>(getUpdateFeedbackAlertSettingsUrl(params),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(feedbackAlertSettings)
+  }
+);}
+
+
+
+
+
+export const getUpdateFeedbackAlertSettingsMutationKey = () => ['updateFeedbackAlertSettings'] as const;
+
+export const getUpdateFeedbackAlertSettingsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateFeedbackAlertSettings>>, TError,UpdateFeedbackAlertSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateFeedbackAlertSettings>>, TError,UpdateFeedbackAlertSettingsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateFeedbackAlertSettingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateFeedbackAlertSettings>>, UpdateFeedbackAlertSettingsMutationVariables> = (props) => {
+          const {data,params} = props ?? {};
+
+          return  updateFeedbackAlertSettings(data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateFeedbackAlertSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateFeedbackAlertSettings>>>
+    export type UpdateFeedbackAlertSettingsMutationBody = BodyType<FeedbackAlertSettings>
+    export type UpdateFeedbackAlertSettingsMutationError = ErrorType<void>
+    export type UpdateFeedbackAlertSettingsMutationVariables = {data: BodyType<FeedbackAlertSettings>;params: UpdateFeedbackAlertSettingsParams}
+
+    /**
+ * @summary Configure workshop-only low experience alerts for new email feedback
+ */
+export const useUpdateFeedbackAlertSettings = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateFeedbackAlertSettings>>, TError,UpdateFeedbackAlertSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateFeedbackAlertSettings>>,
+        TError,
+        UpdateFeedbackAlertSettingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateFeedbackAlertSettingsMutationOptions(options));
+    }
+
+export const getListDeliveryFeedbackAlertsUrl = (params: ListDeliveryFeedbackAlertsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/delivery-feedback-alerts?${stringifiedParams}` : `/api/delivery-feedback-alerts`
+}
+
+/**
+ * @summary List unread low experience alerts for this workshop's managers
+ */
+export const listDeliveryFeedbackAlerts = async (params: ListDeliveryFeedbackAlertsParams, options?: Parameters<typeof customFetch>[1]): Promise<DeliveryFeedbackAlerts> => {
+
+  return customFetch<DeliveryFeedbackAlerts>(getListDeliveryFeedbackAlertsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListDeliveryFeedbackAlertsQueryKey = (params?: ListDeliveryFeedbackAlertsParams,) => {
+    return [
+    `/api/delivery-feedback-alerts`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListDeliveryFeedbackAlertsQueryOptions = <TData = Awaited<ReturnType<typeof listDeliveryFeedbackAlerts>>, TError = ErrorType<void>>(params: ListDeliveryFeedbackAlertsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listDeliveryFeedbackAlerts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListDeliveryFeedbackAlertsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listDeliveryFeedbackAlerts>>> = ({ signal }) => listDeliveryFeedbackAlerts(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listDeliveryFeedbackAlerts>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListDeliveryFeedbackAlertsQueryResult = NonNullable<Awaited<ReturnType<typeof listDeliveryFeedbackAlerts>>>
+export type ListDeliveryFeedbackAlertsQueryError = ErrorType<void>
+
+
+/**
+ * @summary List unread low experience alerts for this workshop's managers
+ */
+
+export function useListDeliveryFeedbackAlerts<TData = Awaited<ReturnType<typeof listDeliveryFeedbackAlerts>>, TError = ErrorType<void>>(
+ params: ListDeliveryFeedbackAlertsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listDeliveryFeedbackAlerts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListDeliveryFeedbackAlertsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReadDeliveryFeedbackAlertUrl = (id: string,) => {
+
+
+
+
+  return `/api/delivery-feedback-alerts/${id}/read`
+}
+
+/**
+ * @summary Mark a workshop alert read for all workshop managers
+ */
+export const readDeliveryFeedbackAlert = async (id: string,
+    feedbackAlertReadInput: FeedbackAlertReadInput, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<void>(getReadDeliveryFeedbackAlertUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(feedbackAlertReadInput)
+  }
+);}
+
+
+
+
+
+export const getReadDeliveryFeedbackAlertMutationKey = () => ['readDeliveryFeedbackAlert'] as const;
+
+export const getReadDeliveryFeedbackAlertMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readDeliveryFeedbackAlert>>, TError,ReadDeliveryFeedbackAlertMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof readDeliveryFeedbackAlert>>, TError,ReadDeliveryFeedbackAlertMutationVariables, TContext> => {
+
+const mutationKey = getReadDeliveryFeedbackAlertMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof readDeliveryFeedbackAlert>>, ReadDeliveryFeedbackAlertMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  readDeliveryFeedbackAlert(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReadDeliveryFeedbackAlertMutationResult = NonNullable<Awaited<ReturnType<typeof readDeliveryFeedbackAlert>>>
+    export type ReadDeliveryFeedbackAlertMutationBody = BodyType<FeedbackAlertReadInput>
+    export type ReadDeliveryFeedbackAlertMutationError = ErrorType<void>
+    export type ReadDeliveryFeedbackAlertMutationVariables = {id: string;data: BodyType<FeedbackAlertReadInput>}
+
+    /**
+ * @summary Mark a workshop alert read for all workshop managers
+ */
+export const useReadDeliveryFeedbackAlert = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readDeliveryFeedbackAlert>>, TError,ReadDeliveryFeedbackAlertMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof readDeliveryFeedbackAlert>>,
+        TError,
+        ReadDeliveryFeedbackAlertMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReadDeliveryFeedbackAlertMutationOptions(options));
+    }
 
 export const getGetDeliveryFeedbackFormUrl = (params: GetDeliveryFeedbackFormParams,) => {
   const normalizedParams = new URLSearchParams();

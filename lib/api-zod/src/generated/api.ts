@@ -48,6 +48,64 @@ export const GetCustomerSatisfactionResponse = zod.object({
 
 
 /**
+ * @summary Configure workshop-only low experience alerts for new email feedback
+ */
+export const UpdateFeedbackAlertSettingsQueryParams = zod.object({
+  "tenant": zod.coerce.string()
+})
+
+export const updateFeedbackAlertSettingsBodyThresholdDefault = 2;
+export const updateFeedbackAlertSettingsBodyThresholdMax = 5;
+
+
+
+export const UpdateFeedbackAlertSettingsBody = zod.object({
+  "enabled": zod.boolean(),
+  "threshold": zod.int().min(1).max(updateFeedbackAlertSettingsBodyThresholdMax).default(updateFeedbackAlertSettingsBodyThresholdDefault)
+})
+
+export const UpdateFeedbackAlertSettingsResponse = zod.unknown()
+
+
+/**
+ * @summary List unread low experience alerts for this workshop's managers
+ */
+export const ListDeliveryFeedbackAlertsQueryParams = zod.object({
+  "tenant": zod.coerce.string()
+})
+
+export const listDeliveryFeedbackAlertsResponseAlertsItemRatingMax = 5;
+
+
+
+export const ListDeliveryFeedbackAlertsResponse = zod.object({
+  "unread": zod.int(),
+  "alerts": zod.array(zod.object({
+  "id": zod.uuid(),
+  "jobId": zod.uuid(),
+  "jobRef": zod.string(),
+  "jobType": zod.string(),
+  "rating": zod.int().min(1).max(listDeliveryFeedbackAlertsResponseAlertsItemRatingMax),
+  "submittedAt": zod.date()
+}))
+})
+
+
+/**
+ * @summary Mark a workshop alert read for all workshop managers
+ */
+export const ReadDeliveryFeedbackAlertParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const ReadDeliveryFeedbackAlertBody = zod.object({
+  "tenant": zod.string()
+})
+
+export const ReadDeliveryFeedbackAlertResponse = zod.unknown()
+
+
+/**
  * @summary Open a signed delivery feedback form without submitting a rating
  */
 export const getDeliveryFeedbackFormQueryTokenMax = 1600;
