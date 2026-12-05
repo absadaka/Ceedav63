@@ -24,7 +24,7 @@ type Source = { file: File; url: string; img: HTMLImageElement; w: number; h: nu
 
 interface Props {
   value: string;
-  onChange: (file: File | null, preview: string) => void;
+  onChange: (file: File | null, preview: string) => void | Promise<void>;
   disabled?: boolean;
   shopName?: string;
 }
@@ -32,6 +32,7 @@ interface Props {
 function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
+    img.crossOrigin = "anonymous";
     img.onload = () => resolve(img);
     img.onerror = () => reject(new Error("decode"));
     img.src = url;
@@ -91,6 +92,7 @@ export default function WorkshopLogoPicker({ value, onChange, disabled, shopName
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [loadingSource, setLoadingSource] = useState(false);
 
   const savedRef = useRef(saved);
   savedRef.current = saved;
@@ -165,15 +167,45 @@ export default function WorkshopLogoPicker({ value, onChange, disabled, shopName
     }
   };
 
-  const editExisting = () => {
-    if (disabled || !saved) return;
-    discardDraft();
-    setDraft(saved.src);
-    setAdjust(saved.adjust);
-    setOpen(true);
+  const editExisting = async () => {
+    if (disabled || loadingSource || saving) return;
+    setError(null);
+    setLoadingSource(true);
+    try {
+      discardDraft();
+      if (saved) {
+        setDraft(saved.src);
+        setAdjust(saved.adjust);
+      } else {
+        // Persisted workshop logos must remain editable after navigation/reload.
+        const img = await loadImage(value);
+        if (!img.naturalWidth || !img.naturalHeight ||
+            img.naturalWidth > LOGO_MAX_DIMENSION || img.naturalHeight > LOGO_MAX_DIMENSION ||
+            img.naturalWidth * img.naturalHeight > LOGO_MAX_PIXELS) {
+          throw new Error("The saved logo cannot be edited. Please upload the original image.");
+        }
+        setDraft({
+          file: new File([], "workshop-logo.png", { type: "image/png" }),
+          url: value, img, w: img.naturalWidth, h: img.naturalHeight,
+        });
+        setAdjust({
+          ...DEFAULT_ADJUST,
+          // Standard outputs already include safe padding. Reopening them
+          // must not add another border on each edit after a page reload.
+          zoom: img.naturalWidth === LOGO_OUTPUT_SIZE && img.naturalHeight === LOGO_OUTPUT_SIZE
+            ? 1 / (1 - LOGO_SAFE_PADDING * 2) : 1,
+        });
+      }
+      setOpen(true);
+    } catch {
+      setError("Could not load the saved logo for editing. Please upload the original image.");
+    } finally {
+      setLoadingSource(false);
+    }
   };
 
   const closeEditor = () => {
+    if (saving || disabled) return;
     setOpen(false);
     discardDraft();
   };
@@ -189,26 +221,35 @@ export default function WorkshopLogoPicker({ value, onChange, disabled, shopName
       const preview = canvas.toDataURL("image/png");
       const base = draft.file.name.replace(/\.[^.]+$/, "") || "logo";
       const out = new File([blob], `${base}-512.png`, { type: "image/png" });
+      // Settings persists before committing this preview. A failed upload
+      // leaves the current saved branding intact and the draft available.
+      await onChange(out, preview);
       const prev = saved?.src.url;
       if (prev && prev !== draft.url) URL.revokeObjectURL(prev);
       setSaved({ src: draft, adjust });
       setDraft(null);
       setOpen(false);
       setError(null);
-      onChange(out, preview);
-    } catch {
-      setError("Could not generate the logo. Please try another image.");
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Could not save the logo. Please try again.");
     } finally {
       setSaving(false);
     }
   };
 
-  const remove = () => {
-    if (disabled) return;
-    if (saved) URL.revokeObjectURL(saved.src.url);
-    setSaved(null);
-    setError(null);
-    onChange(null, "");
+  const remove = async () => {
+    if (disabled || saving) return;
+    setSaving(true);
+    try {
+      await onChange(null, "");
+      if (saved) URL.revokeObjectURL(saved.src.url);
+      setSaved(null);
+      setError(null);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Could not remove the logo. Please retry.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const set = (k: keyof Adjust, v: number) => setAdjust((a) => ({ ...a, [k]: v }));
@@ -219,8 +260,8 @@ export default function WorkshopLogoPicker({ value, onChange, disabled, shopName
       <div className="flex items-start gap-4">
         <button
           type="button"
-          onClick={value && saved ? editExisting : pick}
-          disabled={disabled}
+          onClick={value ? editExisting : pick}
+          disabled={disabled || saving || loadingSource}
           aria-label={value ? "Edit workshop logo" : "Upload workshop logo"}
           className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-dashed border-input bg-muted/40 transition hover:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
         >
@@ -239,18 +280,18 @@ export default function WorkshopLogoPicker({ value, onChange, disabled, shopName
             transparent padding.
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" variant="outline" onClick={pick} disabled={disabled}>
+            <Button type="button" size="sm" variant="outline" onClick={pick} disabled={disabled || saving || loadingSource}>
               <ImagePlus className="mr-1.5 h-4 w-4" aria-hidden />
               {value ? "Change" : "Upload logo"}
             </Button>
-            {value && saved && (
-              <Button type="button" size="sm" variant="outline" onClick={editExisting} disabled={disabled}>
+            {value && (
+              <Button type="button" size="sm" variant="outline" onClick={editExisting} disabled={disabled || saving || loadingSource}>
                 <Pencil className="mr-1.5 h-4 w-4" aria-hidden />
                 Edit
               </Button>
             )}
             {value && (
-              <Button type="button" size="sm" variant="ghost" onClick={remove} disabled={disabled} className="text-destructive">
+              <Button type="button" size="sm" variant="ghost" onClick={remove} disabled={disabled || saving || loadingSource} className="text-destructive">
                 <Trash2 className="mr-1.5 h-4 w-4" aria-hidden />
                 Remove
               </Button>
@@ -308,11 +349,12 @@ export default function WorkshopLogoPicker({ value, onChange, disabled, shopName
             </div>
           )}
           <DialogFooter className="gap-2">
-            <Button type="button" variant="outline" onClick={closeEditor}>Cancel</Button>
-            <Button type="button" onClick={save} disabled={!draft || saving}>
+            <Button type="button" variant="outline" onClick={closeEditor} disabled={saving || disabled}>Cancel</Button>
+            <Button type="button" onClick={save} disabled={!draft || saving || disabled}>
               {saving ? "Saving..." : "Save logo"}
             </Button>
           </DialogFooter>
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         </DialogContent>
       </Dialog>
     </div>

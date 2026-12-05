@@ -1,7 +1,7 @@
 import { fetchWithAuth } from "./api";
 import { getSession } from "@/hooks/useAuth";
 
-/** Upload only after signup has established the new owner's authenticated session. */
+/** Shared by signup and Settings; requires the workshop owner's authenticated session. */
 export async function uploadWorkshopLogo(file: File, tenantSlug: string): Promise<string> {
   const tenant = encodeURIComponent(tenantSlug);
   const prepared = await fetchWithAuth(`/api/storage/uploads/request-url?tenant=${tenant}`, {
@@ -31,7 +31,7 @@ export async function uploadWorkshopLogo(file: File, tenantSlug: string): Promis
   const session = getSession();
   if (session?.tenantSlug === tenantSlug) {
     localStorage.setItem("ceeda_session", JSON.stringify({ ...session, tenantLogoUrl: result.logo_url }));
-    window.dispatchEvent(new Event("ceeda:auth-changed"));
+    window.dispatchEvent(new Event("ceeda:branding-changed"));
   }
   return result.logo_url;
 }

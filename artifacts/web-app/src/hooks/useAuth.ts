@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useState } from "react";
 import type { UserRole } from "@/lib/auth";
 import { canAccess, type ModuleKey } from "@/lib/permissions";
 
@@ -30,7 +30,18 @@ export function getSession(): SessionData | null {
 }
 
 export function useAuth() {
-  const session = useMemo(() => getSession(), []);
+  const [session, setSession] = useState(getSession);
+  useEffect(() => {
+    const refresh = () => setSession(getSession());
+    window.addEventListener("ceeda:auth-changed", refresh);
+    window.addEventListener("ceeda:branding-changed", refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      window.removeEventListener("ceeda:auth-changed", refresh);
+      window.removeEventListener("ceeda:branding-changed", refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, []);
 
   const can = (module: ModuleKey) => canAccess(session?.role, module);
   const hasRole = (...roles: UserRole[]) => !!session && roles.includes(session.role);

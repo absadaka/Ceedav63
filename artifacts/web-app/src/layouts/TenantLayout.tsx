@@ -319,7 +319,7 @@ function TopBar({
   const [, navigate] = useLocation();
   const shopName = tenantName ?? user?.tenantName ?? "My Workshop";
   const shopInitials = initials(shopName);
-  const logoUrl = tenantLogoUrl ?? user?.tenantLogoUrl;
+  const logoUrl = user ? user.tenantLogoUrl : tenantLogoUrl;
   const userName = user?.name ?? "User";
   const userEmail = user?.email ?? "";
   const userInitials = initials(userName);
