@@ -5,7 +5,7 @@ import { authService } from "@/lib/auth";
 import {
   ArrowRight, ArrowLeft, CheckCircle2, Building2, User, Mail, Lock,
   Eye, EyeOff, Wrench, Globe, Phone, MapPin, Users, Zap, Car,
-  Sparkles, CircleDot, Plus, Trash2, Clock, DollarSign, Upload,
+  Sparkles, CircleDot, Plus, Trash2, Clock, DollarSign,
   X, ChevronDown,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -14,6 +14,8 @@ import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { trackEvent, identifyUser } from "@/lib/analytics";
+import WorkshopLogoPicker from "@/components/branding/WorkshopLogoPicker";
+import { uploadWorkshopLogo } from "@/lib/uploadWorkshopLogo";
 
 /* ─── Constants ─────────────────────────────────────────────────────────── */
 
@@ -764,7 +766,7 @@ function Step5Services({
 /* ─── Step 6 — Launch ───────────────────────────────────────────────────── */
 
 function Step6Launch({
-  onBack, onSubmit, plan, setPlan, logoPreview, setLogoFile, setLogoPreview, loading, shopName, plans,
+  onBack, onSubmit, plan, setPlan, logoPreview, setLogoFile, setLogoPreview, loading, shopName, plans, created, launchError,
 }: {
   onBack: () => void; onSubmit: () => void;
   plan: string; setPlan: (v: string) => void;
@@ -772,63 +774,36 @@ function Step6Launch({
   setLogoPreview: (v: string) => void;
   loading: boolean; shopName: string;
   plans: ApiPlan[];
+  created: boolean;
+  launchError: string;
 }) {
-  const fileRef = useRef<HTMLInputElement>(null);
   const [agreed, setAgreed] = useState(false);
-
-  const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > 2 * 1024 * 1024) { toast.error("Logo must be under 2 MB"); return; }
-    setLogoFile(file);
-    const reader = new FileReader();
-    reader.onload = (ev) => setLogoPreview(ev.target?.result as string ?? "");
-    reader.readAsDataURL(file);
-  };
-
-  const initials = shopName.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "WS";
 
   return (
     <>
       <WizardTopBar
         step={6} onBack={onBack} submitFormId="step6-form"
-        submitLabel="Launch workshop" loading={loading} disabled={!agreed}
+        submitLabel={created ? "Finish setup" : "Launch workshop"} loading={loading} disabled={!agreed}
         disabledHint="Accept the Terms below to launch"
       />
       <form id="step6-form" onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>
         <StepHeader title="Branding & plan" desc="Add your logo and choose a plan to launch your workshop." />
+        {launchError && (
+          <div role="alert" className="mb-5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            {created && <p className="font-medium mb-1">Your workshop has been created. No need to sign up again.</p>}
+            <p>{launchError}</p>
+            {created && <p className="mt-1">Select Finish setup to retry, or remove the logo to continue without it.</p>}
+          </div>
+        )}
 
         {/* Logo */}
         <div className="mb-6">
-          <label className="text-sm font-medium text-gray-700 block mb-2">Workshop logo</label>
-          <div className="flex items-center gap-4">
-            <button
-              type="button"
-              className="w-16 h-16 rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 flex items-center justify-center cursor-pointer hover:border-primary/50 transition-all overflow-hidden shrink-0"
-              onClick={() => fileRef.current?.click()}
-              aria-label={logoPreview ? "Change workshop logo" : "Upload workshop logo"}
-            >
-              {logoPreview
-                ? <img src={logoPreview} alt="Logo preview" className="w-full h-full object-cover" />
-                : <span className="text-lg font-bold text-primary" aria-hidden="true">{initials}</span>
-              }
-            </button>
-            <div>
-              <button type="button" onClick={() => fileRef.current?.click()}
-                className="text-sm text-primary font-medium flex items-center gap-1.5 hover:underline">
-                <Upload className="w-4 h-4" />{logoPreview ? "Change logo" : "Upload logo"}
-              </button>
-              <p className="text-xs text-gray-400 mt-0.5">PNG, JPG, SVG — max 2 MB</p>
-              {logoPreview && (
-                <button type="button"
-                  onClick={() => { setLogoFile(null); setLogoPreview(""); if (fileRef.current) fileRef.current.value = ""; }}
-                  className="text-xs text-red-400 flex items-center gap-1 mt-0.5 hover:underline">
-                  <X className="w-3 h-3" /> Remove
-                </button>
-              )}
-            </div>
-            <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleLogoChange} />
-          </div>
+          <WorkshopLogoPicker
+            value={logoPreview}
+            onChange={(file, preview) => { setLogoFile(file); setLogoPreview(preview); }}
+            disabled={loading}
+            shopName={shopName}
+          />
         </div>
 
         {/* Plan */}
@@ -838,7 +813,7 @@ function Step6Launch({
             const priceLabel = p.monthly_price !== null ? "Free trial" : "Custom";
             const priceNote  = p.monthly_price !== null ? `then $${p.monthly_price}/mo` : "contact sales";
             return (
-              <button key={p.plan_key} type="button" onClick={() => setPlan(p.plan_key)} aria-pressed={plan === p.plan_key}
+              <button key={p.plan_key} type="button" disabled={created || loading} onClick={() => setPlan(p.plan_key)} aria-pressed={plan === p.plan_key}
                 className={cn(
                   "w-full text-left p-4 rounded-xl border-2 transition-all",
                   plan === p.plan_key ? "border-primary bg-primary/5" : "border-gray-200 bg-white hover:bg-gray-50",
@@ -1035,6 +1010,9 @@ export default function RegisterPage() {
   const [logoFile, setLogoFile]       = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState("");
   const [submitting, setSubmitting]   = useState(false);
+  const [createdShop, setCreatedShop] = useState<{ slug: string; redirectTo?: string } | null>(null);
+  const [launchError, setLaunchError] = useState("");
+  const submitLock = useRef(false);
 
   useEffect(() => {
     if (plans.length > 0 && !plan) {
@@ -1055,63 +1033,64 @@ export default function RegisterPage() {
   }, []);
 
   const handleSubmit = async () => {
+    if (submitLock.current) return;
+    submitLock.current = true;
     setSubmitting(true);
+    setLaunchError("");
     try {
-      let logoBase64: string | undefined;
-      if (logoFile) {
-        logoBase64 = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = (e) => resolve(e.target?.result as string ?? "");
-          reader.onerror = reject;
-          reader.readAsDataURL(logoFile);
+      let data = createdShop;
+      if (!data) {
+        const payload = {
+          owner: { name, email, password },
+          shop: { name: shopName, type: shopType, phone, address, country, technicians, workers },
+          locale: { currency, timezone, locale },
+          services: services.filter((s) => s.enabled).map((s) => ({
+            name: s.name, type: s.type,
+            unit_price: parseFloat(s.unit_price).toFixed(2),
+            duration_min: s.duration_min, sku: s.sku,
+          })),
+          plan,
+        };
+
+        const res = await fetch("/api/onboarding", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+
+        const response = await res.json();
+        if (!res.ok) throw new Error(response.error ?? "Could not create your workshop.");
+        if (typeof response.slug !== "string") throw new Error("The server did not return your workshop details.");
+        data = { slug: response.slug, redirectTo: response.redirectTo };
+        setCreatedShop(data);
+
+        /* Conversion! Identify the new user and record the launch */
+        identifyUser(email, { name, tenant_slug: data.slug, role: "owner" });
+        trackEvent("workshop_launched", {
+          plan_key: plan,
+          shop_type: shopType,
+          country,
+          tenant_slug: data.slug,
+          services_count: services.filter((s) => s.enabled).length,
         });
       }
 
-      const payload = {
-        owner: { name, email, password },
-        shop: { name: shopName, type: shopType, phone, address, country, technicians, workers },
-        locale: { currency, timezone, locale },
-        services: services.filter((s) => s.enabled).map((s) => ({
-          name: s.name, type: s.type,
-          unit_price: parseFloat(s.unit_price).toFixed(2),
-          duration_min: s.duration_min, sku: s.sku,
-        })),
-        plan, logo_base64: logoBase64,
-      };
-
-      const res = await fetch("/api/onboarding", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      const data = await res.json();
-      if (!res.ok) { toast.error(data.error ?? "Something went wrong."); return; }
-
-      /* Conversion! Identify the new user and record the launch */
-      identifyUser(email, { name, tenant_slug: data.slug, role: "owner" });
-      trackEvent("workshop_launched", {
-        plan_key: plan,
-        shop_type: shopType,
-        country,
-        tenant_slug: data.slug,
-        services_count: services.filter((s) => s.enabled).length,
-      });
-
-      /* Sign in with the newly created account so session is written */
-      try {
-        await authService.signIn(email, password, data.slug);
-      } catch {
-        /* Sign-in failure is non-fatal — show success screen anyway */
-      }
+      // Logo bytes never enter the onboarding JSON. The existing bounded
+      // upload flow requires the newly created owner's authenticated session.
+      await authService.signIn(email, password, data.slug);
+      if (logoFile) await uploadWorkshopLogo(logoFile, data.slug);
 
       setResultSlug(data.slug);
       setSuccess(true);
-      setTimeout(() => { window.location.href = data.redirectTo ?? "/dashboard"; }, 5000);
-    } catch {
-      toast.error("Connection error. Please check your internet and try again.");
+      const redirectTo = data.redirectTo ?? "/dashboard";
+      setTimeout(() => { window.location.href = redirectTo; }, 5000);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Connection error. Please try again.";
+      setLaunchError(message);
+      toast.error(message);
     } finally {
       setSubmitting(false);
+      submitLock.current = false;
     }
   };
 
@@ -1167,16 +1146,17 @@ export default function RegisterPage() {
             currency={currency}
           />
         )}
-        {step === 6 && (
+        <div hidden={step !== 6}>
           <Step6Launch
-            onBack={() => setStep(5)} onSubmit={handleSubmit}
+            onBack={() => createdShop ? toast.info("Your workshop is created. Finish setup here to continue.") : setStep(5)} onSubmit={handleSubmit}
             plan={plan} setPlan={selectPlan}
             logoPreview={logoPreview}
             setLogoFile={setLogoFile} setLogoPreview={setLogoPreview}
             loading={submitting} shopName={shopName}
             plans={plans}
+            created={!!createdShop} launchError={launchError}
           />
-        )}
+        </div>
 
         <p className="text-xs text-gray-300 text-center mt-8">
           By continuing you agree to our{" "}
