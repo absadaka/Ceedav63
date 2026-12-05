@@ -114,7 +114,12 @@ beforeEach(() => {
     },
     prices: { retrieve: vi.fn(async () => ({ product: "prod_fixture" })) },
     billingPortal: {
-      configurations: { create: vi.fn(async () => ({ id: "bpc_fixture" })) },
+      configurations: { create: vi.fn(async (params: any) => {
+        if (params.features?.subscription_update?.enabled && !params.features?.payment_method_update?.enabled) {
+          throw new Error("Cannot enable subscription updates while payment method update is disabled.");
+        }
+        return { id: "bpc_fixture" };
+      }) },
       sessions: { create: vi.fn(async () => ({ url: "https://billing.stripe.com/fixture" })) },
     },
     invoices: { retrieve: vi.fn(async () => state.invoice), listLineItems: vi.fn(async () => ({ data: state.lines })) },
@@ -334,16 +339,30 @@ describe("owner checkout and signed payment webhook", () => {
     await request(app).post("/api/billing/checkout").send({ plan_key: "professional", interval: "annual" }).expect(502);
     expect(state.stripe.checkout.sessions.create).toHaveBeenCalledOnce();
   });
-  it("uses the existing subscription's portal confirmation for an upgrade", async () => {
+  it.each(["monthly", "annual"])("uses a valid portal configuration for an existing subscription's %s upgrade", async interval => {
     state.tenant.stripe_subscription_status = "active";
     state.tenant.stripe_subscription_id = "sub_fixture";
-    await request(app).post("/api/billing/upgrade").send({ plan_key: "professional" }).expect(200);
+    const price = interval === "annual" ? "price_annual" : "price_monthly";
+    const response = await request(app).post("/api/billing/upgrade").send({ plan_key: "professional", interval }).expect(200);
+    expect(response.body.url).toBe("https://billing.stripe.com/fixture");
+    expect(state.stripe.billingPortal.configurations.create).toHaveBeenCalledWith({
+      features: {
+        payment_method_update: { enabled: true },
+        subscription_update: {
+          enabled: true,
+          default_allowed_updates: ["price"],
+          proration_behavior: "always_invoice",
+          products: [{ product: "prod_fixture", prices: [price] }],
+        },
+      },
+    }, { idempotencyKey: `ceeda-upgrade-confirm-with-payment-method-${price}` });
     expect(state.stripe.billingPortal.sessions.create).toHaveBeenCalledWith(expect.objectContaining({
       customer: "cus_fixture",
+      configuration: "bpc_fixture",
       flow_data: expect.objectContaining({
         type: "subscription_update_confirm",
         subscription_update_confirm: {
-          subscription: "sub_fixture", items: [{ id: "si_fixture", price: "price_monthly", quantity: 1 }],
+          subscription: "sub_fixture", items: [{ id: "si_fixture", price, quantity: 1 }],
         },
       }),
     }));
