@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import healthRouter      from "./health";
 import onboardingRouter  from "./onboarding";
+import workshopCategoriesRouter from "./workshopCategories.js";
 import dashboardRouter   from "./dashboard";
 import clientsRouter     from "./clients";
 import vehiclesRouter    from "./vehicles";
@@ -20,6 +21,9 @@ import { expressHistoryReadOnly } from "../middleware/expressHistory.js";
 
 const router: IRouter = Router();
 router.use(expressHistoryReadOnly);
+// Non-sensitive workshop context is available to every authenticated role,
+// including technicians, without granting access to manager settings.
+router.use(workshopCategoriesRouter);
 router.use("/job-reports", completionReportsRouter);
 router.use((req: any, res, next) => {
   if (req.user?.role !== "technician") { next(); return; }

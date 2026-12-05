@@ -24,7 +24,7 @@ type Source = { file: File; url: string; img: HTMLImageElement; w: number; h: nu
 
 interface Props {
   value: string;
-  onChange: (file: File | null, preview: string) => void | Promise<void>;
+  onChange: (file: File | null, preview: string) => string | void | Promise<string | void>;
   disabled?: boolean;
   shopName?: string;
 }
@@ -85,7 +85,7 @@ export default function WorkshopLogoPicker({ value, onChange, disabled, shopName
   const inputRef = useRef<HTMLInputElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // committed original + adjustments (retained for re-editing)
-  const [saved, setSaved] = useState<{ src: Source; adjust: Adjust } | null>(null);
+  const [saved, setSaved] = useState<{ src: Source; adjust: Adjust; value: string } | null>(null);
   // draft being edited
   const [draft, setDraft] = useState<Source | null>(null);
   const [adjust, setAdjust] = useState<Adjust>(DEFAULT_ADJUST);
@@ -125,7 +125,7 @@ export default function WorkshopLogoPicker({ value, onChange, disabled, shopName
   }, []);
 
   const pick = () => {
-    if (disabled) return;
+    if (disabled || saving || loadingSource) return;
     inputRef.current?.click();
   };
 
@@ -173,7 +173,7 @@ export default function WorkshopLogoPicker({ value, onChange, disabled, shopName
     setLoadingSource(true);
     try {
       discardDraft();
-      if (saved) {
+      if (saved && saved.value === value) {
         setDraft(saved.src);
         setAdjust(saved.adjust);
       } else {
@@ -211,7 +211,7 @@ export default function WorkshopLogoPicker({ value, onChange, disabled, shopName
   };
 
   const save = async () => {
-    if (!draft) return;
+    if (!draft || saving || disabled) return;
     setSaving(true);
     try {
       const canvas = document.createElement("canvas");
@@ -223,10 +223,10 @@ export default function WorkshopLogoPicker({ value, onChange, disabled, shopName
       const out = new File([blob], `${base}-512.png`, { type: "image/png" });
       // Settings persists before committing this preview. A failed upload
       // leaves the current saved branding intact and the draft available.
-      await onChange(out, preview);
+      const committedValue = await onChange(out, preview);
       const prev = saved?.src.url;
       if (prev && prev !== draft.url) URL.revokeObjectURL(prev);
-      setSaved({ src: draft, adjust });
+      setSaved({ src: draft, adjust, value: committedValue ?? preview });
       setDraft(null);
       setOpen(false);
       setError(null);
@@ -307,7 +307,7 @@ export default function WorkshopLogoPicker({ value, onChange, disabled, shopName
         accept={ACCEPTED.join(",")}
         className="hidden"
         onChange={onFile}
-        disabled={disabled}
+        disabled={disabled || saving || loadingSource}
       />
       {error && (
         <p role="alert" className="flex items-start gap-1.5 text-xs text-destructive">
@@ -326,7 +326,7 @@ export default function WorkshopLogoPicker({ value, onChange, disabled, shopName
             </DialogDescription>
           </DialogHeader>
           {draft && (
-            <div className="space-y-4">
+            <fieldset disabled={saving || disabled} className="space-y-4">
               <div className="mx-auto aspect-square w-full max-w-[300px] overflow-hidden rounded-lg border">
                 <canvas ref={canvasRef} className="h-full w-full" role="img" aria-label="Logo preview" />
               </div>
@@ -346,7 +346,7 @@ export default function WorkshopLogoPicker({ value, onChange, disabled, shopName
                   Reset / Fit
                 </Button>
               </div>
-            </div>
+            </fieldset>
           )}
           <DialogFooter className="gap-2">
             <Button type="button" variant="outline" onClick={closeEditor} disabled={saving || disabled}>Cancel</Button>

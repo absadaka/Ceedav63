@@ -248,17 +248,25 @@ pnpm --filter @workspace/db run studio     # Open Drizzle Studio
 ```json
 {
   "owner": { "name": "...", "email": "...", "password": "..." },
-  "shop": { "name": "...", "type": "auto_mechanical|body_fixing|tires|electrical_battery|auto_care", "phone": "...", "address": "...", "country": "AE", "technicians": 3, "workers": 6 },
+  "shop": { "name": "...", "categories": ["auto_mechanical", "ev_hybrid_specialists"], "phone": "...", "address": "...", "country": "AE", "technicians": 3, "workers": 6 },
   "locale": { "currency": "AED", "timezone": "Asia/Dubai", "locale": "en" },
   "services": [{ "name": "...", "type": "labour", "unit_price": "150.00", "duration_min": 45 }],
-  "plan": "starter|professional|enterprise",
-  "logo_base64": "data:image/png;base64,..."
+  "plan": "professional"
 }
 ```
 
 **Returns**: `{ success: true, slug: "shop-name", tenantId: "uuid", userId: "uuid", redirectTo: "/dashboard" }`
 
-**Operations**: generates unique slug → creates tenant → hashes password (scryptSync) → creates owner user → seeds catalog items
+**Operations**: validates categories → hashes password → transactionally creates tenant, category relationships, owner and catalog items → sends verification after commit. Legacy single `shop.type` values remain accepted for older clients. Plan keys come from `plan_catalog`, not a hard-coded list.
+
+### Workshop category context
+
+- The existing signup category step supports nine predefined specialties with multiple selection, icons and no photos.
+- `tenant_shop_categories` stores one relationship per tenant/category with a composite primary key. Existing tenant fields are not rewritten; installations with known legacy single-category columns are backfilled without deleting those fields.
+- `GET /api/workshop/categories?tenant=<slug>` is authenticated and scoped to verified workshop membership, available to all tenant roles.
+- `WorkshopCategoryProvider` supplies shared metadata to every tenant workspace page (catalogues, bookings, check-in, Job Cards, quotations, invoices and inventory). Business settings displays the saved selections; AI work summaries receive categories as background, never as evidence of work performed.
+- Apply only the additive category migration to development with `pnpm --filter @workspace/db exec tsx ../../scripts/migrate-workshop-categories.ts`. The helper refuses production. External Supabase production requires separately authorized application of `lib/db/migrations/0019_workshop_categories.sql` **before publishing**; Publish does not perform this migration.
+- Focused verification: `workshopCategories.integration.ts` covers real signup, login persistence and tenant isolation; `workshopCategoriesMigration.integration.ts` tests legacy migration in a rolled-back scratch schema. Both refuse production and use synthetic fixtures only.
 
 ## Dashboard API
 

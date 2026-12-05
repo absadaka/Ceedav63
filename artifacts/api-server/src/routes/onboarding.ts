@@ -1,9 +1,11 @@
 import { Router } from "express";
 import { scryptSync, randomBytes } from "crypto";
-import { db, tenantsTable, usersTable, catalogItemsTable, planCatalogTable } from "@workspace/db";
+import { db, tenantsTable, usersTable, catalogItemsTable, planCatalogTable, tenantShopCategoriesTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { sendEmailVerification } from "./auth.js";
 import { onboardingLimiter } from "../middleware/rateLimit.js";
+import { isUniqueViolation } from "../lib/seqInsert.js";
+import { parseSignupCategories } from "../services/workshopCategories.js";
 
 const router = Router();
 
@@ -35,7 +37,8 @@ interface OnboardingPayload {
   };
   shop: {
     name: string;
-    type: ShopType;
+    type?: ShopType;
+    categories?: unknown;
     phone?: string;
     address?: string;
     country: string;
@@ -68,12 +71,12 @@ function slugify(name: string): string {
     .slice(0, 48);
 }
 
-async function uniqueSlug(base: string): Promise<string> {
+async function uniqueSlug(base: string, tx: Parameters<Parameters<typeof db.transaction>[0]>[0]): Promise<string> {
   let slug = slugify(base) || "workshop";
   let attempt = 0;
   while (true) {
     const candidate = attempt === 0 ? slug : `${slug}-${attempt}`;
-    const existing = await db
+    const existing = await tx
       .select({ id: tenantsTable.id })
       .from(tenantsTable)
       .where(eq(tenantsTable.slug, candidate))
@@ -103,8 +106,13 @@ router.post("/onboarding", onboardingLimiter, async (req, res) => {
   if (!owner?.name || !owner?.email || !owner?.password) {
     return res.status(400).json({ error: "owner.name, owner.email, and owner.password are required" });
   }
-  if (!shop?.name || !shop?.type) {
-    return res.status(400).json({ error: "shop.name and shop.type are required" });
+  if (!shop?.name) {
+    return res.status(400).json({ error: "shop.name is required" });
+  }
+  let categories;
+  try { categories = parseSignupCategories(shop); }
+  catch (error) {
+    return res.status(400).json({ error: error instanceof Error ? error.message : "Invalid workshop categories." });
   }
   if (owner.password.length < 8) {
     return res.status(400).json({ error: "Password must be at least 8 characters" });
@@ -133,65 +141,90 @@ router.post("/onboarding", onboardingLimiter, async (req, res) => {
   }
   const planKey = catalogPlan.plan_key;
 
-  /* ── Generate unique slug ──────────────────────────────────────────── */
-  const slug = await uniqueSlug(shop.name);
-
-  /* ── Create tenant ─────────────────────────────────────────────────── */
-  const [tenant] = await db
-    .insert(tenantsTable)
-    .values({
-      slug,
-      name: shop.name,
-      plan: planKey,
-      status: "trial",
-      timezone: locale?.timezone ?? "Asia/Dubai",
-      currency: locale?.currency ?? "AED",
-      locale: locale?.locale ?? "en",
-      country: shop.country ?? "AE",
-      phone: shop.phone,
-      email: owner.email.toLowerCase().trim(),
-      address: shop.address,
-      trial_ends_at: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
-    })
-    .returning();
-
-  /* ── Create owner user ─────────────────────────────────────────────── */
+  // Hash before opening the transaction so CPU work doesn't hold a connection.
   const passwordHash = hashPassword(owner.password);
+  let created: { tenant: typeof tenantsTable.$inferSelect; user: typeof usersTable.$inferSelect };
+  try {
+    created = await db.transaction(async (tx) => {
+      const slug = await uniqueSlug(shop.name, tx);
 
-  const [user] = await db
-    .insert(usersTable)
-    .values({
-      tenant_id: tenant.id,
-      email: owner.email.toLowerCase().trim(),
-      name: owner.name.trim(),
-      role: "owner",
-      password_hash: passwordHash,
-      is_active: true,
-      email_verified: false,
-    })
-    .returning();
+      /* ── Create tenant ─────────────────────────────────────────────── */
+      const [tenant] = await tx
+        .insert(tenantsTable)
+        .values({
+          slug,
+          name: shop.name,
+          plan: planKey,
+          status: "trial",
+          timezone: locale?.timezone ?? "Asia/Dubai",
+          currency: locale?.currency ?? "AED",
+          locale: locale?.locale ?? "en",
+          country: shop.country ?? "AE",
+          phone: shop.phone,
+          email: owner.email.toLowerCase().trim(),
+          address: shop.address,
+          trial_ends_at: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
+        })
+        .returning();
 
-  /* ── Seed service catalog ──────────────────────────────────────────── */
-  if (services && services.length > 0) {
-    const catalogValues = services.map((svc, i) => ({
-      tenant_id: tenant.id,
-      type: svc.type ?? ("labour" as const),
-      sku: svc.sku ?? `SVC-${String(i + 1).padStart(3, "0")}`,
-      name: svc.name,
-      description: svc.description,
-      unit: "each",
-      unit_price: svc.unit_price,
-      taxable: true,
-      is_active: true,
-      created_by: user.id,
-    }));
+      /* ── Create owner user ─────────────────────────────────────────── */
+      await tx.insert(tenantShopCategoriesTable).values(categories.map(category_key => ({
+        tenant_id: tenant.id, category_key,
+      })));
 
-    await db.insert(catalogItemsTable).values(catalogValues);
+      const [user] = await tx
+        .insert(usersTable)
+        .values({
+          tenant_id: tenant.id,
+          email: owner.email.toLowerCase().trim(),
+          name: owner.name.trim(),
+          role: "owner",
+          password_hash: passwordHash,
+          is_active: true,
+          email_verified: false,
+        })
+        .returning();
+
+      /* ── Seed service catalog ──────────────────────────────────────── */
+      if (services && services.length > 0) {
+        const catalogValues = services.map((svc, i) => ({
+          tenant_id: tenant.id,
+          type: svc.type ?? ("labour" as const),
+          sku: svc.sku ?? `SVC-${String(i + 1).padStart(3, "0")}`,
+          name: svc.name,
+          description: svc.description,
+          unit: "each",
+          unit_price: svc.unit_price,
+          taxable: true,
+          is_active: true,
+          created_by: user.id,
+        }));
+
+        await tx.insert(catalogItemsTable).values(catalogValues);
+      }
+
+      return { tenant, user };
+    });
+  } catch (err) {
+    // The preflight email lookup can race another signup. Check only after
+    // rollback, when the winning account is visible and our tenant is gone.
+    if (isUniqueViolation(err)) {
+      const [existing] = await db
+        .select({ id: usersTable.id })
+        .from(usersTable)
+        .where(eq(usersTable.email, owner.email.toLowerCase().trim()))
+        .limit(1);
+      if (existing) {
+        return res.status(409).json({ error: "An account with this email already exists" });
+      }
+    }
+    throw err;
   }
+  const { tenant, user } = created;
 
-  // Send email verification asynchronously — don't block signup response
+  // External notifications must only start after the transaction commits.
   sendEmailVerification(user.id, user.email, user.name, tenant.id, tenant.name, tenant.slug)
-    .catch((err) => console.error("[onboarding] Failed to send verification email:", err));
+    .catch(() => req.log.warn("Failed to send onboarding verification email"));
 
   return res.status(201).json({
     success: true,

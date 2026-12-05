@@ -62,6 +62,7 @@ import type {
   GetRestrictedJobDetails200,
   GetRestrictedJobDetailsParams,
   GetWorkshopAccountSecurity200,
+  GetWorkshopCategoriesParams,
   HealthStatus,
   JobCheckInInput,
   JobComebackInput,
@@ -99,7 +100,10 @@ import type {
   UpdateJobStage200,
   UpdateJobStageParams,
   UpdateTeamMemberDetailsParams,
-  WebsiteVisitorInput
+  WebsiteVisitorInput,
+  WorkshopCategoryContext,
+  WorkshopSignupInput,
+  WorkshopSignupResult
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -128,6 +132,178 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getRegisterWorkshopUrl = () => {
+
+
+
+
+  return `/api/onboarding`
+}
+
+/**
+ * @summary Create one workshop and owner atomically
+ */
+export const registerWorkshop = async (workshopSignupInput: WorkshopSignupInput, options?: Parameters<typeof customFetch>[1]): Promise<WorkshopSignupResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<WorkshopSignupResult>(getRegisterWorkshopUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(workshopSignupInput)
+  }
+);}
+
+
+
+
+
+export const getRegisterWorkshopMutationKey = () => ['registerWorkshop'] as const;
+
+export const getRegisterWorkshopMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerWorkshop>>, TError,RegisterWorkshopMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof registerWorkshop>>, TError,RegisterWorkshopMutationVariables, TContext> => {
+
+const mutationKey = getRegisterWorkshopMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof registerWorkshop>>, RegisterWorkshopMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  registerWorkshop(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RegisterWorkshopMutationResult = NonNullable<Awaited<ReturnType<typeof registerWorkshop>>>
+    export type RegisterWorkshopMutationBody = BodyType<WorkshopSignupInput>
+    export type RegisterWorkshopMutationError = ErrorType<void>
+    export type RegisterWorkshopMutationVariables = {data: BodyType<WorkshopSignupInput>}
+
+    /**
+ * @summary Create one workshop and owner atomically
+ */
+export const useRegisterWorkshop = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerWorkshop>>, TError,RegisterWorkshopMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof registerWorkshop>>,
+        TError,
+        RegisterWorkshopMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRegisterWorkshopMutationOptions(options));
+    }
+
+export const getGetWorkshopCategoriesUrl = (params: GetWorkshopCategoriesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/workshop/categories?${stringifiedParams}` : `/api/workshop/categories`
+}
+
+/**
+ * @summary Read the signed-in workshop's selected business categories
+ */
+export const getWorkshopCategories = async (params: GetWorkshopCategoriesParams, options?: Parameters<typeof customFetch>[1]): Promise<WorkshopCategoryContext> => {
+
+  return customFetch<WorkshopCategoryContext>(getGetWorkshopCategoriesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetWorkshopCategoriesQueryKey = (params?: GetWorkshopCategoriesParams,) => {
+    return [
+    `/api/workshop/categories`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetWorkshopCategoriesQueryOptions = <TData = Awaited<ReturnType<typeof getWorkshopCategories>>, TError = ErrorType<void>>(params: GetWorkshopCategoriesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getWorkshopCategories>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetWorkshopCategoriesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getWorkshopCategories>>> = ({ signal }) => getWorkshopCategories(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getWorkshopCategories>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetWorkshopCategoriesQueryResult = NonNullable<Awaited<ReturnType<typeof getWorkshopCategories>>>
+export type GetWorkshopCategoriesQueryError = ErrorType<void>
+
+
+/**
+ * @summary Read the signed-in workshop's selected business categories
+ */
+
+export function useGetWorkshopCategories<TData = Awaited<ReturnType<typeof getWorkshopCategories>>, TError = ErrorType<void>>(
+ params: GetWorkshopCategoriesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getWorkshopCategories>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetWorkshopCategoriesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getReserveStorageUploadUrl = (params: ReserveStorageUploadParams,) => {
   const normalizedParams = new URLSearchParams();

@@ -9,6 +9,82 @@ import * as zod from 'zod';
 
 
 /**
+ * @summary Create one workshop and owner atomically
+ */
+
+export const registerWorkshopBodyOwnerPasswordMin = 8;
+
+
+export const registerWorkshopBodyShopCategoriesMax = 9;
+
+export const registerWorkshopBodyShopTechniciansMin = 0;
+
+export const registerWorkshopBodyShopWorkersMin = 0;
+
+
+
+export const RegisterWorkshopBody = zod.object({
+  "owner": zod.object({
+  "name": zod.string().min(1),
+  "email": zod.email(),
+  "password": zod.string().min(registerWorkshopBodyOwnerPasswordMin)
+}),
+  "shop": zod.object({
+  "name": zod.string().min(1),
+  "categories": zod.array(zod.enum(['general_auto_repair', 'auto_mechanical', 'bodywork_painting', 'tires_wheel_services', 'electrical_battery', 'car_care_detailing', 'ev_hybrid_specialists', 'mobile_mechanics', 'motorcycle_repair'])).min(1).max(registerWorkshopBodyShopCategoriesMax).optional(),
+  "type": zod.string().optional().describe('Legacy single-category input, accepted for older clients.'),
+  "phone": zod.string().optional(),
+  "address": zod.string().optional(),
+  "country": zod.string().optional(),
+  "technicians": zod.int().min(registerWorkshopBodyShopTechniciansMin).optional(),
+  "workers": zod.int().min(registerWorkshopBodyShopWorkersMin).optional()
+}),
+  "locale": zod.object({
+  "currency": zod.string().optional(),
+  "timezone": zod.string().optional(),
+  "locale": zod.string().optional()
+}).optional(),
+  "plan": zod.string(),
+  "services": zod.array(zod.object({
+  "name": zod.string(),
+  "type": zod.enum(['labour', 'part', 'consumable', 'package']),
+  "unit_price": zod.string(),
+  "duration_min": zod.int(),
+  "sku": zod.string().optional(),
+  "description": zod.string().optional()
+})).optional()
+})
+
+export const RegisterWorkshopResponse = zod.object({
+  "success": zod.boolean(),
+  "slug": zod.string(),
+  "tenantId": zod.uuid(),
+  "userId": zod.uuid(),
+  "redirectTo": zod.string()
+})
+
+
+/**
+ * @summary Read the signed-in workshop's selected business categories
+ */
+export const GetWorkshopCategoriesQueryParams = zod.object({
+  "tenant": zod.coerce.string()
+})
+
+export const getWorkshopCategoriesResponseCategoriesMax = 9;
+
+
+
+export const GetWorkshopCategoriesResponse = zod.object({
+  "tenant_id": zod.uuid(),
+  "categories": zod.array(zod.object({
+  "key": zod.enum(['general_auto_repair', 'auto_mechanical', 'bodywork_painting', 'tires_wheel_services', 'electrical_battery', 'car_care_detailing', 'ev_hybrid_specialists', 'mobile_mechanics', 'motorcycle_repair']),
+  "label": zod.string()
+})).max(getWorkshopCategoriesResponseCategoriesMax)
+})
+
+
+/**
  * Requires workshop membership. Reserves declared bytes before issuing a
  * single-use, five-minute API PUT URL. Per-user and per-workshop minute,
  * daily and monthly budgets include unused and failed reservations.

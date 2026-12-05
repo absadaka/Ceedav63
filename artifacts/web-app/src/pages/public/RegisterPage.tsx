@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { trackEvent, identifyUser } from "@/lib/analytics";
 import WorkshopLogoPicker from "@/components/branding/WorkshopLogoPicker";
 import { uploadWorkshopLogo } from "@/lib/uploadWorkshopLogo";
+import { WORKSHOP_CATEGORIES, type ShopCategoryKey } from "@workspace/api-zod/workshop-categories";
 
 /* ─── Constants ─────────────────────────────────────────────────────────── */
 
@@ -23,16 +24,15 @@ const TOTAL_STEPS = 6;
 
 const STEP_LABELS = ["Account", "Shop type", "Business", "Locale", "Services", "Launch"];
 
-const SHOP_TYPES = [
-  { id: "auto_mechanical",   label: "Auto Mechanical",    Icon: Wrench },
-  { id: "body_fixing",       label: "Body Fixing",        Icon: Car },
-  { id: "tires",             label: "Tires & Wheels",     Icon: CircleDot },
-  { id: "electrical_battery",label: "Electrical & Battery", Icon: Zap },
-  { id: "auto_care",         label: "Auto Detailing",     Icon: Sparkles },
-  { id: "multi_service",     label: "Multi-service",      Icon: Building2 },
-] as const;
-
-type ShopTypeId = (typeof SHOP_TYPES)[number]["id"];
+const CATEGORY_ICONS = {
+  general_auto_repair: Building2, auto_mechanical: Wrench, bodywork_painting: Car,
+  tires_wheel_services: CircleDot, electrical_battery: Zap, car_care_detailing: Sparkles,
+  ev_hybrid_specialists: Zap, mobile_mechanics: MapPin, motorcycle_repair: Wrench,
+};
+const SHOP_TYPES = WORKSHOP_CATEGORIES.map(category => ({
+  id: category.key, label: category.label, Icon: CATEGORY_ICONS[category.key],
+}));
+type ShopTypeId = ShopCategoryKey;
 
 const COUNTRIES = [
   { code: "AE", label: "United Arab Emirates" },
@@ -144,9 +144,29 @@ const PRESETS: Record<string, Omit<ServiceRow, "key" | "enabled">[]> = {
   ],
 };
 
-function makeServices(type: ShopTypeId): ServiceRow[] {
-  const preset = PRESETS[type] ?? PRESETS.auto_mechanical;
-  return preset.map((s, i) => ({ ...s, key: `${type}-${i}`, enabled: true }));
+function makeServices(types: readonly ShopTypeId[]): ServiceRow[] {
+  const legacyPresets: Partial<Record<ShopTypeId, string>> = {
+    general_auto_repair: "auto_mechanical", bodywork_painting: "body_fixing",
+    tires_wheel_services: "tires", car_care_detailing: "auto_care",
+  };
+  const specialized: Partial<Record<ShopTypeId, string[]>> = {
+    ev_hybrid_specialists: ["EV / Hybrid Diagnostic Check", "High-Voltage Battery Inspection", "Charging System Inspection"],
+    mobile_mechanics: ["Mobile Vehicle Diagnostics", "Roadside Battery Service", "On-site Vehicle Inspection"],
+    motorcycle_repair: ["Motorcycle Service", "Motorcycle Brake Inspection", "Chain & Sprocket Inspection"],
+  };
+  const unique = new Map<string, ServiceRow>();
+  for (const type of types) {
+    const preset = specialized[type]?.map(name => ({
+      name, type: "labour" as const, unit_price: "0", duration_min: 60,
+    })) ?? PRESETS[legacyPresets[type] ?? type] ?? [];
+    for (const service of preset) {
+      const key = `${service.type}:${service.name.trim().toLowerCase()}`;
+      if (!unique.has(key)) unique.set(key, { ...service, key, enabled: true });
+    }
+  }
+  return [...unique.values()].map((service, index) => ({
+    ...service, sku: `SVC-${String(index + 1).padStart(3, "0")}`,
+  }));
 }
 
 /* ─── Confetti ──────────────────────────────────────────────────────────── */
@@ -468,32 +488,32 @@ function Step2ShopType({
   onNext, onBack, shopType, setShopType,
 }: {
   onNext: () => void; onBack: () => void;
-  shopType: ShopTypeId | ""; setShopType: (v: ShopTypeId) => void;
+  shopType: ShopTypeId[]; setShopType: (v: ShopTypeId[]) => void;
 }) {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!shopType) { toast.error("Please select your shop type"); return; }
+    if (!shopType.length) { toast.error("Please select at least one shop category"); return; }
     onNext();
   };
 
   return (
     <>
-      <WizardTopBar step={2} onBack={onBack} submitFormId="step2-form" disabled={!shopType} />
+      <WizardTopBar step={2} onBack={onBack} submitFormId="step2-form" disabled={!shopType.length} />
       <form id="step2-form" onSubmit={handleSubmit}>
         <StepHeader
-          title="What type of workshop?"
-          desc="We'll pre-load the right services and settings for your shop."
+          title="What does your workshop specialise in?"
+          desc="Select one or more categories. We'll suggest relevant services for your workshop."
         />
 
-        <div role="group" aria-label="Workshop type" className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <div role="group" aria-label="Workshop categories" className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           {SHOP_TYPES.map((t) => {
-            const active = shopType === t.id;
+            const active = shopType.includes(t.id);
             return (
               <button
                 key={t.id}
                 type="button"
                 aria-pressed={active}
-                onClick={() => setShopType(t.id)}
+                onClick={() => setShopType(active ? shopType.filter(key => key !== t.id) : [...shopType, t.id])}
                 className={cn(
                   "relative flex flex-col gap-3 p-5 rounded-2xl border-2 text-left transition-all min-h-[110px]",
                   active
@@ -984,7 +1004,7 @@ export default function RegisterPage() {
     window.history.replaceState({}, "", window.location.pathname);
   }, []);
 
-  const [shopType, setShopType] = useState<ShopTypeId | "">("");
+  const [shopType, setShopType] = useState<ShopTypeId[]>([]);
 
   const [shopName, setShopName]       = useState("");
   const [phone, setPhone]             = useState("");
@@ -1022,7 +1042,7 @@ export default function RegisterPage() {
   }, [plans, plan]);
 
   const handleShopTypeNext = useCallback(() => {
-    setServices(makeServices(shopType as ShopTypeId));
+    setServices(makeServices(shopType));
     trackEvent("signup_step_completed", { step: 2, step_name: "shop_type", shop_type: shopType });
     setStep(3);
   }, [shopType]);
@@ -1042,7 +1062,7 @@ export default function RegisterPage() {
       if (!data) {
         const payload = {
           owner: { name, email, password },
-          shop: { name: shopName, type: shopType, phone, address, country, technicians, workers },
+          shop: { name: shopName, categories: shopType, phone, address, country, technicians, workers },
           locale: { currency, timezone, locale },
           services: services.filter((s) => s.enabled).map((s) => ({
             name: s.name, type: s.type,

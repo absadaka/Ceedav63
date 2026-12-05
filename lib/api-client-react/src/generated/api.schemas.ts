@@ -557,9 +557,107 @@ export interface JobCheckInInput {
   photos: CheckInAttachment[];
 }
 
+export type WorkshopCategoryKey = typeof WorkshopCategoryKey[keyof typeof WorkshopCategoryKey];
+
+
+export const WorkshopCategoryKey = {
+  general_auto_repair: 'general_auto_repair',
+  auto_mechanical: 'auto_mechanical',
+  bodywork_painting: 'bodywork_painting',
+  tires_wheel_services: 'tires_wheel_services',
+  electrical_battery: 'electrical_battery',
+  car_care_detailing: 'car_care_detailing',
+  ev_hybrid_specialists: 'ev_hybrid_specialists',
+  mobile_mechanics: 'mobile_mechanics',
+  motorcycle_repair: 'motorcycle_repair',
+} as const;
+
+export type WorkshopSignupInputOwner = {
+  /** @minLength 1 */
+  name: string;
+  email: string;
+  /** @minLength 8 */
+  password: string;
+};
+
+export type WorkshopSignupInputShop = {
+  /** @minLength 1 */
+  name: string;
+  /**
+     * @minItems 1
+     * @maxItems 9
+     */
+  categories?: WorkshopCategoryKey[];
+  /** Legacy single-category input, accepted for older clients. */
+  type?: string;
+  phone?: string;
+  address?: string;
+  country?: string;
+  /** @minimum 0 */
+  technicians?: number;
+  /** @minimum 0 */
+  workers?: number;
+};
+
+export type WorkshopSignupInputLocale = {
+  currency?: string;
+  timezone?: string;
+  locale?: string;
+};
+
+export type WorkshopSignupServiceType = typeof WorkshopSignupServiceType[keyof typeof WorkshopSignupServiceType];
+
+
+export const WorkshopSignupServiceType = {
+  labour: 'labour',
+  part: 'part',
+  consumable: 'consumable',
+  package: 'package',
+} as const;
+
+export interface WorkshopSignupService {
+  name: string;
+  type: WorkshopSignupServiceType;
+  unit_price: string;
+  duration_min: number;
+  sku?: string;
+  description?: string;
+}
+
+export interface WorkshopSignupInput {
+  owner: WorkshopSignupInputOwner;
+  shop: WorkshopSignupInputShop;
+  locale?: WorkshopSignupInputLocale;
+  plan: string;
+  services?: WorkshopSignupService[];
+}
+
+export interface WorkshopSignupResult {
+  success: boolean;
+  slug: string;
+  tenantId: string;
+  userId: string;
+  redirectTo: string;
+}
+
+export interface WorkshopCategory {
+  key: WorkshopCategoryKey;
+  label: string;
+}
+
+export interface WorkshopCategoryContext {
+  tenant_id: string;
+  /** @maxItems 9 */
+  categories: WorkshopCategory[];
+}
+
 export interface HealthStatus {
   status: string;
 }
+
+export type GetWorkshopCategoriesParams = {
+tenant: string;
+};
 
 export type ReserveStorageUploadParams = {
 tenant: string;

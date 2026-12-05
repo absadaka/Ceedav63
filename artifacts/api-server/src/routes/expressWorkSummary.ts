@@ -5,6 +5,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { db, jobsTable, jobNotesTable, jobPartsTable, vehiclesTable } from "@workspace/db";
 import type { AuthRequest } from "../middleware/requireTenant.js";
 import { summarizeExpressWork } from "../services/reportSummary.js";
+import { workshopCategoriesForTenant } from "../services/workshopCategories.js";
 
 /** Express work summary: one editable, customer-facing note used on the invoice. */
 const router = Router({ mergeParams: true });
@@ -66,7 +67,8 @@ router.post("/ai", aiLimit, async (req: AuthRequest, res) => {
         .where(and(eq(vehiclesTable.id, job.vehicle_id), eq(vehiclesTable.tenant_id, tenantId))).limit(1) : Promise.resolve([]),
     ]);
     const v = vehicle[0];
-    const summary = await summarizeExpressWork(items, v ? [v.year, v.make, v.model].filter(Boolean).join(" ") : "", notes.map(n => n.note));
+    const categories = await workshopCategoriesForTenant(tenantId);
+    const summary = await summarizeExpressWork(items, v ? [v.year, v.make, v.model].filter(Boolean).join(" ") : "", notes.map(n => n.note), categories.map(category => category.label));
     return res.json({ summary });
   } catch (error: any) {
     if (error?.status) return res.status(error.status).json({ error: error.message });
