@@ -165,6 +165,7 @@ export default function BusinessPage() {
       qc.setQueryData(["settings", TENANT], (previous: any) => previous
         ? { ...previous, tenant: { ...previous.tenant, logo_url: logoUrl } } : previous);
       toast.success(file ? "Workshop logo saved" : "Workshop logo removed");
+      return logoUrl ?? "";
     } finally {
       setLogoUploading(false);
     }
