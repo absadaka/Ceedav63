@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,10 +8,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
-import { Upload, Save, Globe, Phone, Mail, MapPin, Building2, Instagram, Facebook, Twitter, Linkedin, Youtube } from "lucide-react";
+import { Save, Globe, Phone, Mail, MapPin, Building2, Instagram, Facebook, Twitter, Linkedin, Youtube } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 import { getTenantSlug } from "@/lib/tenant";
+import WorkshopLogoPicker from "@/components/branding/WorkshopLogoPicker";
+import { uploadWorkshopLogo } from "@/lib/uploadWorkshopLogo";
+import { fetchWithAuth } from "@/lib/api";
+import { getSession } from "@/hooks/useAuth";
 const TENANT = getTenantSlug();
 const API = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -78,7 +82,6 @@ function Field({ label, required, hint, children }: {
 
 export default function BusinessPage() {
   const qc = useQueryClient();
-  const logoInputRef = useRef<HTMLInputElement>(null);
   const [logoUploading, setLogoUploading] = useState(false);
   const { data, isLoading } = useQuery({
     queryKey: ["settings", TENANT],
@@ -95,6 +98,12 @@ export default function BusinessPage() {
     social_linkedin: "", social_tiktok: "", social_youtube: "",
   });
 
+  // A logo-only cache update must not rehydrate unrelated fields the user
+  // is currently editing.
+  const profileSnapshot = JSON.stringify({
+    tenant: { ...data?.tenant, logo_url: undefined },
+    settings: data?.settings,
+  });
   useEffect(() => {
     if (!data) return;
     const { tenant, settings } = data;
@@ -119,7 +128,7 @@ export default function BusinessPage() {
       social_tiktok:    settings?.social_tiktok    ?? "",
       social_youtube:   settings?.social_youtube   ?? "",
     });
-  }, [data]);
+  }, [profileSnapshot]);
 
   const mutation = useMutation({
     mutationFn: () => fetch(`${API}/api/settings/business?tenant=${TENANT}`, {
@@ -133,45 +142,29 @@ export default function BusinessPage() {
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm((p) => ({ ...p, [k]: e.target.value }));
 
-  async function handleLogoFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = ""; // allow re-selecting the same file
-    if (!file) return;
-    if (!file.type.startsWith("image/")) { toast.error("Please choose an image file"); return; }
-    if (file.size > 2 * 1024 * 1024)     { toast.error("Logo must be under 2 MB"); return; }
-
+  async function saveLogo(file: File | null) {
     setLogoUploading(true);
     try {
-      // 1. Get a signed upload URL
-      const r1 = await fetch(`${API}/api/storage/uploads/request-url?tenant=${TENANT}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: file.name, size: file.size, contentType: file.type }),
-      });
-      if (!r1.ok) throw new Error("Failed to prepare upload");
-      const { uploadURL, objectPath } = await r1.json();
-
-      // 2. Upload the file directly
-      const r2 = await fetch(uploadURL, {
-        method: "PUT",
-        headers: { "Content-Type": file.type },
-        body: file,
-      });
-      if (!r2.ok) throw new Error("Upload failed");
-
-      // 3. Finalize: claim the object + save it as the tenant logo
-      const r3 = await fetch(`${API}/api/settings/logo?tenant=${TENANT}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ logoPath: objectPath }),
-      });
-      const d3 = await r3.json();
-      if (!r3.ok) throw new Error(d3.error ?? "Failed to save logo");
-
-      qc.invalidateQueries({ queryKey: ["settings", TENANT] });
-      toast.success("Logo uploaded");
-    } catch (err: any) {
-      toast.error(err.message ?? "Logo upload failed");
+      let logoUrl: string | null = null;
+      if (file) {
+        logoUrl = await uploadWorkshopLogo(file, TENANT);
+      } else {
+        const response = await fetchWithAuth(`/api/settings/business?tenant=${encodeURIComponent(TENANT)}`, {
+          method: "PATCH", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ logo_url: null }),
+        });
+        if (!response.ok) throw new Error("Could not remove the workshop logo. Please retry.");
+        const session = getSession();
+        if (session?.tenantSlug === TENANT) {
+          localStorage.setItem("ceeda_session", JSON.stringify({ ...session, tenantLogoUrl: undefined }));
+          window.dispatchEvent(new Event("ceeda:branding-changed"));
+        }
+      }
+      // Patch only the logo: refetching the profile would overwrite unsaved
+      // edits in the other business fields through the hydration effect.
+      qc.setQueryData(["settings", TENANT], (previous: any) => previous
+        ? { ...previous, tenant: { ...previous.tenant, logo_url: logoUrl } } : previous);
+      toast.success(file ? "Workshop logo saved" : "Workshop logo removed");
     } finally {
       setLogoUploading(false);
     }
@@ -216,32 +209,11 @@ export default function BusinessPage() {
 
         {/* Logo */}
         <Section title="Logo" description="Shown on invoices, quotes and customer-facing documents.">
-          <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-lg border border-dashed border-border bg-muted/30 flex items-center justify-center shrink-0">
-              {data?.tenant?.logo_url
-                ? <img src={data.tenant.logo_url} alt="logo" className="w-full h-full object-contain rounded-lg" />
-                : <Building2 className="w-7 h-7 text-muted-foreground/30" />
-              }
-            </div>
-            <div>
-              <input
-                ref={logoInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={handleLogoFile}
-              />
-              <Button
-                variant="outline" size="sm" className="gap-1.5"
-                onClick={() => logoInputRef.current?.click()}
-                disabled={logoUploading}
-              >
-                <Upload className="w-3.5 h-3.5" />
-                {logoUploading ? "Uploading…" : data?.tenant?.logo_url ? "Change logo" : "Upload logo"}
-              </Button>
-              <p className="text-xs text-muted-foreground mt-1.5">PNG or SVG, max 2 MB. Recommended 512×512 px.</p>
-            </div>
-          </div>
+          <WorkshopLogoPicker value={data?.tenant?.logo_url ?? ""} shopName={form.name}
+            disabled={logoUploading} onChange={saveLogo} />
+          <p className="mt-3 text-xs text-muted-foreground">
+            Logo changes save immediately. Other business details use Save changes.
+          </p>
         </Section>
 
         {/* Identity */}
