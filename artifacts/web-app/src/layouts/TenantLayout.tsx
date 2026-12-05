@@ -8,7 +8,7 @@ import {
   LayoutDashboard, Users, CalendarCheck, FileText, Wrench, Receipt,
   Settings, Bell, LogOut, ChevronDown, ChevronLeft, ChevronRight,
   UsersRound, Building2, ShieldCheck, Monitor, Laptop2,
-  Menu, X, Search, Sun, Moon, ClipboardCheck, Zap,
+  Menu, X, Search, Sun, Moon, ClipboardCheck, Zap, Star,
 } from "lucide-react";
 
 function useSidebarTheme() {
@@ -70,6 +70,7 @@ function buildNav(tenantSlug?: string): {
       { label: "Invoices",     href: `/invoices${q}`,     icon: Receipt,          module: "invoices" },
     ],
     workspace: [
+      { label: "Satisfaction", href: `/customer-satisfaction${q}`, icon: Star, module: "customer_satisfaction" },
       { label: "Team",     href: `/team${q}`,     icon: UsersRound, module: "team" },
       { label: "Settings", href: `/settings${q}`, icon: Settings,   module: "settings" },
       { label: "Support",  href: `/settings/support${q}`, icon: LifeBuoy, module: "settings" },

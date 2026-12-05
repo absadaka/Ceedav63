@@ -9,6 +9,45 @@ import * as zod from 'zod';
 
 
 /**
+ * @summary Owner/admin post-delivery experience feedback, excluding signed handover ratings
+ */
+export const getCustomerSatisfactionQueryPageDefault = 1;
+
+
+
+export const GetCustomerSatisfactionQueryParams = zod.object({
+  "from": zod.date().optional().describe('Inclusive response date in UTC'),
+  "to": zod.date().optional().describe('Inclusive response date in UTC'),
+  "page": zod.coerce.number().int().min(1).default(getCustomerSatisfactionQueryPageDefault)
+})
+
+export const getCustomerSatisfactionResponseAverageRatingMax = 5;
+
+export const getCustomerSatisfactionResponseResponseCountMin = 0;
+
+
+
+export const getCustomerSatisfactionResponseResponsesItemRatingMax = 5;
+
+
+
+export const GetCustomerSatisfactionResponse = zod.object({
+  "averageRating": zod.number().min(1).max(getCustomerSatisfactionResponseAverageRatingMax).nullable(),
+  "responseCount": zod.int().min(getCustomerSatisfactionResponseResponseCountMin),
+  "page": zod.int().min(1),
+  "pageSize": zod.int().min(1),
+  "responses": zod.array(zod.object({
+  "jobId": zod.uuid(),
+  "jobRef": zod.string(),
+  "jobType": zod.enum(['service_job', 'express_job']),
+  "rating": zod.int().min(1).max(getCustomerSatisfactionResponseResponsesItemRatingMax),
+  "feedback": zod.string(),
+  "submittedAt": zod.date()
+}))
+})
+
+
+/**
  * @summary Open a signed delivery feedback form without submitting a rating
  */
 export const getDeliveryFeedbackFormQueryTokenMax = 1600;

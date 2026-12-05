@@ -11,6 +11,24 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /customer-satisfaction:
+    get:
+      operationId: getCustomerSatisfaction
+      summary: Owner/admin post-delivery experience feedback, excluding signed handover ratings
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date }, description: Inclusive response date in UTC }
+        - { name: to, in: query, schema: { type: string, format: date }, description: Inclusive response date in UTC }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        "200":
+          description: Workshop-only feedback with totals for the entire filtered period
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerSatisfaction" }
+        "400": { description: Invalid dates or pagination }
+        "401": { description: Authentication required }
+        "403": { description: Owner or admin required }
+        "500": { description: Feedback could not be loaded }
   /delivery-feedback:
     get:
       operationId: getDeliveryFeedbackForm
@@ -998,6 +1016,27 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    CustomerExperienceResponse:
+      type: object
+      required: [jobId, jobRef, jobType, rating, feedback, submittedAt]
+      properties:
+        jobId: { type: string, format: uuid }
+        jobRef: { type: string }
+        jobType: { type: string, enum: [service_job, express_job] }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        feedback: { type: string }
+        submittedAt: { type: string, format: date-time }
+    CustomerSatisfaction:
+      type: object
+      required: [averageRating, responseCount, page, pageSize, responses]
+      properties:
+        averageRating: { type: [number, "null"], minimum: 1, maximum: 5 }
+        responseCount: { type: integer, minimum: 0 }
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, minimum: 1 }
+        responses:
+          type: array
+          items: { $ref: "#/components/schemas/CustomerExperienceResponse" }
     DeliveryFeedbackSubmission:
       type: object
       required: [token, rating]

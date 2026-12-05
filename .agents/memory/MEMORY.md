@@ -47,3 +47,4 @@
 - [Workshop logo fit](workshop-logo-fit.md) — signup logos need a standard square output and editable fit; preserve the full brand image by default.
 - [Expired trial lockout](trial-expiry-lock.md) — unpaid ended trials are view-only plus Billing/Support; existing expired shops locked on publish by user choice.
 - [Workshop category policy](workshop-category-policy.md) — nine exact multi-select specialties in existing signup; preserve workshops and share selections throughout CEEDA.
+- [Customer satisfaction semantics](customer-satisfaction-semantics.md) — later overall experience feedback is not the signed handover rating; never blend the two.
