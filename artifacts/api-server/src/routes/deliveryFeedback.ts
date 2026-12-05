@@ -6,6 +6,7 @@ import { deliveryFeedbackInput, verifyDeliveryFeedbackToken } from "../lib/deliv
 import { parseHandover } from "../lib/jobHandover.js";
 import { customerEmailId } from "../services/customerEmails.js";
 import { escapeEmailText as esc } from "../services/customerEmailTemplates.js";
+import { queueDeliveryFeedbackAlert } from "../services/deliveryFeedbackAlerts.js";
 
 const router = Router();
 function page(shop: string, content: string) {
@@ -50,10 +51,12 @@ router.all("/delivery-feedback", tokenAttemptLimiter, async (req, res) => {
       if (req.method !== "POST") return { shop: job.shop, saved: false };
       const input = deliveryFeedbackInput.safeParse(req.body);
       if (!input.success) return { shop: job.shop, saved: false, invalid: true };
-      await tx.insert(jobNotesTable).values({
+      const submittedAt = new Date().toISOString();
+      const inserted = await tx.insert(jobNotesTable).values({
         id: noteId, job_id: job.id, tenant_id: identity.tenantId, type: "delivery_feedback", media: [],
-        note: JSON.stringify({ ...input.data, submittedAt: new Date().toISOString(), handoverAt: identity.handoverAt }),
-      }).onConflictDoNothing();
+        note: JSON.stringify({ ...input.data, submittedAt, handoverAt: identity.handoverAt }),
+      }).onConflictDoNothing().returning({ id: jobNotesTable.id });
+      if (inserted.length) await queueDeliveryFeedbackAlert(tx, identity.tenantId, job.id, { rating: input.data.rating, submittedAt });
       return { shop: job.shop, saved: true };
     });
     if (!result) {

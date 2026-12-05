@@ -15,6 +15,12 @@ Send the customer a thank-you email only after the vehicle is delivered and the 
 
 **How to apply:** Use the workshop's own saved social links and keep production-only automation safeguards. Save emailed feedback separately from the signed handover so a later rating cannot rewrite what the customer signed.
 
+Low post-delivery experience alerts must be opt-in, workshop-scoped internal alerts with a configurable threshold, duplicate prevention and a link to the original job. Never automatically contact the customer or post these alerts to CEEDA platform Slack.
+
+**Why:** The user explicitly requested private manager follow-up alerts, not customer messaging or platform notifications.
+
+**How to apply:** Keep alerts about email feedback separate from the customer's signed handover record and preserve the workshop boundary.
+
 WhatsApp customer notifications cover the same booking, appointment-reminder and vehicle-collection events. Approval is for quotations only; invoice messages include payment links, not a new invoice approval step.
 
 **Why:** The user asked for matching WhatsApp notifications and explicitly chose "Use quotation approval only" when asked about invoices.

@@ -5,7 +5,8 @@ import {
   tenantsTable, tenantSettingsTable, integrationsTable, catalogItemsTable,
   planCatalogTable,
 } from "@workspace/db/schema";
-import { eq, and, asc, inArray } from "drizzle-orm";
+import { eq, and, asc, inArray, sql } from "drizzle-orm";
+import { UpdateFeedbackAlertSettingsBody } from "@workspace/api-zod";
 import type { AuthRequest } from "../middleware/requireTenant.js";
 import type { Response } from "express";
 import { ObjectStorageService } from "../lib/objectStorage.js";
@@ -334,6 +335,18 @@ router.patch("/settings/reporting", async (req: AuthRequest, res) => {
 
 /* ─── PATCH /settings/comms ─────────────────────────────────────────────── */
 
+router.patch("/settings/feedback-alerts", async (req: AuthRequest, res): Promise<void> => {
+  if (!assertManager(req, res) || !req.user) return;
+  const input = UpdateFeedbackAlertSettingsBody.safeParse(req.body);
+  if (!input.success) { res.status(400).json({ error: "Choose an alert switch and a whole-number threshold from 1 to 5." }); return; }
+  await getOrCreateSettings(req.user.tenantId);
+  await db.update(tenantSettingsTable).set({
+    notifications: sql`${tenantSettingsTable.notifications} || ${JSON.stringify({ feedback_alert: input.data })}::jsonb`,
+    updated_at: new Date(),
+  }).where(eq(tenantSettingsTable.tenant_id, req.user.tenantId));
+  res.json({ ok: true });
+});
+
 router.patch("/settings/comms", async (req: AuthRequest, res) => {
   if (!assertManager(req, res)) return;
 
@@ -370,7 +383,8 @@ router.patch("/settings/comms", async (req: AuthRequest, res) => {
     .set({
       ...(email_from_name !== undefined && { email_from_name }),
       ...(email_reply_to  !== undefined && { email_reply_to }),
-      ...(notifPayload    !== undefined && { notifications: notifPayload }),
+      // Preserve independent internal alert settings when customer channels are saved.
+      ...(notifPayload    !== undefined && { notifications: sql`${tenantSettingsTable.notifications} || ${JSON.stringify(notifPayload)}::jsonb` }),
       updated_at: new Date(),
     })
     .where(eq(tenantSettingsTable.tenant_id, tenant.id));

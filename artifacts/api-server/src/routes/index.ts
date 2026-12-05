@@ -18,6 +18,7 @@ import supportRouter     from "./support";
 import billingRouter     from "./billing";
 import technicianRouter from "./technician.js";
 import completionReportsRouter from "./completionReports.js";
+import deliveryFeedbackAlertsRouter from "./deliveryFeedbackAlerts.js";
 import { expressHistoryReadOnly } from "../middleware/expressHistory.js";
 
 const router: IRouter = Router();
@@ -66,6 +67,7 @@ router.use("/jobs",       financeReadOnly, jobsRouter);
 router.use("/invoices",   invoicesRouter);
 router.use("/team",       teamRouter);
 router.use(settingsRouter);
+router.use(deliveryFeedbackAlertsRouter);
 router.use(supportRouter);
 router.use(billingRouter);
 router.use(authRouter);
