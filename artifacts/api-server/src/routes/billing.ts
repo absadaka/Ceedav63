@@ -7,6 +7,7 @@ import type { AuthRequest } from "../middleware/requireTenant.js";
 import { getJobUsage } from "../lib/jobAllowance";
 import { subscriptionTrialEnd } from "../lib/subscriptionTrial";
 import { billingReturnOrigin } from "../lib/billingReturnUrl.js";
+import { syncSubscriptionEntitlement } from "../services/subscriptionEntitlement";
 
 const router = Router();
 const BILLING_ROLES = new Set(["owner"]);
@@ -98,7 +99,27 @@ router.post(["/billing/checkout", "/billing/upgrade"], async (req: AuthRequest, 
     if (upgrading && tenant.stripe_subscription_id && subscriptionIsOpen(tenant.stripe_subscription_status)) {
       if (!customerId) return res.status(409).json({ error: "Billing customer is missing. Please contact support." });
       const subscription = await stripe.subscriptions.retrieve(tenant.stripe_subscription_id);
-      if (subscription.items.data.length !== 1) return res.status(409).json({ error: "This subscription needs a manual billing review before upgrading." });
+      if (subscription.items.data.length !== 1 || (subscription.items.data[0].quantity ?? 1) !== 1) {
+        return res.status(409).json({ error: "This subscription needs a manual billing review before upgrading." });
+      }
+      if (subscription.items.data[0].price.id === priceId) {
+        // Stripe rejects no-op confirmation sessions. Reconcile through the same
+        // payment verification as webhooks; a selected price alone is not paid access.
+        const entitlement = await syncSubscriptionEntitlement(stripe, subscription.id, tenant.id);
+        if (!entitlement) {
+          return res.status(409).json({ error: "This subscription needs a billing review before it can be refreshed." });
+        }
+        const active = entitlement.paid && entitlement.plan_key === plan.plan_key;
+        return res.json({
+          unchanged: true,
+          plan_active: active,
+          message: active
+            ? "This plan is already active. Your billing status has been refreshed; no new payment is needed."
+            : entitlement.subscription_status === "trialing"
+              ? "This plan is already selected in Stripe, but the subscription is still in its trial. Paid-plan access starts after payment is confirmed. Use Manage billing to review your trial and payment details."
+              : "This plan is already selected in Stripe, but payment has not been confirmed. Use Manage billing to review your invoice and payment details; a second subscription has not been created.",
+        });
+      }
       const price = await stripe.prices.retrieve(priceId);
       const productId = typeof price.product === "string" ? price.product : price.product.id;
       const configuration = await stripe.billingPortal.configurations.create({

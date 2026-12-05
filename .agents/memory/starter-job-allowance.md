@@ -8,6 +8,12 @@ Starter permits creation of the 30th job in a month, then blocks further creatio
 
 **How to apply:** Keep existing jobs accessible. Treat payment confirmation as server-owned; a plan selection or successful checkout redirect alone must never unlock unlimited creation.
 
+An already-selected Stripe price and an already-paid CEEDA plan are different states.
+
+**Why:** Stripe can hold the target price during a trial or before payment, and rejects a hosted upgrade confirmation when the price and quantity would not change. Treating that rejection as either a payment failure or proof of paid access is incorrect.
+
+**How to apply:** Recover matching-price requests without creating another subscription or changing the trial. Reconcile entitlements from verified current invoice/payment evidence, explain unpaid or trial states, and cover both genuine price changes and matching-price retries in tests.
+
 Starter and Professional must both have the same 14-day trial.
 
 **Why:** The user explicitly requested equal 14-day trials for both plans.

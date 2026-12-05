@@ -388,14 +388,16 @@ paths:
             schema: { $ref: "#/components/schemas/ProfessionalUpgradeInput" }
       responses:
         "200":
-          description: Stripe-hosted payment confirmation; access changes only after verified payment
+          description: Stripe-hosted confirmation, or refreshed billing state when the selected price is already on the subscription
           content:
             application/json:
               schema:
                 type: object
-                required: [url]
                 properties:
                   url: { type: string }
+                  unchanged: { type: boolean }
+                  plan_active: { type: boolean }
+                  message: { type: string }
         "403":
           description: Only the workshop owner can upgrade
         "409":

@@ -887,7 +887,10 @@ export type GetWorkshopAccountSecurity200 = {
 };
 
 export type StartProfessionalUpgrade200 = {
-  url: string;
+  url?: string;
+  unchanged?: boolean;
+  plan_active?: boolean;
+  message?: string;
 };
 
 export type GetJobCompletionReportParams = {

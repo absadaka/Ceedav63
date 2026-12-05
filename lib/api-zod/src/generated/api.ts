@@ -466,7 +466,10 @@ export const StartProfessionalUpgradeBody = zod.object({
 })
 
 export const StartProfessionalUpgradeResponse = zod.object({
-  "url": zod.string()
+  "url": zod.string().optional(),
+  "unchanged": zod.boolean().optional(),
+  "plan_active": zod.boolean().optional(),
+  "message": zod.string().optional()
 })
 
 

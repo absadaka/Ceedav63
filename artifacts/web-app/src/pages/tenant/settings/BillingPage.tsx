@@ -12,6 +12,7 @@ import { fetchWithAuth } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 import type { BillingUsage } from "@/components/JobLimitDialog";
 import { billingStatus, BillingRequestError, billingAccessError, retryBillingRequest } from "@/lib/billingStatus";
+import type { StartProfessionalUpgrade200 } from "@workspace/api-client-react";
 
 const TENANT = getTenantSlug();
 const PENDING_KEY = `ceeda_upgrade_pending:${TENANT}`;
@@ -57,6 +58,7 @@ function BillingPageInner() {
   const { toast } = useToast();
   const [interval, setInterval] = useState<"monthly" | "annual">("monthly");
   const [pendingPlan, setPendingPlan] = useState(() => sessionStorage.getItem(PENDING_PLAN_KEY));
+  const [upgradeNotice, setUpgradeNotice] = useState<string | null>(null);
 
   // Pending checkout return: never trust the redirect, wait for server-confirmed plan.
   const [pending, setPending] = useState<boolean>(() => {
@@ -122,6 +124,7 @@ function BillingPageInner() {
   }, [pending, pendingPlan, isError, data?.tenant?.plan, data?.tenant?.stripe_subscription_status, queryClient]);
 
   const upgradeMutation = useMutation({
+    onMutate: () => setUpgradeNotice(null),
     mutationFn: async () => {
       if (!upgradePlanKey) throw new Error("No unlimited plan is available for upgrade yet.");
       const response = await fetchWithAuth(`${API}/api/billing/upgrade?tenant=${TENANT}`, {
@@ -131,10 +134,25 @@ function BillingPageInner() {
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error ?? `Upgrade failed (HTTP ${response.status}).`);
-      if (!payload.url) throw new Error("The server did not return a payment confirmation link.");
-      return payload as { url: string };
+      if (!payload.url && !payload.unchanged) throw new Error("The server did not return a payment confirmation link.");
+      return payload as StartProfessionalUpgrade200;
     },
-    onSuccess: ({ url }) => {
+    onSuccess: ({ url, unchanged, message }) => {
+      if (unchanged) {
+        sessionStorage.removeItem(PENDING_KEY);
+        sessionStorage.removeItem(PENDING_PLAN_KEY);
+        setPending(false);
+        setPendingPlan(null);
+        const address = new URL(window.location.href);
+        for (const key of ["checkout", "session_id", "upgrade"]) address.searchParams.delete(key);
+        window.history.replaceState(null, "", address);
+        setUpgradeNotice(message ?? "Your billing status has been refreshed.");
+        for (const key of ["billing-status", "settings", "billing-usage", "billing-invoices"]) {
+          queryClient.invalidateQueries({ queryKey: [key, TENANT] });
+        }
+        return;
+      }
+      if (!url) return;
       sessionStorage.setItem(PENDING_KEY, "1");
       if (upgradePlanKey) sessionStorage.setItem(PENDING_PLAN_KEY, upgradePlanKey);
       window.location.assign(url);
@@ -304,6 +322,11 @@ function BillingPageInner() {
         {upgradeMutation.isError && (
           <p className="text-xs text-destructive flex items-center gap-1.5" role="alert" data-testid="error-upgrade">
             <AlertCircle className="w-3.5 h-3.5" />{(upgradeMutation.error as Error).message}
+          </p>
+        )}
+        {upgradeNotice && (
+          <p role="status" data-testid="notice-upgrade" className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
+            {upgradeNotice}
           </p>
         )}
 
