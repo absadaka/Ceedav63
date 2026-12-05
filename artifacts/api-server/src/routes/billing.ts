@@ -103,6 +103,9 @@ router.post(["/billing/checkout", "/billing/upgrade"], async (req: AuthRequest, 
       const productId = typeof price.product === "string" ? price.product : price.product.id;
       const configuration = await stripe.billingPortal.configurations.create({
         features: {
+          // Stripe requires this alongside subscription updates, even for a
+          // direct subscription_update_confirm flow.
+          payment_method_update: { enabled: true },
           subscription_update: {
             enabled: true,
             default_allowed_updates: ["price"],
@@ -110,7 +113,7 @@ router.post(["/billing/checkout", "/billing/upgrade"], async (req: AuthRequest, 
             products: [{ product: productId, prices: [priceId] }],
           },
         },
-      }, { idempotencyKey: `ceeda-upgrade-confirm-${priceId}` });
+      }, { idempotencyKey: `ceeda-upgrade-confirm-with-payment-method-${priceId}` });
       const session = await stripe.billingPortal.sessions.create({
         customer: customerId,
         configuration: configuration.id,
