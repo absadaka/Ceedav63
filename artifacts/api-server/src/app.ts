@@ -10,6 +10,7 @@ import advanceSuccessRouter from "./routes/advanceSuccess.js";
 import demoRequestsRouter from "./routes/demoRequests.js";
 import contactRouter from "./routes/contact.js";
 import websiteVisitorsRouter from "./routes/websiteVisitors.js";
+import deliveryFeedbackRouter from "./routes/deliveryFeedback.js";
 import pinoHttp from "pino-http";
 import { logger } from "./lib/logger.js";
 import { tenantMiddleware } from "./middleware/requireTenant.js";
@@ -50,6 +51,8 @@ app.use(express.urlencoded({ extended: true }));
 app.use("/api", demoRequestsRouter);
 app.use("/api", contactRouter);
 app.use("/api", websiteVisitorsRouter);
+// Public capability link: purpose-bound signed token, never tenant/session query parameters.
+app.use("/api", deliveryFeedbackRouter);
 app.use("/api/payment-success", paymentSuccessRouter);
 app.use("/api/advance-success", advanceSuccessRouter);
 

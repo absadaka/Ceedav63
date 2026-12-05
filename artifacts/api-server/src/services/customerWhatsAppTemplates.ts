@@ -1,6 +1,6 @@
 import { appointmentTime, type CustomerEmailEvent } from "./customerEmailTemplates.js";
 
-export type WhatsAppCustomerEvent = CustomerEmailEvent | "booking_confirmation" | "quote" | "invoice";
+export type WhatsAppCustomerEvent = Exclude<CustomerEmailEvent, "delivery_thank_you"> | "booking_confirmation" | "quote" | "invoice";
 export interface WhatsAppTemplate {
   slug: string;
   parameters: string[];

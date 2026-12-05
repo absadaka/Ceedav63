@@ -9,6 +9,21 @@ const details = {
   scheduledAt: "2026-10-06T06:00:00.000Z", vehicleInfo: "Demo Car DEMO-001",
 };
 describe("simple customer email templates", () => {
+  it("thanks collected customers and asks for a private 1–5 overall experience rating", () => {
+    const html = customerEmailTemplate("delivery_thank_you", {
+      ...details, feedbackUrl: "https://example.invalid/api/delivery-feedback?token=test",
+      socialLinks: { Instagram: "https://instagram.com/testshop", Facebook: "javascript:alert(1)", X: "https://x.com/a?x=1&y=2" },
+    }).html;
+    expect(html).toContain("Thank you for choosing us");
+    expect(html).toContain("overall experience");
+    expect(html).toContain("1 (Poor) to 5 (Excellent)");
+    expect(html).toContain("instagram.com/testshop");
+    expect(html).toContain("x=1&amp;y=2");
+    expect(html).not.toContain("javascript:");
+    expect(html).not.toContain(">Facebook</a>");
+    expect(html).toContain("shared privately");
+    expect(html).toContain("Job reference");
+  });
   it.each<CustomerEmailEvent>(["booking_received", "booking_rescheduled", "booking_cancelled", "reminder", "vehicle_ready"])("renders %s with the shared workshop layout", (event) => {
     const template = customerEmailTemplate(event, details);
     expect(template.html).toContain("<header>Example Workshop</header>");

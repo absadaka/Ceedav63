@@ -9,6 +9,12 @@ New workshop-customer emails should match the existing simple workshop-branded l
 
 **How to apply:** Reuse the shared email wrapper instead of creating a separate visual theme.
 
+Send the customer a thank-you email only after the vehicle is delivered and the customer signs the delivery note. Include the shop's social media and ask for overall experience feedback from 1 to 5.
+
+**Why:** The user explicitly requested this at the last signed delivery step, not at work completion or payment.
+
+**How to apply:** Use the workshop's own saved social links and keep production-only automation safeguards. Save emailed feedback separately from the signed handover so a later rating cannot rewrite what the customer signed.
+
 WhatsApp customer notifications cover the same booking, appointment-reminder and vehicle-collection events. Approval is for quotations only; invoice messages include payment links, not a new invoice approval step.
 
 **Why:** The user asked for matching WhatsApp notifications and explicitly chose "Use quotation approval only" when asked about invoices.

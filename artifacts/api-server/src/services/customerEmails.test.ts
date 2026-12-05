@@ -15,6 +15,12 @@ const context = {
 beforeEach(() => { vi.stubEnv("REPLIT_DEPLOYMENT", "1"); vi.stubEnv("NODE_ENV", "production"); vi.stubEnv("RESEND_API_KEY", "test-only"); vi.clearAllMocks(); mocks.query.mockReset(); mocks.send.mockReset(); });
 afterEach(() => vi.unstubAllEnvs());
 describe("customer email events", () => {
+  it("only sends a thank-you after actual delivery, never at work done or payment", () => {
+    for (const status of ["completed", "invoiced", "paid", "cancelled"]) {
+      expect(isCurrentCustomerEmail("delivery_thank_you", { status })).toBe(false);
+    }
+    expect(isCurrentCustomerEmail("delivery_thank_you", { status: "delivered" })).toBe(true);
+  });
   it("uses stable UUIDs for retries, but new identities for new appointments", () => {
     expect(customerEmailId("same")).toBe(customerEmailId("same"));
     expect(customerEmailId("same")).not.toBe(customerEmailId("rescheduled"));
@@ -84,6 +90,26 @@ function queued(event = "reminder") {
   };
 }
 describe("durable customer email delivery", () => {
+  it("skips thank-you mail when the signed handover no longer matches", async () => {
+    const row = { ...queued("delivery_thank_you"), related_type: "job",
+      error: JSON.stringify({ customerEmail: 1, attempts: 1, handoverAt: "2026-12-05T12:00:00.000Z" }) };
+    mocks.query.mockResolvedValueOnce({ rows: [row] })
+      .mockResolvedValueOnce({ rows: [{ ...context, status: "delivered", handover_at: "2026-12-06T12:00:00.000Z" }] })
+      .mockResolvedValueOnce({ rowCount: 1 });
+    await drainCustomerEmails();
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+  it("delivers a signed delivery thank-you using the persistent idempotency key", async () => {
+    const handoverAt = "2026-12-05T12:00:00.000Z";
+    const row = { ...queued("delivery_thank_you"), related_type: "job",
+      error: JSON.stringify({ customerEmail: 1, attempts: 1, handoverAt }) };
+    mocks.query.mockResolvedValueOnce({ rows: [row] })
+      .mockResolvedValueOnce({ rows: [{ ...context, status: "delivered", handover_at: handoverAt }] })
+      .mockResolvedValueOnce({ rowCount: 1 });
+    mocks.send.mockResolvedValueOnce({ success: true, id: "provider-thanks" });
+    await drainCustomerEmails();
+    expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({ idempotencyKey: row.id }));
+  });
   it("does not exhaust pending-message retries while the sender is unconfigured", async () => {
     vi.stubEnv("RESEND_API_KEY", "");
     await drainCustomerEmails();

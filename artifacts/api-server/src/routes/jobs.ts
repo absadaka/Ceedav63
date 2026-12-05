@@ -1,4 +1,7 @@
 import { Router } from "express";
+import { queueDeliveryThankYou } from "../services/deliveryThankYou.js";
+import { drainCustomerEmails } from "../services/customerEmails.js";
+import { deliveryFeedbackRecord } from "../lib/deliveryFeedback.js";
 import { requireExpressCompletion } from "../lib/expressCompletion.js";
 import { reserveJobAllowance, respondJobLimit } from "../lib/jobAllowance";
 import { updateWorkTimer, isInspectionLog } from "../lib/workTimer.js";
@@ -567,9 +570,15 @@ router.get("/:id", async (req, res) => {
       inspectionRef:      (inspectionJob as any[])[0]?.ref ?? null,
       checkIn: parseCheckIn(notes.find(note => note.type === "check_in")?.note),
       handover: (() => { const h = parseHandover(notes.find(note => note.type === "delivery_handover")?.note); return h && { ...h, signature: undefined }; })(),
+      deliveryFeedback: (() => {
+        try {
+          const parsed = deliveryFeedbackRecord.safeParse(JSON.parse(notes.find(n => n.type === "delivery_feedback")?.note ?? "null"));
+          return parsed.success ? parsed.data : null;
+        } catch { return null; }
+      })(),
       comebackLinks: notes.filter(note => note.type === "comeback_link").map(note => parseComebackLink(note.note)).filter(Boolean),
       workSummary: notes.find(note => note.type === "work_summary")?.note ?? null,
-      techNotes: normalizedNotes.filter(note => !["report", "check_in", "quotation_revision", "comeback_link", "delivery_handover", "work_summary"].includes(note.type)),
+      techNotes: normalizedNotes.filter(note => !["report", "check_in", "quotation_revision", "comeback_link", "delivery_handover", "delivery_feedback", "work_summary"].includes(note.type)),
       reportNotes: normalizedNotes.filter(note => note.type === "report"),
       invoices,
     });
@@ -1142,7 +1151,10 @@ router.post("/:id/status", async (req, res) => {
         job_id: updated.id, tenant_id: tenant.id, from_status: current.status as any,
         to_status: status, note: force_start ? `Force Start Work by ${actor.name}: ${note!.trim()}` : handover ? `Vehicle handed over; customer signed (rating ${handover.rating}/5).` : note?.trim() ?? null, changed_by,
       });
-      if (handover) await tx.insert(jobNotesTable).values({ job_id: updated.id, tenant_id: tenant.id, type: "delivery_handover", note: JSON.stringify(handover), media: [], created_by: changed_by });
+      if (handover) {
+        await tx.insert(jobNotesTable).values({ job_id: updated.id, tenant_id: tenant.id, type: "delivery_handover", note: JSON.stringify(handover), media: [], created_by: changed_by });
+        await queueDeliveryThankYou(tx, updated.id, tenant.id, handover.recordedAt);
+      }
       if (status === "delivered" && ["service_job", "express_job"].includes(updated.type ?? "") && updated.booking_id) {
         // Delivery closes the linked booking.
         const [open] = await tx.select({ status: bookingsTable.status }).from(bookingsTable)
@@ -1174,6 +1186,11 @@ router.post("/:id/status", async (req, res) => {
       }
       return updated;
     }));
+
+    // Delivery is already committed; provider latency/failure must not block the handover response.
+    if (handover) void drainCustomerEmails().catch(() => {
+      req.log.warn("Thank-you email remains queued for the customer email worker");
+    });
 
     // When marking as completed with a note, also save it as a report job_note
     // so it appears in the invoice "Job Report" section.

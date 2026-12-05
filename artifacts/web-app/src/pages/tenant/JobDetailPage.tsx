@@ -224,6 +224,7 @@ interface DetailData {
   checkIn?: unknown;
   workSummary?: string | null;
   handover?: { rating: number; feedback: string; recordedAt: string; recordedByName: string | null } | null;
+  deliveryFeedback?: { rating: number; feedback: string; submittedAt: string; handoverAt: string } | null;
   comebackLinks?: Array<{ direction: string; jobId: string; ref: string; reason: string }>;
   job: JobDetail;
   statusHistory: StatusHistoryEntry[];
@@ -1757,7 +1758,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
         </div>
       )}
       {job.status === "delivered" && data.handover && (
-        <DeliveryHandoverRecord jobId={job.id} record={data.handover} showSignature={getSession()?.role !== "technician"} />
+        <DeliveryHandoverRecord jobId={job.id} record={data.handover} feedback={data.deliveryFeedback} showSignature={getSession()?.role !== "technician"} />
       )}
       <DeliveryHandoverDialog
         express={isExpressJob}

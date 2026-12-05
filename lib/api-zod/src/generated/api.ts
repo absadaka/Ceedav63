@@ -9,6 +9,40 @@ import * as zod from 'zod';
 
 
 /**
+ * @summary Open a signed delivery feedback form without submitting a rating
+ */
+export const getDeliveryFeedbackFormQueryTokenMax = 1600;
+
+
+
+export const GetDeliveryFeedbackFormQueryParams = zod.object({
+  "token": zod.coerce.string().max(getDeliveryFeedbackFormQueryTokenMax)
+})
+
+export const GetDeliveryFeedbackFormResponse = zod.unknown()
+
+
+/**
+ * @summary Submit one private overall experience rating for a signed delivery
+ */
+export const submitDeliveryFeedbackBodyTokenMax = 1600;
+
+export const submitDeliveryFeedbackBodyRatingMax = 5;
+
+export const submitDeliveryFeedbackBodyFeedbackMax = 1000;
+
+
+
+export const SubmitDeliveryFeedbackBody = zod.object({
+  "token": zod.string().max(submitDeliveryFeedbackBodyTokenMax),
+  "rating": zod.int().min(1).max(submitDeliveryFeedbackBodyRatingMax),
+  "feedback": zod.string().max(submitDeliveryFeedbackBodyFeedbackMax).optional()
+})
+
+export const SubmitDeliveryFeedbackResponse = zod.unknown()
+
+
+/**
  * @summary Create one workshop and owner atomically
  */
 

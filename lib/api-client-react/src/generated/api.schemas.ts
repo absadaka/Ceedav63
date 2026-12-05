@@ -5,6 +5,18 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface DeliveryFeedbackSubmission {
+  /** @maxLength 1600 */
+  token: string;
+  /**
+     * @minimum 1
+     * @maximum 5
+     */
+  rating: number;
+  /** @maxLength 1000 */
+  feedback?: string;
+}
+
 export interface StorageUploadInput {
   /** @maxLength 255 */
   name?: string;
@@ -654,6 +666,13 @@ export interface WorkshopCategoryContext {
 export interface HealthStatus {
   status: string;
 }
+
+export type GetDeliveryFeedbackFormParams = {
+/**
+ * @maxLength 1600
+ */
+token: string;
+};
 
 export type GetWorkshopCategoriesParams = {
 tenant: string;

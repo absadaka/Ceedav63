@@ -324,6 +324,15 @@ pnpm --filter @workspace/db run studio     # Open Drizzle Studio
 - Tenant endpoints (no admin header): `GET /support/tickets`, `GET /support/tickets/:id` (also marks `tenant_last_read_at` up to last returned message — race-safe), `POST /support/tickets/:id/messages`. All scoped via `resolveTenantUser` (verifies user belongs to tenant) with IDOR returning 404.
 - Schema column `tenant_last_read_at` (migration `0003_add_tenant_last_read.sql`) drives the per-row "New reply" badge: a ticket is unread when any platform message has `created_at > tenant_last_read_at`.
 
+## Signed delivery thank-you and feedback
+
+- Job Card and Express delivery queues one `delivery_thank_you` email inside the same transaction as the signed handover. Delivery still requires a paid, synchronized invoice and a valid signature.
+- Reuses the existing production-only customer email worker, persistent message IDs, provider idempotency and retries. No automatic emails are queued or sent in Preview; no historical deliveries are backfilled.
+- Email includes the workshop's saved social links from Business Settings and a 30-day, purpose-bound link to `/api/delivery-feedback`. Unsafe/non-HTTP social URLs are omitted. Communication Settings has an email-only thank-you switch.
+- Public GET only displays a form. POST saves a single 1–5 overall experience rating and optional comments as a separate `delivery_feedback` note, never modifying the signed handover. Tenant, job and handover identity come exclusively from the signed token.
+- The Job Card/Express handover panel displays post-delivery feedback separately, refreshed by the existing detail polling. Existing message/note storage is reused; no database migration is needed.
+- Focused tests: `RUN_DELIVERY_INTEGRATION=1 pnpm --filter @workspace/api-server exec vitest run src/routes/deliveryFeedback.integration.test.ts --testTimeout=45000 --hookTimeout=45000` uses isolated synthetic development tenants and mocked external sends/storage. `node --test artifacts/web-app/tests/delivery-feedback.browser.test.mjs` checks the signed-in UI with fictional responses.
+
 ## Object Storage
 
 - App Storage (GCS-backed) is provisioned. Env: `DEFAULT_OBJECT_STORAGE_BUCKET_ID`, `PUBLIC_OBJECT_SEARCH_PATHS`, `PRIVATE_OBJECT_DIR`.
