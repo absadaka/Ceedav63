@@ -15,6 +15,7 @@ import { logger } from "./lib/logger.js";
 import { tenantMiddleware } from "./middleware/requireTenant.js";
 import { adminBlogRouter, publicBlogRouter } from "./routes/blog";
 import { storageUploadRouter } from "./routes/storageUpload.js";
+import { isPayloadTooLarge } from "./lib/requestErrors.js";
 
 const app: Express = express();
 
@@ -65,6 +66,10 @@ app.use("/api", tenantMiddleware, router);
 
 // Global error handler — catches any unhandled async errors in routes
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  if (isPayloadTooLarge(err) && !res.headersSent) {
+    res.status(413).json({ error: "This request is too large. Upload images separately or choose a smaller file." });
+    return;
+  }
   console.error("[express] unhandled error:", err);
   if (!res.headersSent) {
     res.status(500).json({ error: "Internal server error." });
