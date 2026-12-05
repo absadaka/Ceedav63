@@ -6,16 +6,10 @@ import { getUncachableStripeClient } from "../services/stripeClient.js";
 import type { AuthRequest } from "../middleware/requireTenant.js";
 import { getJobUsage } from "../lib/jobAllowance";
 import { subscriptionTrialEnd } from "../lib/subscriptionTrial";
+import { billingReturnOrigin } from "../lib/billingReturnUrl.js";
 
 const router = Router();
 const BILLING_ROLES = new Set(["owner"]);
-
-function siteUrl(): string {
-  return process.env.APP_URL
-    ?? (process.env.REPLIT_DEV_DOMAIN
-      ? `https://${process.env.REPLIT_DEV_DOMAIN}`
-      : "https://www.ceeda.me");
-}
 
 function assertOwner(req: AuthRequest, res: any): boolean {
   if (!req.user || !BILLING_ROLES.has(req.user.role)) {
@@ -120,14 +114,14 @@ router.post(["/billing/checkout", "/billing/upgrade"], async (req: AuthRequest, 
       const session = await stripe.billingPortal.sessions.create({
         customer: customerId,
         configuration: configuration.id,
-        return_url: `${siteUrl()}/settings/billing?tenant=${encodeURIComponent(tenant.slug)}`,
+        return_url: `${billingReturnOrigin(req)}/settings/billing?tenant=${encodeURIComponent(tenant.slug)}`,
         flow_data: {
           type: "subscription_update_confirm",
           subscription_update_confirm: {
             subscription: subscription.id,
             items: [{ id: subscription.items.data[0].id, price: priceId, quantity: 1 }],
           },
-          after_completion: { type: "redirect", redirect: { return_url: `${siteUrl()}/settings/billing?tenant=${encodeURIComponent(tenant.slug)}&checkout=success` } },
+          after_completion: { type: "redirect", redirect: { return_url: `${billingReturnOrigin(req)}/settings/billing?tenant=${encodeURIComponent(tenant.slug)}&checkout=success` } },
         },
       });
       return res.json({ url: session.url });
@@ -175,11 +169,14 @@ router.post(["/billing/checkout", "/billing/upgrade"], async (req: AuthRequest, 
         return { status: 409, body: { error: "A previous checkout is still processing. Please try again shortly." } };
       }
       const openSessions = sessions.filter(session => session.status === "open");
+      const returnUrl = `${billingReturnOrigin(req)}/settings/billing?tenant=${encodeURIComponent(tenant.slug)}`;
       const matching = openSessions.find(session =>
         session.metadata?.plan_key === plan.plan_key
         && session.metadata?.billing_interval === interval
         && session.line_items?.data.length === 1
         && session.line_items.data[0].price?.id === priceId
+        && session.success_url === `${returnUrl}&checkout=success`
+        && session.cancel_url === `${returnUrl}&checkout=cancelled`
         && session.url
         && session.expires_at > Math.floor(Date.now() / 1000));
       // Only one payable link may remain, even when switching price or interval.
@@ -193,10 +190,9 @@ router.post(["/billing/checkout", "/billing/upgrade"], async (req: AuthRequest, 
       // Stripe credentials isolate live/test; customer identity also scopes keys
       // when a tenant's billing account is replaced.
       const idempotencyKey = "ceeda-checkout-" + createHash("sha256").update(JSON.stringify([
-        tenant.id, customerId, priceId, interval, sessions[0]?.id ?? "initial",
+        tenant.id, customerId, priceId, interval, returnUrl, sessions[0]?.id ?? "initial",
       ])).digest("hex");
       const trialEnd = subscriptionTrialEnd(current);
-      const returnUrl = `${siteUrl()}/settings/billing?tenant=${encodeURIComponent(tenant.slug)}`;
       const session = await stripe.checkout.sessions.create({
         customer: customerId,
         mode: "subscription",
@@ -252,7 +248,7 @@ router.post("/billing/portal", async (req: AuthRequest, res) => {
       await db.update(tenantsTable).set({ stripe_customer_id: customerId, updated_at: new Date() })
         .where(eq(tenantsTable.id, tenant.id));
     }
-    const returnUrl = `${siteUrl()}/settings/billing?tenant=${encodeURIComponent(tenant.slug)}`;
+    const returnUrl = `${billingReturnOrigin(req)}/settings/billing?tenant=${encodeURIComponent(tenant.slug)}`;
     const session = await stripe.billingPortal.sessions.create({
       customer: customerId,
       return_url: returnUrl,

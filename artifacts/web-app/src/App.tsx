@@ -67,6 +67,9 @@ const ExpressHistoryPage = lazy(() => import("@/pages/tenant/ExpressHistoryPage"
 const InvoicesPage      = lazy(() => import("@/pages/tenant/InvoicesPage"));
 const InvoiceDetailPage = lazy(() => import("@/pages/tenant/InvoiceDetailPage"));
 
+// Customer satisfaction
+const CustomerSatisfactionPage = lazy(() => import("@/pages/tenant/CustomerSatisfactionPage"));
+
 // Team
 const TeamPage = lazy(() => import("@/pages/tenant/TeamPage"));
 
@@ -124,14 +127,14 @@ const PUBLIC_PATHS = ["/", "/pricing", "/features", "/solutions", "/legal", "/ab
 
 const LEGACY_APP_PREFIXES = [
   "dashboard", "customers", "clients", "vehicles", "bookings", "inspections", "quotations", "jobs",
-  "quick-repairs", "express-jobs", "invoices", "team", "settings", "account", "logout",
+  "quick-repairs", "express-jobs", "invoices", "customer-satisfaction", "team", "settings", "account", "logout",
 ];
 
 const TENANT_AUTH_ACTIONS = [
   "login", "logout", "forgot-password", "reset-password", "verify-email", "accept-invite", "re-auth",
 ];
 
-const TENANT_SLUG_PREFIXES = ["account", "admin"];
+const TENANT_SLUG_PREFIXES = ["account", "admin", "customer-satisfaction"];
 
 type RouteZone =
   | "public"
@@ -178,6 +181,7 @@ function TenantSlugApp() {
     <TenantLayout tenantSlug={tenantSlug} tenantName={session?.tenantName} showAdmin>
       <Suspense fallback={<PageLoader />}>
         <Switch>
+          <Route path="/:tenant/customer-satisfaction">{() => <ManagerOnly role={session?.role} tenantSlug={tenantSlug}><CustomerSatisfactionPage /></ManagerOnly>}</Route>
           <Route path="/:tenant/account/security" component={AccountSecurityPage} />
           <Route path="/:tenant/account/sessions" component={AccountSessionsPage} />
           <Route path="/:tenant/account/devices" component={AccountDevicesPage} />
@@ -249,6 +253,7 @@ function AppRouter() {
       "quick-repairs": "jobs",
       "express-jobs": "jobs",
       invoices: "invoices",
+      "customer-satisfaction": "customer_satisfaction",
       team: "team",
       settings: "settings",
     };
@@ -296,6 +301,8 @@ function AppRouter() {
             {/* Invoices */}
             <Route path="/invoices/:id" component={InvoiceDetailPage} />
             <Route path="/invoices"     component={InvoicesPage} />
+            {/* Customer satisfaction */}
+            <Route path="/customer-satisfaction" component={CustomerSatisfactionPage} />
             {/* Team */}
             <Route path="/team" component={TeamPage} />
             {/* Settings */}
@@ -354,6 +361,13 @@ function RoleRedirect({ tenantSlug, role }: { tenantSlug?: string; role?: string
   }, [tenantSlug, role, setLocation]);
   return null;
 }
+
+/** Owner/admin gate for tenant-slug routes; others go to their role landing. */
+function ManagerOnly({ role, tenantSlug, children }: { role?: SessionRole; tenantSlug?: string; children: React.ReactNode }) {
+  if (!canAccess(role, "customer_satisfaction")) return <RoleRedirect tenantSlug={tenantSlug} role={role} />;
+  return <>{children}</>;
+}
+type SessionRole = NonNullable<ReturnType<typeof getSession>>["role"];
 
 function App() {
   return (

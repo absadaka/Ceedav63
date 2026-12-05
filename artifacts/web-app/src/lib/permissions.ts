@@ -2,7 +2,7 @@ import type { UserRole } from "./auth";
 
 export type ModuleKey =
   | "dashboard" | "customers" | "bookings" | "quotations"
-  | "jobs" | "invoices" | "team" | "settings"
+  | "jobs" | "invoices" | "team" | "settings" | "customer_satisfaction"
   | "admin_users" | "admin_sso" | "admin_audit" | "admin_api_keys"
   | "account_security" | "account_sessions" | "account_devices";
 
@@ -28,6 +28,7 @@ export const MODULE_ROLES: Record<ModuleKey, UserRole[]> = {
   invoices:        ["owner", "admin", "cashier", "service_advisor", "parts_manager"],
   team:            MANAGERS,
   settings:        MANAGERS,
+  customer_satisfaction: MANAGERS,
   admin_users:     MANAGERS,
   admin_sso:       MANAGERS,
   admin_audit:     MANAGERS,

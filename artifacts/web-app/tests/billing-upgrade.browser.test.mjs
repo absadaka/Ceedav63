@@ -46,7 +46,7 @@ try {
     throw Error(`Timed out: ${expression}\n${await evaluate("document.body.innerText.slice(0,2500)")}`);
   };
   const select = id => `document.querySelector('[data-testid="${id}"]')`;
-  let paid = false, settingsError = false, upgradeRequest;
+  let paid = false, settingsError = false, authError = false, settingsCalls = 0, upgradeRequest;
   const tenant = {
     id: "billing_fixture", slug: "billing-ui-test", name: "Billing UI fixture",
     plan: "starter", status: "trial", timezone: "Asia/Dubai",
@@ -62,8 +62,9 @@ try {
       });
     }
     if (url.pathname === "/api/settings") {
-      responseCode = settingsError ? 503 : 200;
-      body = settingsError ? { error: "Fixture billing unavailable" } : {
+      settingsCalls++;
+      responseCode = authError ? 401 : settingsError ? 503 : 200;
+      body = authError ? { error: "Not authenticated. Please sign in." } : settingsError ? { error: "Fixture billing unavailable" } : {
         tenant: { ...tenant, ...(paid ? {
           plan: "professional", stripe_subscription_status: "active", stripe_subscription_id: "sub_fixture",
           // Intentionally stale legacy fields; Stripe status must win.
@@ -75,6 +76,7 @@ try {
         plan_key: "professional", name: "Professional", monthly_price: 99, annual_price: 89,
         stripe_currency: "usd", features: [], description: "", badge: null,
         has_monthly_price: true, has_annual_price: true,
+        monthly_job_limit: null,
       }] };
     } else if (url.pathname === "/api/billing/usage") {
       // Upgrade/status must not depend on the unrelated usage endpoint succeeding.
@@ -121,10 +123,26 @@ try {
   assert.equal(await evaluate(`!!${select("status-upgrade-pending")}`), false);
 
   settingsError = true;
+  // A failed background refresh must not remove the last confirmed plan card.
+  await page("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+  await until(select("warning-billing-refresh"));
+  assert.equal(await evaluate(`${select("text-billing-status")}?.textContent`), "Active");
+  assert.equal(await evaluate(`!!${select("error-billing-status")}`), false);
   await page("Page.navigate", { url: base });
   await until(select("error-billing-status"));
   assert.equal(await evaluate(`!!${select("text-billing-status")}`), false);
   assert.equal(await evaluate("document.body.innerText.includes('Trial ends')"), false);
+  // Authentication failures stop polling and keep the recovery message stable.
+  settingsError = false; authError = true;
+  await page("Page.navigate", { url: `${base}&checkout=success` });
+  await until(select("error-billing-status"));
+  assert.ok(await evaluate(`${select("error-billing-status")}.textContent.includes('Sign in again')`));
+  const stoppedAt = settingsCalls;
+  await new Promise(resolve => setTimeout(resolve, 6500));
+  assert.equal(settingsCalls, stoppedAt, "No settings polling or retries after HTTP 401");
+  assert.equal(await evaluate(`!!${select("status-upgrade-pending")}`), false);
+  assert.ok(await evaluate(`!!${select("error-billing-status")}`));
   console.log("PASS billing browser: expired trial, Upgrade → hosted checkout, untrusted redirect, server-confirmed Professional/Active, renewal, reload and explicit load failure.");
 } finally {
   socket?.close(); browser.kill("SIGTERM");

@@ -46,6 +46,7 @@ import type {
   CreateJobComebackParams,
   CreateJobCompletionReport201,
   CreateJobCompletionReportParams,
+  CustomerSatisfaction,
   DeliveryFeedbackSubmission,
   DemoRequestInput,
   DemoRequestReceipt,
@@ -57,6 +58,7 @@ import type {
   GetCheckInMediaParams,
   GetCompletionReport200,
   GetCompletionReportParams,
+  GetCustomerSatisfactionParams,
   GetDeliveryFeedbackFormParams,
   GetJobCheckInParams,
   GetJobCompletionReport200,
@@ -134,6 +136,90 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getGetCustomerSatisfactionUrl = (params?: GetCustomerSatisfactionParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/customer-satisfaction?${stringifiedParams}` : `/api/customer-satisfaction`
+}
+
+/**
+ * @summary Owner/admin post-delivery experience feedback, excluding signed handover ratings
+ */
+export const getCustomerSatisfaction = async (params?: GetCustomerSatisfactionParams, options?: Parameters<typeof customFetch>[1]): Promise<CustomerSatisfaction> => {
+
+  return customFetch<CustomerSatisfaction>(getGetCustomerSatisfactionUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCustomerSatisfactionQueryKey = (params?: GetCustomerSatisfactionParams,) => {
+    return [
+    `/api/customer-satisfaction`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetCustomerSatisfactionQueryOptions = <TData = Awaited<ReturnType<typeof getCustomerSatisfaction>>, TError = ErrorType<void>>(params?: GetCustomerSatisfactionParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCustomerSatisfaction>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCustomerSatisfactionQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCustomerSatisfaction>>> = ({ signal }) => getCustomerSatisfaction(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCustomerSatisfaction>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetCustomerSatisfactionQueryResult = NonNullable<Awaited<ReturnType<typeof getCustomerSatisfaction>>>
+export type GetCustomerSatisfactionQueryError = ErrorType<void>
+
+
+/**
+ * @summary Owner/admin post-delivery experience feedback, excluding signed handover ratings
+ */
+
+export function useGetCustomerSatisfaction<TData = Awaited<ReturnType<typeof getCustomerSatisfaction>>, TError = ErrorType<void>>(
+ params?: GetCustomerSatisfactionParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCustomerSatisfaction>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetCustomerSatisfactionQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetDeliveryFeedbackFormUrl = (params: GetDeliveryFeedbackFormParams,) => {
   const normalizedParams = new URLSearchParams();

@@ -5,6 +5,43 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type CustomerExperienceResponseJobType = typeof CustomerExperienceResponseJobType[keyof typeof CustomerExperienceResponseJobType];
+
+
+export const CustomerExperienceResponseJobType = {
+  service_job: 'service_job',
+  express_job: 'express_job',
+} as const;
+
+export interface CustomerExperienceResponse {
+  jobId: string;
+  jobRef: string;
+  jobType: CustomerExperienceResponseJobType;
+  /**
+     * @minimum 1
+     * @maximum 5
+     */
+  rating: number;
+  feedback: string;
+  submittedAt: string;
+}
+
+export interface CustomerSatisfaction {
+  /**
+     * @minimum 1
+     * @maximum 5
+     * @nullable
+     */
+  averageRating: number | null;
+  /** @minimum 0 */
+  responseCount: number;
+  /** @minimum 1 */
+  page: number;
+  /** @minimum 1 */
+  pageSize: number;
+  responses: CustomerExperienceResponse[];
+}
+
 export interface DeliveryFeedbackSubmission {
   /** @maxLength 1600 */
   token: string;
@@ -666,6 +703,21 @@ export interface WorkshopCategoryContext {
 export interface HealthStatus {
   status: string;
 }
+
+export type GetCustomerSatisfactionParams = {
+/**
+ * Inclusive response date in UTC
+ */
+from?: string;
+/**
+ * Inclusive response date in UTC
+ */
+to?: string;
+/**
+ * @minimum 1
+ */
+page?: number;
+};
 
 export type GetDeliveryFeedbackFormParams = {
 /**
