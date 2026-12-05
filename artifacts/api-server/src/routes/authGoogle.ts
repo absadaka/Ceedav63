@@ -5,6 +5,7 @@ import { eq, and, isNull } from "drizzle-orm";
 import { issueAdminSessionCookie } from "./admin.js";
 import { invalidateUser } from "../lib/authCache.js";
 import { consumeGoogleOAuthState, issueGoogleOAuthState } from "../lib/googleOAuthState.js";
+import { authSiteUrl } from "../lib/authLinks.js";
 
 const router = Router();
 
@@ -17,6 +18,7 @@ const PLATFORM_ROLES = ["platform_admin", "platform_support", "platform_finance"
 ───────────────────────────────────────────────────────────────────────── */
 
 function getAppBaseUrl(): string {
+  if (process.env.REPLIT_DEPLOYMENT === "1") return authSiteUrl();
   if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, "");
   const prodDomain = process.env.REPLIT_DOMAINS?.split(",")[0];
   if (prodDomain) return `https://${prodDomain}`;
@@ -83,9 +85,19 @@ router.get("/auth/google", (req, res) => {
 
   const tenant = typeof req.query["tenant"] === "string" ? req.query["tenant"] : "";
   const mode = req.query["mode"] === "register" ? "register" : "login";
-  const state = issueGoogleOAuthState(res, { tenant, mode });
-
   const redirectUri = `${getApiBaseUrl()}/api/auth/google/callback`;
+  const callbackOrigin = new URL(redirectUri);
+  res.setHeader("Cache-Control", "no-store");
+  // Host-only state cookies cannot follow users between custom domains.
+  // Start on the registered callback host BEFORE issuing the binding cookie;
+  // keep the registered Google redirect URI and CSRF protection unchanged.
+  if (req.get("host")?.toLowerCase() !== callbackOrigin.host.toLowerCase()) {
+    const startUrl = new URL("/api/auth/google", callbackOrigin.origin);
+    startUrl.searchParams.set("mode", mode);
+    if (tenant) startUrl.searchParams.set("tenant", tenant);
+    return res.redirect(startUrl.toString());
+  }
+  const state = issueGoogleOAuthState(res, { tenant, mode });
   const url = buildGoogleAuthUrl({ clientId, redirectUri, state });
 
   console.log(`[google] starting OAuth, redirect_uri=${redirectUri}, tenant=${tenant || "(none)"}`);

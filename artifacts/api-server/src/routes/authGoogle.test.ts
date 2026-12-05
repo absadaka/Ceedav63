@@ -21,6 +21,11 @@ vi.mock("../lib/authCache.js", () => ({ invalidateUser: vi.fn() }));
 import router from "./authGoogle.js";
 
 const app = express();
+// Supertest otherwise uses a random loopback host, unlike the public origin.
+app.use((req, _res, next) => {
+  if (req.headers.host?.startsWith("127.0.0.1:")) req.headers.host = "app.example.test";
+  next();
+});
 app.use(cookieParser());
 app.use("/api", router);
 const fetchMock = vi.fn();
@@ -50,6 +55,7 @@ function expectRejected(response: request.Response) {
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv("NODE_ENV", "test");
+  vi.stubEnv("REPLIT_DEPLOYMENT", "");
   vi.stubEnv("GOOGLE_CLIENT_ID", "test-client");
   vi.stubEnv("GOOGLE_CLIENT_SECRET", "test-secret");
   vi.stubEnv("APP_URL", "https://app.example.test");
@@ -63,6 +69,44 @@ afterEach(() => {
 });
 
 describe("Google OAuth browser binding", () => {
+  it.each(["register", "login"])("moves %s to the callback host before setting state", async (mode) => {
+    const response = await request(app).get("/api/auth/google")
+      .set("Host", "another.example.test")
+      .query({ mode, tenant: "my-workshop", unrelated: "ignored" });
+    expect(response.status).toBe(302);
+    expect(response.headers["cache-control"]).toBe("no-store");
+    expect(response.headers["set-cookie"]).toBeUndefined();
+    const target = new URL(response.headers.location);
+    expect(target.origin).toBe("https://app.example.test");
+    expect(target.pathname).toBe("/api/auth/google");
+    expect(Object.fromEntries(target.searchParams)).toEqual({ mode, tenant: "my-workshop" });
+
+    const started = await request(app).get(`${target.pathname}${target.search}`)
+      .set("Host", target.host);
+    const google = new URL(started.headers.location);
+    expect(google.hostname).toBe("accounts.google.com");
+    expect(new URL(google.searchParams.get("redirect_uri")!).host).toBe(target.host);
+    expect(started.headers["set-cookie"][0]).toContain("HttpOnly");
+    const callback = await request(app).get("/api/auth/google/callback")
+      .set("Host", target.host)
+      .set("Cookie", started.headers["set-cookie"][0].split(";")[0])
+      .query({ state: google.searchParams.get("state"), error: "access_denied" });
+    expect(new URL(callback.headers.location).pathname).toBe("/my-workshop/login");
+    expect(new URL(callback.headers.location).searchParams.get("google_error")).toContain("cancelled");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("returns production users to the main website without changing the registered callback", async () => {
+    vi.stubEnv("REPLIT_DEPLOYMENT", "1");
+    vi.stubEnv("APP_URL", "https://legacy.example.test");
+    const { state, cookie, response } = await start();
+    expect(new URL(response.headers.location).searchParams.get("redirect_uri"))
+      .toBe("https://app.example.test/api/auth/google/callback");
+    const callback = await request(app).get("/api/auth/google/callback")
+      .set("Cookie", cookie).query({ state, error: "access_denied" });
+    expect(new URL(callback.headers.location).origin).toBe("https://www.getceeda.com");
+  });
+
   it("issues unique states in short-lived, HttpOnly, SameSite=Lax cookies", async () => {
     const first = await start();
     const second = await start();
