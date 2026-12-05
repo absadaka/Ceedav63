@@ -46,6 +46,7 @@ import type {
   CreateJobComebackParams,
   CreateJobCompletionReport201,
   CreateJobCompletionReportParams,
+  DeliveryFeedbackSubmission,
   DemoRequestInput,
   DemoRequestReceipt,
   DispatchApprovedJobWork200,
@@ -56,6 +57,7 @@ import type {
   GetCheckInMediaParams,
   GetCompletionReport200,
   GetCompletionReportParams,
+  GetDeliveryFeedbackFormParams,
   GetJobCheckInParams,
   GetJobCompletionReport200,
   GetJobCompletionReportParams,
@@ -132,6 +134,184 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getGetDeliveryFeedbackFormUrl = (params: GetDeliveryFeedbackFormParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/delivery-feedback?${stringifiedParams}` : `/api/delivery-feedback`
+}
+
+/**
+ * @summary Open a signed delivery feedback form without submitting a rating
+ */
+export const getDeliveryFeedbackForm = async (params: GetDeliveryFeedbackFormParams, options?: Parameters<typeof customFetch>[1]): Promise<string> => {
+
+  return customFetch<string>(getGetDeliveryFeedbackFormUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDeliveryFeedbackFormQueryKey = (params?: GetDeliveryFeedbackFormParams,) => {
+    return [
+    `/api/delivery-feedback`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetDeliveryFeedbackFormQueryOptions = <TData = Awaited<ReturnType<typeof getDeliveryFeedbackForm>>, TError = ErrorType<void>>(params: GetDeliveryFeedbackFormParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDeliveryFeedbackForm>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDeliveryFeedbackFormQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDeliveryFeedbackForm>>> = ({ signal }) => getDeliveryFeedbackForm(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDeliveryFeedbackForm>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetDeliveryFeedbackFormQueryResult = NonNullable<Awaited<ReturnType<typeof getDeliveryFeedbackForm>>>
+export type GetDeliveryFeedbackFormQueryError = ErrorType<void>
+
+
+/**
+ * @summary Open a signed delivery feedback form without submitting a rating
+ */
+
+export function useGetDeliveryFeedbackForm<TData = Awaited<ReturnType<typeof getDeliveryFeedbackForm>>, TError = ErrorType<void>>(
+ params: GetDeliveryFeedbackFormParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDeliveryFeedbackForm>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetDeliveryFeedbackFormQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSubmitDeliveryFeedbackUrl = () => {
+
+
+
+
+  return `/api/delivery-feedback`
+}
+
+/**
+ * @summary Submit one private overall experience rating for a signed delivery
+ */
+export const submitDeliveryFeedback = async (deliveryFeedbackSubmission: DeliveryFeedbackSubmission, options?: Parameters<typeof customFetch>[1]): Promise<string> => {
+    const formUrlEncoded = new URLSearchParams();
+formUrlEncoded.append(`token`, deliveryFeedbackSubmission.token);
+formUrlEncoded.append(`rating`, deliveryFeedbackSubmission.rating.toString())
+if(deliveryFeedbackSubmission.feedback !== undefined) {
+ formUrlEncoded.append(`feedback`, deliveryFeedbackSubmission.feedback);
+ }
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<string>(getSubmitDeliveryFeedbackUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...getHeaders(options?.headers) },
+    body: formUrlEncoded
+  }
+);}
+
+
+
+
+
+export const getSubmitDeliveryFeedbackMutationKey = () => ['submitDeliveryFeedback'] as const;
+
+export const getSubmitDeliveryFeedbackMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof submitDeliveryFeedback>>, TError,SubmitDeliveryFeedbackMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof submitDeliveryFeedback>>, TError,SubmitDeliveryFeedbackMutationVariables, TContext> => {
+
+const mutationKey = getSubmitDeliveryFeedbackMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof submitDeliveryFeedback>>, SubmitDeliveryFeedbackMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  submitDeliveryFeedback(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SubmitDeliveryFeedbackMutationResult = NonNullable<Awaited<ReturnType<typeof submitDeliveryFeedback>>>
+    export type SubmitDeliveryFeedbackMutationBody = BodyType<DeliveryFeedbackSubmission>
+    export type SubmitDeliveryFeedbackMutationError = ErrorType<void>
+    export type SubmitDeliveryFeedbackMutationVariables = {data: BodyType<DeliveryFeedbackSubmission>}
+
+    /**
+ * @summary Submit one private overall experience rating for a signed delivery
+ */
+export const useSubmitDeliveryFeedback = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof submitDeliveryFeedback>>, TError,SubmitDeliveryFeedbackMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof submitDeliveryFeedback>>,
+        TError,
+        SubmitDeliveryFeedbackMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSubmitDeliveryFeedbackMutationOptions(options));
+    }
 
 export const getRegisterWorkshopUrl = () => {
 

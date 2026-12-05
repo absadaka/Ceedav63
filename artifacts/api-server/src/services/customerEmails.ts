@@ -13,15 +13,17 @@ interface EmailMetadata {
   scheduledAt?: string;
   previousScheduledAt?: string;
   failure?: string;
+  handoverAt?: string;
 }
 interface EmailContext {
   id: string; tenant_id: string; client_id: string | null; client_name: string | null;
   email: string | null; shop_name: string; ref: string; scheduled_at?: Date;
   phone?: string | null; whatsapp?: string | null; whatsapp_enabled?: boolean;
   status: string; vehicle_info: string | null; cancellation_note?: string | null;
+  handover_at?: string | null;
   notifications: Record<string, { email?: boolean; whatsapp?: boolean }> | null;
 }
-const EVENTS: CustomerEmailEvent[] = ["booking_received", "booking_rescheduled", "booking_cancelled", "reminder", "vehicle_ready"];
+const EVENTS: CustomerEmailEvent[] = ["booking_received", "booking_rescheduled", "booking_cancelled", "reminder", "vehicle_ready", "delivery_thank_you"];
 
 /** Stable IDs let the existing customer-message primary key deduplicate events. */
 export function customerEmailId(eventKey: string): string {
@@ -35,6 +37,7 @@ export function customerEmailEnabled(notifications: EmailContext["notifications"
 }
 
 export function isCurrentCustomerEmail(event: CustomerEmailEvent, context: Pick<EmailContext, "status" | "scheduled_at">, scheduledAt?: string, now = new Date()): boolean {
+  if (event === "delivery_thank_you") return context.status === "delivered";
   if (event === "vehicle_ready") return ["completed", "invoiced", "paid"].includes(context.status);
   if (event === "booking_cancelled") return context.status === "cancelled";
   if (event === "booking_received") return context.status === "pending";
@@ -47,7 +50,10 @@ export function isCurrentCustomerEmail(event: CustomerEmailEvent, context: Pick<
 export async function getCustomerEmailContext(kind: "booking" | "job", id: string, tenantId: string): Promise<EmailContext | undefined> {
   // The identifiers below are selected from a closed allowlist, never request input.
   const table = kind === "booking" ? "bookings" : "jobs";
-  const scheduled = kind === "booking" ? ", x.scheduled_at, x.cancellation_note" : "";
+  const scheduled = kind === "booking" ? ", x.scheduled_at, x.cancellation_note" : `, (
+    SELECT n.note::jsonb->>'recordedAt' FROM job_notes n
+    WHERE n.job_id=x.id AND n.tenant_id=x.tenant_id AND n.type='delivery_handover'
+    ORDER BY n.created_at DESC LIMIT 1) AS handover_at`;
   const undeleted = kind === "booking" ? "AND x.deleted_at IS NULL" : "";
   const { rows } = await pool.query<EmailContext>(`
     SELECT x.id, x.tenant_id, x.client_id, x.ref, x.status,
@@ -69,6 +75,8 @@ export async function queueCustomerEmail(input: {
   event: CustomerEmailEvent; kind: "booking" | "job"; id: string; tenantId: string;
   version: string; previousScheduledAt?: string;
 }): Promise<boolean> {
+  // Signed delivery uses its transaction-bound outbox writer, never this generic path.
+  if (input.event === "delivery_thank_you") return false;
   if (!automatedMessagingEnabled()) return false;
   const context = await getCustomerEmailContext(input.kind, input.id, input.tenantId);
   if (!context?.email || !customerEmailEnabled(context.notifications, input.event)) return false;
@@ -146,6 +154,7 @@ async function deliverBatch(): Promise<void> {
       const context = await getCustomerEmailContext(row.related_type, row.related_id, row.tenant_id);
       if (!context || context.email !== row.to_address
         || !customerEmailEnabled(context.notifications, row.event)
+        || (row.event === "delivery_thank_you" && (!metadata.handoverAt || context.handover_at !== metadata.handoverAt))
         || !isCurrentCustomerEmail(row.event, context, metadata.scheduledAt)) {
         await pool.query("UPDATE customer_messages SET status='skipped', error='Event superseded or email disabled' WHERE id=$1 AND error=$2", [row.id, row.error]);
         return;

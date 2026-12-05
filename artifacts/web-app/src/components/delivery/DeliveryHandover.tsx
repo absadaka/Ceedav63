@@ -139,8 +139,9 @@ function SignatureImage({ jobId }: { jobId: string }) {
 }
 
 /** Read-only summary of the signed handover on a delivered Job Card. */
-export function DeliveryHandoverRecord({ jobId, record, showSignature }: {
+export function DeliveryHandoverRecord({ jobId, record, showSignature, feedback }: {
   jobId: string; showSignature: boolean;
+  feedback?: { rating: number; feedback: string; submittedAt: string } | null;
   record: { conditionConfirmed?: boolean; rating: number; feedback: string; recordedAt: string; recordedByName: string | null };
 }) {
   return (
@@ -154,6 +155,11 @@ export function DeliveryHandoverRecord({ jobId, record, showSignature }: {
         <span className="ml-1 text-xs text-muted-foreground">Customer rating {record.rating}/5</span>
       </div>
       {record.feedback && <p className="text-sm whitespace-pre-wrap">“{record.feedback}”</p>}
+      {feedback && <div className="border-t border-green-200 pt-2 space-y-1" data-testid="delivery-email-feedback">
+        <p className="font-medium">Post-delivery feedback · Overall experience {feedback.rating}/5</p>
+        {feedback.feedback && <p className="whitespace-pre-wrap">{feedback.feedback}</p>}
+        <p className="text-xs text-muted-foreground">Submitted by the customer {new Date(feedback.submittedAt).toLocaleString("en-AE")}</p>
+      </div>}
       {showSignature && <SignatureImage jobId={jobId} />}
       <p className="text-[11px] text-muted-foreground">
         Delivered {new Date(record.recordedAt).toLocaleString("en-AE", { dateStyle: "medium", timeStyle: "short" })}{record.recordedByName ? ` by ${record.recordedByName}` : ""}

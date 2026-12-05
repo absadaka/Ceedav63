@@ -23,6 +23,7 @@ interface Metadata {
   template: WhatsAppTemplate; failure?: string;
 }
 export async function queueCustomerWhatsApp(input: Parameters<typeof queueCustomerEmail>[0]): Promise<boolean> {
+  if (input.event === "delivery_thank_you") return false; // This event is email-only.
   if (!automatedMessagingEnabled()) return false;
   const context = await getCustomerEmailContext(input.kind, input.id, input.tenantId);
   if (!context || !whatsAppEnabled(context, input.event)) return false;

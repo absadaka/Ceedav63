@@ -26,3 +26,9 @@ Browser checks on server-rendered public pages must wait for React hydration, no
 **Why:** Server HTML can satisfy a DOM selector before event handlers are attached. Interactions then disappear during hydration, falsely suggesting that form submission is broken.
 
 **How to apply:** Wait for a reliable client-ready signal before interacting. In direct CDP checks, attached React props on the target input can distinguish hydrated controls from server-only markup.
+
+Capture browser console errors as well as uncaught page errors when testing views inside React error boundaries.
+
+**Why:** A caught rendering exception can display the app's error screen while emitting no uncaught page error, leaving selector timeouts without their actual cause.
+
+**How to apply:** Include both error channels and the rendered error-screen text in failed browser assertions before treating a timeout as a missing component.

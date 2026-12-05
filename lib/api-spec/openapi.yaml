@@ -11,6 +11,36 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /delivery-feedback:
+    get:
+      operationId: getDeliveryFeedbackForm
+      summary: Open a signed delivery feedback form without submitting a rating
+      parameters:
+        - { name: token, in: query, required: true, schema: { type: string, maxLength: 1600 } }
+      responses:
+        "200":
+          description: Rating form or already-submitted confirmation
+          content:
+            text/html:
+              schema: { type: string }
+        "400": { description: Invalid or expired signed link }
+        "404": { description: Signed delivery no longer matches }
+    post:
+      operationId: submitDeliveryFeedback
+      summary: Submit one private overall experience rating for a signed delivery
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: "#/components/schemas/DeliveryFeedbackSubmission" }
+      responses:
+        "200":
+          description: Saved or already submitted
+          content:
+            text/html:
+              schema: { type: string }
+        "400": { description: "Invalid rating, comments or token" }
+        "404": { description: Signed delivery no longer matches }
   /onboarding:
     post:
       operationId: registerWorkshop
@@ -968,6 +998,13 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    DeliveryFeedbackSubmission:
+      type: object
+      required: [token, rating]
+      properties:
+        token: { type: string, maxLength: 1600 }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        feedback: { type: string, maxLength: 1000 }
     StorageUploadInput:
       type: object
       required: [size, contentType]
