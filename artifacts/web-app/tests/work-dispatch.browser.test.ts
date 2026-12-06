@@ -28,6 +28,8 @@ async function fixturePage(browser: any, options: {
       role: options.role ?? "owner", name: "Dispatch tester", email: "dispatch@example.invalid",
     }));
     const w = window as any;
+    w.__detail = detail;
+    w.__responseOptions = options;
     w.__validDetail = !("malformed" in options) && !options.invalidJson;
     w.__requests = [];
     w.__detailRequests = 0;
@@ -71,6 +73,109 @@ async function button(page: any, text: string) {
   return page.evaluateHandle((label: string) =>
     [...document.querySelectorAll("button")].find(b => b.textContent?.trim() === label), text);
 }
+
+async function expectDisabled(page: any, text: string, disabled: boolean) {
+  const control = await button(page, text);
+  await page.waitForFunction((label: string, expected: boolean) =>
+    [...document.querySelectorAll("button")].some(b => b.textContent?.trim() === label && b.disabled === expected),
+  {}, text, disabled);
+  assert.equal(await control.evaluate((b: HTMLButtonElement) => b.disabled), disabled);
+  await control.dispose();
+}
+
+async function expectNoDispatchControls(page: any) {
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll("button")]
+    .some(b => /Assign to Start|Force Start Work/.test(b.textContent ?? ""))), false);
+}
+
+async function nextDetailRefresh(page: any, change: "unapproved" | "outOfSync" | "restore" | "malformed", response?: any) {
+  const previous = await page.evaluate((change: string, response: any) => {
+    const w = window as any;
+    if (change === "unapproved") w.__detail.quotation.status = "sent";
+    if (change === "outOfSync") w.__detail.quotationOutOfSync = true;
+    if (change === "restore") {
+      w.__detail.quotation.status = "approved";
+      w.__detail.quotationOutOfSync = false;
+      w.__validDetail = true;
+    }
+    if (change === "malformed") {
+      Object.assign(w.__responseOptions, response);
+      w.__validDetail = false;
+    }
+    return w.__detailRequests;
+  }, change, response);
+  // Let the standalone control's real 15-second polling interval run. Do not
+  // navigate, refocus, invalidate the cache or click Retry to trigger this read.
+  await page.waitForFunction((count: number) => (window as any).__detailRequests > count,
+    { timeout: 25_000 }, previous);
+}
+
+test("standalone dispatch revokes and restores controls when approval changes during polling", { timeout: 180_000 }, async t => {
+  const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium", headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    for (const sent of [false, true]) {
+      for (const change of ["unapproved", "outOfSync"] as const) {
+        await t.test(`${sent ? "force start" : "assign"}: ${change}`, async () => {
+          const { page, errors } = await fixturePage(browser, { sent, role: "owner" });
+          try {
+            await page.goto(url, { waitUntil: "domcontentloaded" });
+            await expectDisabled(page, sent ? "Sent to Technician — Awaiting Start" : "Assign to Start", sent);
+            if (sent) await expectDisabled(page, "Force Start Work", false);
+
+            await nextDetailRefresh(page, change);
+            await expectDisabled(page, sent ? "Force Start Work" : "Assign to Start", true);
+            if (sent) await expectDisabled(page, "Sent to Technician — Awaiting Start", true);
+            assert.equal(await page.evaluate(() => (window as any).__requests.length), 0);
+
+            await nextDetailRefresh(page, "restore");
+            await expectDisabled(page, sent ? "Force Start Work" : "Assign to Start", false);
+            // Re-approval must not enable duplicate dispatch of already sent work.
+            if (sent) await expectDisabled(page, "Sent to Technician — Awaiting Start", true);
+            assert.equal(await page.evaluate(() => (window as any).__requests.length), 0);
+            assert.deepEqual(errors, []);
+          } finally { await page.close(); }
+        });
+      }
+    }
+  } finally { await browser.close(); }
+});
+
+test("standalone dispatch discards stale approval after malformed background refresh and recovers", { timeout: 240_000 }, async t => {
+  const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium", headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    for (const sent of [false, true]) {
+      for (const [name, response] of [
+        ["empty object", { malformed: {} }],
+        ["null job", { malformed: { job: null } }],
+        ["incomplete job", { malformed: { job: { status: "qc" } } }],
+        ["invalid JSON", { invalidJson: true }],
+      ] as const) {
+        await t.test(`${sent ? "force start" : "assign"}: ${name}`, async () => {
+          const { page, errors } = await fixturePage(browser, { sent, role: "owner" });
+          try {
+            await page.goto(url, { waitUntil: "domcontentloaded" });
+            await expectDisabled(page, sent ? "Sent to Technician — Awaiting Start" : "Assign to Start", sent);
+            if (sent) await expectDisabled(page, "Force Start Work", false);
+
+            await nextDetailRefresh(page, "malformed", response);
+            const retry = await button(page, "Retry Job Card");
+            await expectNoDispatchControls(page);
+            assert.equal(await page.evaluate(() => (window as any).__requests.length), 0);
+
+            await page.evaluate(() => { (window as any).__validDetail = true; });
+            await retry.click();
+            await expectDisabled(page, sent ? "Force Start Work" : "Assign to Start", false);
+            if (sent) await expectDisabled(page, "Sent to Technician — Awaiting Start", true);
+            assert.equal(await page.evaluate(() => [...document.querySelectorAll("button")]
+              .some(b => b.textContent?.trim() === "Retry Job Card")), false);
+            assert.equal(await page.evaluate(() => (window as any).__requests.length), 0);
+            assert.deepEqual(errors, []);
+          } finally { await page.close(); }
+        });
+      }
+    }
+  } finally { await browser.close(); }
+});
 
 test("standalone dispatch rejects malformed 200s and recovers through Retry Job Card", { timeout: 120_000 }, async () => {
   const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium", headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
