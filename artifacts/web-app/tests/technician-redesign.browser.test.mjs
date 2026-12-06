@@ -6,13 +6,14 @@ const require = createRequire(import.meta.url);
 const lighthouseRequire = createRequire(require.resolve("lighthouse/package.json"));
 const { default: puppeteer } = await import(lighthouseRequire.resolve("puppeteer-core"));
 const ID = "11111111-1111-4111-8111-111111111111";
+const EXID = "77777777-7777-4777-8777-777777777777";
 const screenshotDir = process.env.TECHNICIAN_SCREENSHOT_DIR;
 
 async function technicianPage(browser, mobile = false) {
   const page = await browser.newPage(), errors = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.setViewport(mobile ? { width: 390, height: 844 } : { width: 1440, height: 1000 });
-  await page.evaluateOnNewDocument(({ ID }) => {
+  await page.evaluateOnNewDocument(({ ID, EXID }) => {
     localStorage.setItem("ceeda_session", JSON.stringify({ sessionToken: "fictional-ui-only", userId: "fixture-tech", tenantId: "fixture",
       tenantSlug: "demo-workshop", name: "John Tester", email: "technician@example.invalid", role: "technician" }));
     window.__phase = sessionStorage.getItem("tech-phase") ?? "not_started";
@@ -29,17 +30,25 @@ async function technicianPage(browser, mobile = false) {
       { ...base, id: "44444444-4444-4444-8444-444444444444", ref: "JC-2026-0036", status: "paid", technician_stage: "completed", completed_at: new Date().toISOString() },
       { ...base, id: "55555555-5555-4555-8555-555555555555", ref: "JC-2026-0020", status: "delivered", technician_stage: "completed", completed_at: "2025-01-03T10:00:00.000Z" },
     ];
+    const express = { ...base, id: EXID, type: "express_job", ref: "EX-2026-0012", status: "waiting" };
     window.__setTechPhase = phase => { window.__phase = phase; sessionStorage.setItem("tech-phase", phase); };
     window.fetch = async (input, init) => {
       const url = new URL(typeof input === "string" ? input : input.url, location.origin);
       let result = { data: [], rows: [], items: [], unread: 0, total: 0 };
       const json = value => new Response(JSON.stringify(value), { headers: { "Content-Type": "application/json" } });
+      if (init?.method === "PUT" && url.pathname.endsWith("/inspection-summary")) {
+        const body = JSON.parse(init.body);
+        window.__writes.push({ path: url.pathname, method: "PUT", body });
+        sessionStorage.setItem("tech-saved-summary", body.summary);
+        return json({ summary: body.summary });
+      }
       if (init?.method === "POST") {
         const body = JSON.parse(init.body);
         window.__writes.push({ path: url.pathname, body });
         if (url.pathname.endsWith("/inspection/start")) window.__setTechPhase("running");
         if (url.pathname.endsWith("/inspection/submit")) window.__setTechPhase("submitted");
         if (url.pathname.endsWith("/status")) window.__setTechPhase(body.status === "in_progress" ? "work" : "running");
+        if (url.pathname.includes(EXID) && url.pathname.endsWith("/status")) sessionStorage.setItem("express-status", body.status);
         return json({ job: base, summary: "Inspection indicates worn brake pads; replacement is recommended." });
       }
       if (url.pathname.startsWith("/api/job-reports/")) {
@@ -50,15 +59,16 @@ async function technicianPage(browser, mobile = false) {
           report: { id: "66666666-6666-4666-8666-666666666666", revision: 1, version: 1, status: "draft", context, body } };
       } else if (url.pathname === "/api/jobs") {
         const rows = url.searchParams.get("view") === "history" ? history : url.searchParams.get("type") === "express_job"
-          ? [{ ...base, type: "express_job", ref: "EX-2026-0012", status: "waiting" }] : active;
+          ? [express] : active;
         const search = (url.searchParams.get("search") ?? "").toLowerCase();
         const data = rows.filter(row => JSON.stringify(row).toLowerCase().includes(search));
         result = { data, total: data.length, page: 1, limit: 50 };
       } else if (url.pathname.startsWith("/api/jobs/")) {
-        const record = [...active, ...history].find(row => url.pathname.includes(row.id)) ?? base;
-        const historical = history.some(row => row.id === record.id);
+        const record = [...active, ...history, express].find(row => url.pathname.includes(row.id)) ?? base;
+        const isExpress = record.type === "express_job";
+        const historical = history.some(row => row.id === record.id) || isExpress && sessionStorage.getItem("express-status") === "completed";
         const phase = window.__phase, running = phase === "running", working = phase === "work";
-        const status = historical ? record.status : working ? "in_progress" : ["submitted", "approved"].includes(phase) ? "qc" : record.status;
+        const status = isExpress ? sessionStorage.getItem("express-status") ?? record.status : historical ? record.status : working ? "in_progress" : ["submitted", "approved"].includes(phase) ? "qc" : record.status;
         result = { job: { ...record, status, technician_stage: historical ? "completed" : working ? "in_progress" : "on_hold" },
           read_only: historical, inspection_locked: phase === "approved" || working, inspection_status: historical ? null : running ? "running" : ["submitted", "approved"].includes(phase) ? "submitted" : "not_started",
           can_start: phase === "approved", work_dispatched: phase === "approved", inspection_manual: false, check_in_complete: true,
@@ -66,13 +76,13 @@ async function technicianPage(browser, mobile = false) {
           techNotes: [{ id: "note1", note: "Inspect front brakes", created_at: "2026-12-01T10:00:00Z" }],
           reportNotes: historical ? [{ id: "report1", note: "Replaced brake pads and tested braking.", created_at: "2026-12-01T10:00:00Z", created_by_name: "John Tester" }] : [],
           timeLogs: running || working ? [{ id: "timer1", started_at: new Date(Date.now() - 450_000).toISOString(), ended_at: null, notes: running ? "Inspection — technician started" : "Work started — automatic time log" }] : [],
-          inspectionSummary: phase === "submitted" ? "Brake inspection findings" : null,
+          inspectionSummary: sessionStorage.getItem("tech-saved-summary") ?? (phase === "submitted" ? "Brake inspection findings" : null),
         };
       } else if (url.pathname === "/api/settings/catalog") result = { items: [{ id: "catalog1", type: "part", name: "Brake pads" }] };
       else if (url.pathname === "/api/billing/access") result = { access: "full", isExpiredTrial: false };
       return json(result);
     };
-  }, { ID });
+  }, { ID, EXID });
   return { page, errors };
 }
 async function clickText(page, tag, text) {
@@ -86,6 +96,10 @@ async function saveScreenshot(page, name) {
   await mkdir(screenshotDir, { recursive: true });
   await page.screenshot({ path: `${screenshotDir}/${name}.png`, fullPage: true });
 }
+async function clickVisible(page, selector) {
+  await page.$eval(selector, el => el.scrollIntoView({ block: "center" }));
+  await page.locator(selector).click();
+}
 test("technician board and completed table match the reference without exposing manager features", { timeout: 60_000 }, async () => {
   const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium", headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
   try {
@@ -96,6 +110,13 @@ test("technician board and completed table match the reference without exposing 
     assert.equal(await page.evaluate(() => [...document.querySelectorAll("aside a")].some(el => el.textContent.includes("Express"))), true);
     assert.equal(await page.evaluate(() => /AED|Unit price|technician@example.invalid/.test(document.querySelector("main").innerText)), false);
     assert.equal(await page.$eval('[data-testid="tab-assigned"]', el => getComputedStyle(el).backgroundColor), "rgb(22, 26, 255)");
+    assert.equal(await page.$$eval(".tp-board > section", els => els.length), 3);
+    assert.equal(await page.$('[data-testid="column-ready"]'), null);
+    assert.equal(await page.evaluate(() => /Ready for Delivery|Delivered/.test(document.querySelector("main").innerText)), false);
+    assert.equal(await page.$eval("aside", el => getComputedStyle(el).backgroundColor), "rgb(26, 26, 26)");
+    await page.click('button[aria-label="Switch to light sidebar"]');
+    assert.equal(await page.$eval("aside", el => getComputedStyle(el).backgroundColor), "rgb(245, 245, 245)");
+    await page.click('button[aria-label="Switch to dark sidebar"]');
     await saveScreenshot(page, "assigned-board-desktop");
     await page.focus('[data-testid="tab-assigned"]');
     await page.keyboard.press("ArrowRight");
@@ -109,20 +130,45 @@ test("technician board and completed table match the reference without exposing 
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
-test("technician detail keeps inspection, findings, approval and work-timer rules in the redesigned tabs", { timeout: 60_000 }, async () => {
+test("technician stacked boxes keep inspection AI, saved findings, approval and work-timer rules", { timeout: 60_000 }, async () => {
   const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium", headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
   try {
     const { page, errors } = await technicianPage(browser);
     await page.goto(`http://localhost:80/jobs/${ID}?tenant=demo-workshop`, { waitUntil: "networkidle0" });
     await page.waitForFunction(() => document.body.innerText.includes("JC-2026-0042"));
-    assert.ok(await page.$('[role="tab"]'));
+    assert.equal(await page.$('main [role="tab"]'), null);
+    assert.deepEqual(await page.$$eval('main [data-testid^="panel-"]', els => els.map(el => el.dataset.testid)), ["panel-timers", "panel-services-parts", "panel-findings", "panel-time-logs"]);
     assert.equal(await page.$eval('[data-testid="button-start-inspection"]', el => getComputedStyle(el).backgroundColor), "rgb(22, 26, 255)");
     assert.equal(await page.$('input[aria-label="Service or part description"]'), null, "Inspection editing remains gated before Start Inspection");
     await saveScreenshot(page, "job-detail-desktop");
     await clickText(page, "button", "Start Inspection");
     await page.waitForFunction(() => document.body.innerText.includes("Stop & submit findings"));
+    await clickVisible(page, '[data-testid="panel-findings"] [data-testid="button-inspection-ai"]');
+    try {
+      await page.waitForFunction(() => document.querySelector('[data-testid="input-inline-findings"]').value.includes("worn brake pads"), { timeout: 8_000 });
+    } catch {
+      await saveScreenshot(page, "inline-ai-debug");
+      throw new Error(`Inline AI did not populate: ${JSON.stringify(await page.evaluate(() => {
+        const el=document.querySelector('[data-testid="panel-findings"] button'),r=el.getBoundingClientRect();
+        return {writes:window.__writes,disabled:el.disabled,rect:r.toJSON(),hit:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.outerHTML.slice(0,500)};
+      }))}`);
+    }
+    assert.equal(await page.evaluate(() => window.__writes.some(w => w.method === "PUT")), false, "AI never saves automatically");
+    await page.type('[data-testid="input-inline-findings"]', " Technician reviewed.");
+    await page.type('[data-testid="input-part-description"]', "Air filter");
+    await clickVisible(page, '[data-testid="button-add-part"]');
+    await page.waitForFunction(() => window.__writes.some(w => w.path.endsWith("/parts")));
+    await page.waitForFunction(() => document.querySelector('[data-testid="input-part-description"]').value === "");
+    assert.ok(await page.$eval('[data-testid="input-inline-findings"]', el => el.value.endsWith("Technician reviewed.")));
+    await clickVisible(page, '[data-testid="button-save-inspection-note"]');
+    await page.waitForFunction(() => window.__writes.some(w => w.method === "PUT"));
+    await page.reload({ waitUntil: "networkidle0" });
+    await page.waitForSelector('[data-testid="input-inline-findings"]');
+    assert.ok(await page.$eval('[data-testid="input-inline-findings"]', el => el.value.endsWith("Technician reviewed.")));
+    await saveScreenshot(page, "job-detail-stacked");
     await clickText(page, "button", "Stop & submit findings");
     await page.waitForSelector('[role="dialog"] textarea[aria-label="Inspection findings"]');
+    assert.ok(await page.$eval('[role="dialog"] textarea', el => el.value.endsWith("Technician reviewed.")));
     assert.ok(await page.$('[role="dialog"] [data-testid="button-inspection-ai"]'));
     assert.ok(await page.$('[role="dialog"] [data-testid="input-estimated-hours"]'));
     await page.keyboard.press("Escape");
@@ -146,6 +192,27 @@ test("technician detail keeps inspection, findings, approval and work-timer rule
       throw new Error(`Completion report did not load: ${JSON.stringify(errors)} ${await page.evaluate(() => document.body.innerText)}`);
     }
     assert.ok(await page.evaluate(() => document.querySelector('[role="dialog"]').innerText.includes("Work Summary")));
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+test("Express uses the same stacked boxes and keeps its own completion and note actions", { timeout: 45_000 }, async () => {
+  const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium", headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const { page, errors } = await technicianPage(browser);
+    await page.goto(`http://localhost:80/express-jobs/${EXID}?tenant=demo-workshop`, { waitUntil: "networkidle0" });
+    await page.waitForSelector('[data-testid="button-complete-express"]');
+    assert.equal(await page.$('main [role="tab"]'), null);
+    assert.deepEqual(await page.$$eval('main [data-testid^="panel-"]', els => els.map(el => el.dataset.testid)), ["panel-timers", "panel-services-parts", "panel-findings", "panel-time-logs"]);
+    assert.equal(await page.$('[data-testid="button-start-inspection"]'), null);
+    assert.equal(await page.$('[data-testid="button-inspection-ai"]'), null, "Express retains its no-inspection workflow");
+    assert.equal(await page.$eval("aside", el => getComputedStyle(el).backgroundColor), "rgb(26, 26, 26)");
+    await page.type('[data-testid="input-work-note"]', "Replaced filter and checked fit.");
+    await page.click('[data-testid="button-save-note"]');
+    await page.waitForFunction(() => window.__writes.some(w => w.path.endsWith("/notes")));
+    await page.click('[data-testid="button-complete-express"]');
+    await page.waitForFunction(() => window.__writes.some(w => w.path.endsWith("/status") && w.body.status === "completed"));
+    await page.waitForFunction(() => document.querySelector('[data-testid="status-stage"]').textContent === "Work Done");
+    assert.equal(await page.$('[data-testid="input-work-note"]'), null);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

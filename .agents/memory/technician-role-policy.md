@@ -40,3 +40,9 @@ Job Cards have a technician-started inspection step: Start Inspection starts an 
 **Why:** The user asked for the technician to time the inspection and send findings plus parts/services expectations to the quotation.
 
 **How to apply:** Inspection time is kept separate from work time (inspection sessions are marked in time-log notes; no schema change). Managers moving the stage do not start the inspection timer; only the technician does.
+
+Technician navigation must match the main portal's existing colors, not a separate technician palette.
+
+**Why:** The user corrected the redesign: “The color of the navigator should match the main portal, don’t change the colors.”
+
+**How to apply:** Preserve the shared navigation appearance and its light/dark choices when revising Job Cards or Express; do not introduce technician-only sidebar colors.

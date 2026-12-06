@@ -37,4 +37,4 @@ Verify component-library interactions with real browser pointer or keyboard inpu
 
 **Why:** Programmatic DOM clicks did not activate Radix tabs, and an immediate pointer click after Escape was intercepted by the departing modal overlay. Both produced false application failures.
 
-**How to apply:** Prefer browser click/key APIs over invoking DOM event methods. Treat animation completion and focus restoration as interaction preconditions, without bypassing the app's normal event handling.
+**How to apply:** Prefer browser click/key APIs over invoking DOM event methods. Treat animation completion and focus restoration as interaction preconditions, without bypassing the app's normal event handling. Transient notifications can cover enabled controls near the viewport edge; scroll the target clear or wait for dismissal, and inspect the hit target before diagnosing a missing handler.

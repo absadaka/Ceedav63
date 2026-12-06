@@ -2,8 +2,6 @@
 .technician-shell {
   --tp-blue: #161aff;
   --tp-blue-hover: #0f12d6;
-  --tp-navy: #141833;
-  --tp-navy-2: #1d2246;
   --tp-ink: #151a2d;
   --tp-muted: #6a7088;
   --tp-line: #e3e6f0;
@@ -14,19 +12,10 @@
   --primary-foreground: 0 0% 100%;
   --ring: 238.969957 100% 54.3137255%;
 }
-.technician-shell aside.sidebar-dark,
-.technician-shell .tp-drawer aside {
-  background: var(--tp-navy);
-  border-color: #262b52;
-}
-.technician-shell aside.sidebar-dark a span.bg-sidebar-accent {
-  background: var(--tp-blue);
-  color: #fff;
-}
 .technician-shell main { background: var(--tp-paper); }
 .tp-role-chip {
   display: flex; align-items: center; gap: 8px; margin: 10px 8px 4px; padding: 8px 10px;
-  border-radius: 8px; background: #ffffff10; color: #d9dcf5; font-size: 12.5px; font-weight: 500;
+  border-radius: 8px; background: hsl(var(--sidebar-accent)); color: hsl(var(--sidebar-foreground)); font-size: 12.5px; font-weight: 500;
 }
 
 .tech-portal { color: var(--tp-ink); font-size: 14px; }
@@ -48,7 +37,7 @@
 }
 
 .tp-board-scroll { overflow-x: auto; padding-bottom: 6px; -webkit-overflow-scrolling: touch; }
-.tp-board { display: grid; grid-template-columns: repeat(4, minmax(250px, 1fr)); gap: 14px; min-width: 1040px; }
+.tp-board { display: grid; grid-template-columns: repeat(3, minmax(250px, 1fr)); gap: 14px; min-width: 790px; }
 .tp-col { border-radius: 14px; padding: 12px; min-height: 220px; }
 .tp-col[data-tone="blue"] { background: #eef0ff; }
 .tp-col[data-tone="amber"] { background: #fff5e6; }
@@ -93,11 +82,6 @@
 .tp-banner[data-tone="blue"] { background: #f0f1ff; border-color: #d4d6ff; color: #1b1f8f; }
 .tp-banner[data-tone="slate"] { background: #f4f5f9; border-color: var(--tp-line); color: #3c4259; }
 .tp-banner[data-tone="amber"] { background: #fff7e8; border-color: #f6dcae; color: #7a4600; }
-
-.tp-subtabs { display: flex; gap: 4px; border-bottom: 1px solid var(--tp-line); overflow-x: auto; }
-.tp-subtab { min-height: 44px; padding: 0 14px; font-weight: 600; font-size: 13.5px; color: var(--tp-muted); border-bottom: 2px solid transparent; white-space: nowrap; }
-.tp-subtab[aria-selected="true"] { color: var(--tp-blue); border-color: var(--tp-blue); }
-.tp-subtab:focus-visible { outline: 3px solid #8b8dff; outline-offset: -3px; }
 
 .tp-logo-box { display: grid; place-items: center; border-radius: 12px; background: linear-gradient(160deg, #f4f5fb, #e9ebf6); border: 1px solid var(--tp-line); }
 
