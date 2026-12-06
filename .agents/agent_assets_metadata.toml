@@ -126,3 +126,31 @@ mtime_ms = 1795870938647
 storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:e0b9571e-a75a-4104-92f5-081307545847/3c20c8e8-1c7b-400f-a83f-66fdb3cd7b8f/2ad221c8-a9aa-4154-9f81-a90fa00eb883"
 storage_version_token = "1795870940731663"
 content_type = "text/html"
+
+[[outputs]]
+id = "VFGgNsj2ylzvcHAMLYBXC"
+uri = "file://generated-artifacts/signup-trial/team-desktop.png"
+type = "image"
+title = "New team-size signup step"
+description = "The separate signup step with five team-size choices. Continue becomes available after choosing one."
+logical_id = "9f98c7ce-4608-4b9c-941b-331a411c85e9"
+content_hash = "sha256:e0f68638c0091ccc7d9d6e536173f5dc40b2db0075c10e5d47581bd844edb9a3"
+size = 41176
+mtime_ms = 1796528387483
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:e0b9571e-a75a-4104-92f5-081307545847/9f98c7ce-4608-4b9c-941b-331a411c85e9/1f7d9535-5d77-4a47-bb54-59648fd4451d"
+storage_version_token = "1796529284134117"
+content_type = "image/png"
+
+[[outputs]]
+id = "-N8Y_bxY-I3BmH9t0gZlJ"
+uri = "file://generated-artifacts/signup-trial/upgrade-desktop.png"
+type = "image"
+title = "Trial-ended upgrade popup"
+description = "The popup shown after an unpaid trial ends, using the website’s pricing design. Prices shown are test fixtures, not live catalog prices."
+logical_id = "6b0684c6-da59-4133-9cbe-5f1fe44d2e6a"
+content_hash = "sha256:8db5b8648c59a63ba393557b7bb947a3f25c7ca9a9dbf1068ca066e9de9abf7b"
+size = 118727
+mtime_ms = 1796528397383
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:e0b9571e-a75a-4104-92f5-081307545847/6b0684c6-da59-4133-9cbe-5f1fe44d2e6a/ab2c13a8-1466-434c-9ae5-d9aec81e3b82"
+storage_version_token = "1796529285484311"
+content_type = "image/png"
