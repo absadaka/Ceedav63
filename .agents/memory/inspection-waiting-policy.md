@@ -8,6 +8,8 @@ Make the waiting area prominent with two visible steps: Accept Job and Complete 
 
 Both technician and admin inspection screens need editable AI writing, like completion reports. The reviewed inspection text belongs in the Job Card's notes and the quotation's customer-facing Notes, preserving unrelated notes. Inspection writing describes findings and proposed work rather than claiming repairs were already performed.
 
+On the main portal, Add Service and Add Parts must have identical form layouts with different accent colors, and both must show prices on the inspection page.
+
 Only Owner/Admin may force inspection when the technician cannot proceed. This enables manual inspection entry with a confirmed reason and named audit; it is not a shortcut past estimation, customer approval or later billing gates. After technician submission or manual override, services and parts can be reviewed/added and the normal estimation flow continues. Express is unchanged.
 
 **Why:** The user requested clear waiting states and an admin fallback instead of immediately exposing inspection item entry on the main portal.
