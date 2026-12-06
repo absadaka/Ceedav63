@@ -6,7 +6,7 @@ import express from "express";
 import request from "supertest";
 import sharp from "sharp";
 import { eq, and } from "drizzle-orm";
-import { db,pool,tenantsTable,usersTable,clientsTable,vehiclesTable,jobsTable,jobPartsTable,jobNotesTable,catalogItemsTable,sessionsTable } from "@workspace/db";
+import { db,pool,tenantsTable,usersTable,clientsTable,vehiclesTable,jobsTable,jobPartsTable,jobNotesTable,catalogItemsTable,sessionsTable,quotationsTable,quoteLineItemsTable } from "@workspace/db";
 import { databaseConnectionConfig } from "../../../../lib/db/src/connectionConfig.js";
 import { tenantMiddleware } from "../middleware/requireTenant.js";
 import router from "../routes/index.js";
@@ -194,6 +194,16 @@ try {
     console.log("PASS evidence uploads: interrupted and truncated signed uploads, retry, lost confirmation without duplicates, abandoned upload unshareable, existing evidence intact.");
   }
   if(process.env.RUN_REPORT_BROWSER==="1"){
+    // Express no longer has completion reports, so the technician flow starts
+    // from an in-progress Job Card with an open work timer.
+    const [techQuote]=await db.insert(quotationsTable).values({tenant_id:tenantId,seq:1,ref:"QT-REPORT-TECH",status:"approved",
+      approved_at:new Date(),client_id:customer.id,vehicle_id:vehicle.id}).returning();
+    await db.insert(quoteLineItemsTable).values({quotation_id:techQuote.id,catalog_item_id:catalog.id,type:"part",
+      description:"Oil filter",qty:"1",unit_price:"50",line_total:"50"});
+    const [techJob]=await db.insert(jobsTable).values({tenant_id:tenantId,seq:6,ref:"JC-REPORT-TECH",type:"service_job",status:"in_progress",
+      quotation_id:techQuote.id,technician_id:tech.id,client_id:customer.id,vehicle_id:vehicle.id}).returning();
+    await db.insert(jobPartsTable).values({tenant_id:tenantId,job_id:techJob.id,catalog_item_id:catalog.id,description:"Oil filter",qty:"1",unit_price:"50",line_total:"50"});
+    await pool.query("INSERT INTO job_time_logs(tenant_id,job_id,technician_id,started_at) VALUES($1,$2,$3,now()-interval '5 minutes')",[tenantId,techJob.id,tech.id]);
     const [reviewJob,emptyJob,evidenceUiJob]=await db.insert(jobsTable).values([3,4,5].map(seq=>({
       tenant_id:tenantId,seq,ref:`JC-REPORT-${seq}`,type:"service_job" as const,status:"completed" as const,
       technician_id:seq===3?tech.id:null,client_id:customer.id,vehicle_id:vehicle.id,
@@ -213,9 +223,17 @@ try {
     // REPORT_BROWSER_ONLY=evidence runs just the photo-upload browser checks.
     if(process.env.REPORT_BROWSER_ONLY!=="evidence") {
     const output=execFileSync(process.execPath,["../web-app/tests/completion-report.browser.test.mjs"],{
-      cwd:process.cwd(),env:{...process.env,REPORT_BROWSER_FIXTURE:JSON.stringify({tech:session(tech),admin:session(admin),manager:session(manager),jobId:job.id,reviewJobId:reviewJob.id,emptyJobId:emptyJob.id,evidenceJobId:evidenceUiJob.id})},
-      timeout:240000,encoding:"utf8",
+      cwd:process.cwd(),env:{...process.env,REPORT_BROWSER_FIXTURE:JSON.stringify({tech:session(tech),admin:session(admin),manager:session(manager),jobId:techJob.id,reviewJobId:reviewJob.id,emptyJobId:emptyJob.id,evidenceJobId:evidenceUiJob.id})},
+      timeout:240000,encoding:"utf8",stdio:["ignore","pipe","inherit"],
     });console.log(output.trim());
+    const [browserCompleted]=await db.select().from(jobsTable).where(eq(jobsTable.id,techJob.id));
+    assert.equal(browserCompleted.status,"completed","Browser submission completes the Job Card");
+    const {rows:browserTimers}=await pool.query("SELECT ended_at FROM job_time_logs WHERE job_id=$1",[techJob.id]);
+    assert.ok(browserTimers.every(timer=>timer.ended_at),"Browser submission stops work timing");
+    const {rows:[browserSends]}=await pool.query(`SELECT count(*)::int AS n FROM message_log
+      WHERE document_id IN (SELECT id FROM job_reports WHERE job_id=ANY($1::uuid[]))`,
+      [[techJob.id,reviewJob.id,emptyJob.id,evidenceUiJob.id]]);
+    assert.equal(browserSends.n,0,"Browser checks never attempt customer messaging");
     }
   }
   const {rows:policies}=await pool.query("SELECT tablename FROM pg_policies WHERE policyname='report_tenant_isolation'");
