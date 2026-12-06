@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "./ui/button";
 import { getTenantSlug } from "@/lib/tenant";
 import { getSession } from "@/hooks/useAuth";
+import { fetchJobDetail } from "@/lib/jobDetailQuery";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "./ui/dialog";
 import { Label } from "./ui/label";
 import { Textarea } from "./ui/textarea";
@@ -21,11 +22,7 @@ export function WorkDispatchButton({ jobId, detail }: { jobId: string; detail?: 
   const query = useQuery({
     queryKey: ["job", jobId, tenant],
     enabled: !detail,
-    queryFn: async () => {
-      const response = await fetch(`${API}/api/jobs/${jobId}?tenant=${encodeURIComponent(tenant)}`);
-      if (!response.ok) throw new Error("Could not load the Job Card.");
-      return response.json();
-    },
+    queryFn: ({ signal }) => fetchJobDetail(`${API}/api/jobs/${jobId}?tenant=${encodeURIComponent(tenant)}`, signal),
     refetchInterval: 15000,
   });
   const current = detail ?? query.data;
