@@ -223,7 +223,7 @@ test("service and parts forms match, show editable prices and save the entered p
       const input = `[data-testid="input-${kind}-description"]`;
       await page.click(input);
       await page.type(input, name);
-      await (await page.waitForSelector(`xpath/.//button[.//span[normalize-space(.)='${name}']]`)).click();
+      await (await page.waitForSelector(`xpath/.//*[@role='option'][.//span[normalize-space(.)='${name}']]`)).click();
       assert.equal(await page.$eval(`#item-${kind}-price`, el => el.value), index === 0 ? "200" : "50");
       await page.$eval(`#item-${kind}-price`, el => { el.focus(); el.select(); });
       await page.keyboard.type(String(price));
@@ -277,18 +277,18 @@ test("admin inspection parts dropdown searches active parts and consumables and 
       await page.click('[data-testid="input-part-description"]');
     };
     await openParts();
-    await page.waitForSelector("xpath/.//button[.//span[normalize-space(.)='Engine Air Filter']]");
-    assert.ok(await page.$("xpath/.//button[.//span[normalize-space(.)='Brake Cleaner']]"));
-    assert.equal(await page.$("xpath/.//button[.//span[normalize-space(.)='Labour Only']]"), null);
-    assert.equal(await page.$("xpath/.//button[.//span[normalize-space(.)='Inactive Filter']]"), null);
+    await page.waitForSelector("xpath/.//*[@role='option'][.//span[normalize-space(.)='Engine Air Filter']]");
+    assert.ok(await page.$("xpath/.//*[@role='option'][.//span[normalize-space(.)='Brake Cleaner']]"));
+    assert.equal(await page.$("xpath/.//*[@role='option'][.//span[normalize-space(.)='Labour Only']]"), null);
+    assert.equal(await page.$("xpath/.//*[@role='option'][.//span[normalize-space(.)='Inactive Filter']]"), null);
     await page.type('[data-testid="input-part-description"]', "AF-123");
     if (process.env.INSPECTION_SCREENSHOT_DIR) {
       const { mkdir } = await import("node:fs/promises");
       await mkdir(process.env.INSPECTION_SCREENSHOT_DIR, { recursive: true });
-      await page.waitForSelector("xpath/.//button[.//span[normalize-space(.)='Engine Air Filter']]");
+      await page.waitForSelector("xpath/.//*[@role='option'][.//span[normalize-space(.)='Engine Air Filter']]");
       await page.screenshot({ path: `${process.env.INSPECTION_SCREENSHOT_DIR}/parts-dropdown.png`, fullPage: true });
     }
-    await (await page.waitForSelector("xpath/.//button[.//span[normalize-space(.)='Engine Air Filter']]")).click();
+    await (await page.waitForSelector("xpath/.//*[@role='option'][.//span[normalize-space(.)='Engine Air Filter']]")).click();
     assert.equal(await page.$eval('[data-testid="input-part-description"]', el => el.value), "Engine Air Filter");
     assert.ok(await page.$('input[value="75.50"]'));
     await (await page.waitForSelector("xpath/.//button[normalize-space(.)='Add part']")).click();
