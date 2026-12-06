@@ -35,8 +35,8 @@ const catalog = (tenant: string) => db.select().from(catalogItemsTable).where(eq
 try {
   const detailing = await create("detailing", ["car_care_detailing"], "GBP");
   const initial = await catalog(detailing.id);
-  assert.equal(initial.length, 20);
-  assert.equal(initial.filter(item => item.type === "part").length, 10);
+  assert.equal(initial.length, 30);
+  assert.equal(initial.filter(item => item.type === "part").length, 15);
   const wash = initial.find(item => item.name === "Exterior hand wash")!;
   assert.equal(wash.unit_price, "11.85");
   // Owner changes must survive creation and sign-in of other workshops.
@@ -48,7 +48,7 @@ try {
   const combined = await catalog(mixed.id);
   const expected = starterCatalog(categories, "KWD");
   assert.equal(combined.length, expected.length);
-  assert.ok(combined.length < 40);
+  assert.equal(combined.length, 30);
   for (const item of expected) assert.equal(combined.find(row => row.name === item.name)?.unit_price, item.unit_price);
   const custom = await create("edited", ["car_care_detailing"], "EUR", [
     { name: "Owner's custom detailing", type: "labour", unit_price: "47.50", duration_min: 60 },

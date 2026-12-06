@@ -12,7 +12,7 @@ Motorcycle Repair.
 
 **How to apply:** Keep the existing CEEDA visual language, using icons rather than photographs. Persist selections per workshop without duplicating workshops or changing existing garage information. Make the selections available across catalogues, bookings, check-in, Job Cards, quotations, invoices, inventory and AI write-ups. Do not treat specialties as proof of work performed or silently replace existing garage data.
 
-New-shop defaults should include ten relevant services and ten parts/materials per specialty, with overlapping entries combined, editable estimated prices in the selected currency, and matching common-service suggestions at check-in. Do not change CEEDA's theme or design.
+New-shop defaults should include 15 relevant services and 15 parts/materials total, prioritising important items from every selected specialty and combining overlapping entries. Include editable estimated prices in the selected currency and matching common-service suggestions at check-in. Do not change CEEDA's theme or design.
 
 **Why:** The user explicitly requested specialty-specific starter catalogues and clarified “dont change the theme or design.” Estimates are not evidence of local market averages, and selecting specialties is not permission to replace existing catalogue edits.
 

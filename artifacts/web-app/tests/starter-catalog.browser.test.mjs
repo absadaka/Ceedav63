@@ -58,11 +58,11 @@ test("signup supplies detailing services and materials, preserves edits on backt
     await page.select("#loc-currency", "USD");
     await next(page, 5);
     const names = () => page.$$eval('input[aria-label="Service name"]', els => els.map(el => el.value));
-    assert.equal((await names()).length, 20);
+    assert.equal((await names()).length, 30);
     assert.equal((await names())[0], "Exterior hand wash");
     assert.equal((await names()).some(name => /oil change|brake/i.test(name)), false);
     assert.equal(await page.$$eval('[aria-label="Unit price (USD)"]', els => els[0].value), "15.00");
-    assert.equal(await page.$$eval('[aria-label="Duration (minutes)"]', els => els.length), 10);
+    assert.equal(await page.$$eval('[aria-label="Duration (minutes)"]', els => els.length), 15);
     await setInput(page, 'input[aria-label="Service name"]', "Owner's hand wash");
     await setInput(page, '[aria-label="Unit price (USD)"]', "99.99");
     await page.click('button[aria-label="Remove Interior vacuum and wipe-down"]');
@@ -71,7 +71,7 @@ test("signup supplies detailing services and materials, preserves edits on backt
     for (let step = 6; step > 2; step--) { await back(page); await page.waitForSelector(`#step${step - 1}-form`); }
     await next(page, 2); await next(page, 3); await next(page, 4);
     await page.select("#loc-currency", "GBP"); await next(page, 5);
-    assert.equal((await names()).length, 19);
+    assert.equal((await names()).length, 29);
     assert.equal((await names())[0], "Owner's hand wash");
     assert.equal(await page.$eval('[aria-label="Unit price (GBP)"]', el => el.value), "78.99");
     assert.equal(await page.$eval('button[aria-label="Enable Foam polishing pad (each)"]', el => el.getAttribute("aria-checked")), "false");
@@ -86,10 +86,10 @@ test("signup supplies detailing services and materials, preserves edits on backt
     const payload = await page.evaluate(() => window.__signup);
     assert.equal(payload.locale.currency, "GBP");
     assert.deepEqual(payload.shop.categories, ["car_care_detailing"]);
-    assert.equal(payload.services.length, 18);
+    assert.equal(payload.services.length, 28);
     assert.equal(payload.services[0].name, "Owner's hand wash");
     assert.equal(payload.services[0].unit_price, "78.99");
-    assert.equal(payload.services.filter(item => item.type === "part").length, 9);
+    assert.equal(payload.services.filter(item => item.type === "part").length, 14);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -105,7 +105,14 @@ test("check-in offers detailing-specific common services without adding billable
       localStorage.setItem("ceeda_session", JSON.stringify({ sessionToken: "fictional", tenantId: "fixture",
         tenantSlug: "demo-workshop", role: "owner", name: "Starter tester", email: "starter@example.invalid" }));
       const job = { id: JOB, ref: "JC-STARTER", type: "service_job", status: "new", priority: "normal",
-        client_name: "Fictional Customer", vin: "VIN", mileage_in: "100", vehicle_mileage: "100" };
+        client_name: "Fictional Customer", vin: "VIN", mileage_in: "100", vehicle_mileage: "100",
+        seq: 1, created_at: "2026-12-06T00:00:00Z", updated_at: "2026-12-06T00:00:00Z" };
+      // Match the complete detail contract enforced by the Job Card page.
+      for (const field of ["bay", "started_at", "completed_at", "qc_at", "mileage_out", "scheduled_date",
+        "customer_concern", "technician_note", "qc_note", "internal_note", "cancellation_note",
+        "client_id", "client_phone", "client_email", "vehicle_id", "plate_number", "make", "model",
+        "year", "color", "fuel_type", "advisor_id", "advisor_name", "advisor_phone", "technician_id",
+        "technician_name", "qc_by", "qc_by_name", "quotation_id", "booking_id", "source_inspection_id"]) job[field] = null;
       window.__writes = [];
       window.__categoryFailure = sessionStorage.getItem("category-failure") === "true";
       window.fetch = async (input, init = {}) => {
@@ -125,7 +132,11 @@ test("check-in offers detailing-specific common services without adding billable
           if (init.method === "POST") { window.__checkIn = JSON.parse(init.body); return json({ success: true }); }
           result = { record: null, terms: { version: "v1", text: "Fixture terms" }, advisors: [] };
         } else if (path === `/api/jobs/${JOB}`) result = { job, parts: [], photos: [], statusHistory: [],
-          assignments: [], timeLogs: [], totalMinutes: 0, quotation: null, invoices: [], techNotes: [], reportNotes: [], checkIn: null };
+          assignments: [], timeLogs: [], totalMinutes: 0, quotation: null, invoices: [], techNotes: [], reportNotes: [], checkIn: null,
+          quotationOutOfSync: false, quotationChanges: [], quoteLineItems: [], quoteAdvancePayments: [],
+          quoteTotalPaid: 0, quoteBalance: 0, inspectionParts: [], inspectionTechNote: null, inspectionRef: null,
+          inspectionWorkflow: null, workDispatch: null, handover: null, deliveryFeedback: null,
+          comebackLinks: [], workSummary: null, inspectionSummary: null };
         return json(result);
       };
     }, JOB);
@@ -136,7 +147,7 @@ test("check-in offers detailing-specific common services without adding billable
     await start.click();
     await page.waitForSelector('[data-testid="checkin-common-services"] .checkin-chip');
     const suggestions = await page.$$eval('[data-testid="checkin-common-services"] .checkin-chip', els => els.map(el => el.textContent.trim()));
-    assert.equal(suggestions.length, 11);
+    assert.equal(suggestions.length, 16);
     assert.ok(suggestions.includes("Exterior hand wash"));
     assert.ok(!suggestions.includes("Oil Change"));
     await button(page, "Exterior hand wash");

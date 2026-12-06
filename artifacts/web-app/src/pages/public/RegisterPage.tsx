@@ -671,7 +671,7 @@ function Step6Services({
       <form id="step6-form" onSubmit={handleSubmit}>
         <StepHeader
           title="Your services & parts"
-          desc="10 services and 10 parts/materials per specialty, with shared items combined. Review the estimates before launch."
+          desc="15 services and 15 parts/materials total, prioritised across your specialties with shared items combined. Review the estimates before launch."
         />
 
         <div className="flex items-center justify-between mb-3">

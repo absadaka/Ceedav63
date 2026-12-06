@@ -182,11 +182,11 @@ describe("specialty catalogue creation", () => {
     body.locale.currency = "GBP";
     delete body.services;
     expect((await signup(body)).status).toBe(201);
-    expect(fake.state.saved.catalog.slice(1)).toHaveLength(20);
+    expect(fake.state.saved.catalog.slice(1)).toHaveLength(30);
     expect(fake.state.saved.catalog[1]).toMatchObject({
       name: "Exterior hand wash", unit_price: "11.85", type: "labour",
     });
-    expect(fake.state.saved.catalog.filter(row => row.type === "part")).toHaveLength(10);
+    expect(fake.state.saved.catalog.filter(row => row.type === "part")).toHaveLength(15);
   });
   it("keeps owner edits, removes duplicate submitted items, and respects an explicit empty catalogue", async () => {
     const body = payload();
