@@ -95,6 +95,30 @@ function hashPassword(password: string): string {
   return `${salt}:${hash}`;
 }
 
+async function retryTenantSlugConflict<T>(create: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await create();
+    } catch (err) {
+      // Drizzle wraps the PostgreSQL error in cause. Retry only this exact
+      // constraint, never owner-email or catalog uniqueness failures.
+      let error: unknown = err;
+      let slugConflict = false;
+      for (let depth = 0; error && typeof error === "object" && depth < 4; depth++) {
+        const pgError = error as { code?: string; constraint?: string; cause?: unknown };
+        if (pgError.code === "23505" && pgError.constraint === "tenants_slug_unique") {
+          slugConflict = true;
+          break;
+        }
+        error = pgError.cause;
+      }
+      if (!slugConflict || attempt >= 5) throw err;
+      // The failed transaction has rolled back. A fresh one sees the winning
+      // tenant and uniqueSlug chooses the next available suffix.
+    }
+  }
+}
+
 /* ─────────────────────────────────────────────────────────────────────────
    POST /api/onboarding
 ───────────────────────────────────────────────────────────────────────── */
@@ -150,7 +174,7 @@ router.post("/onboarding", onboardingLimiter, async (req, res) => {
   const passwordHash = hashPassword(owner.password);
   let created: { tenant: typeof tenantsTable.$inferSelect; user: typeof usersTable.$inferSelect };
   try {
-    created = await db.transaction(async (tx) => {
+    created = await retryTenantSlugConflict(() => db.transaction(async (tx) => {
       const slug = await uniqueSlug(shop.name, tx);
 
       /* ── Create tenant ─────────────────────────────────────────────── */
@@ -218,7 +242,7 @@ router.post("/onboarding", onboardingLimiter, async (req, res) => {
 
       await queueVerificationEmail(tx, user.id, user.email, user.name, tenant.id, tenant.name, tenant.slug);
       return { tenant, user };
-    });
+    }));
   } catch (err) {
     // The preflight email lookup can race another signup. Check only after
     // rollback, when the winning account is visible and our tenant is gone.

@@ -17,10 +17,12 @@ const fake = vi.hoisted(() => {
   const state = {
     saved: { tenants: [], users: [], catalog: [], categories: [], audit: [], deliveries: [] } as State,
     fail: "" as string,
-    committed: false,
     nextId: 0,
     tail: Promise.resolve(),
     emailGate: null as null | { remaining: number; ready: Promise<void>; release: () => void },
+    slugGate: null as null | { remaining: number; ready: Promise<void>; release: () => void },
+    slugConflicts: 0,
+    uniqueFailure: null as null | { table: string; error: unknown },
     plans: [
       { plan_key: "professional", is_active: true, monthly_price: "49", monthly_job_limit: null as number | null, sort_order: 1 },
       { plan_key: "custom-plan", is_active: true, monthly_price: "19", monthly_job_limit: 30 as number | null, sort_order: 0 },
@@ -41,10 +43,12 @@ const fake = vi.hoisted(() => {
             const matches = rows.filter((row: Row) => row[predicate.column] === predicate.value);
             // Force both preflight lookups to finish before either can create
             // an account; otherwise the test may only cover the easy 409 path.
-            const gate = table.key === "users" ? state.emailGate : null;
+            const gate = table.key === "users" ? state.emailGate
+              : table.key === "tenants" ? state.slugGate : null;
             if (gate) {
               if (--gate.remaining === 0) {
-                state.emailGate = null;
+                if (table.key === "users") state.emailGate = null;
+                else state.slugGate = null;
                 gate.release();
               }
               await gate.ready;
@@ -57,22 +61,37 @@ const fake = vi.hoisted(() => {
   }
   const outsideInsert = vi.fn(() => { throw new Error("Write escaped the transaction"); });
   const transaction = vi.fn(async (fn: (tx: any) => Promise<any>) => {
-    // Serialize commits like conflicting PostgreSQL inserts, but keep separate
-    // transaction handles so using the global db for writes fails the test.
-    const previous = state.tail;
-    let release!: () => void;
-    state.tail = new Promise<void>((resolve) => { release = resolve; });
-    await previous;
-    const pending = structuredClone(state.saved);
-    try {
-      const result = await fn({
-        select: selectFrom(() => pending),
+    // Reads can race. Serialize only once writes begin, like PostgreSQL's
+    // conflicting unique-index inserts, checking against the latest commit.
+    let release: (() => void) | undefined;
+    let pending: State | undefined;
+    async function writeState() {
+      if (!pending) {
+        const previous = state.tail;
+        state.tail = new Promise<void>((resolve) => { release = resolve; });
+        await previous;
+        pending = structuredClone(state.saved);
+      }
+      return pending;
+    }
+    const tx = {
+        committed: false,
+        select: selectFrom(() => pending ?? state.saved),
         insert: (table: { key: keyof State }) => ({
           values: (values: Row | Row[]) => {
             const write = async () => {
+              const pending = await writeState();
               if (state.fail === table.key) throw new Error(`Failed ${table.key}`);
+              if (state.uniqueFailure?.table === table.key) throw state.uniqueFailure.error;
               const rows = (Array.isArray(values) ? values : [values])
                 .map((value) => ({ id: `new-${++state.nextId}`, ...value }));
+              if (table.key === "tenants" && rows.some((row) =>
+                pending.tenants.some((tenant) => tenant.slug === row.slug))) {
+                state.slugConflicts++;
+                throw Object.assign(new Error("Failed query"), {
+                  cause: { code: "23505", constraint: "tenants_slug_unique" },
+                });
+              }
               if (table.key === "users" && rows.some((row) =>
                 pending.users.some((user) => user.email === row.email))) {
                 throw Object.assign(new Error("Failed query"), {
@@ -86,13 +105,15 @@ const fake = vi.hoisted(() => {
             return { returning: write, then: (resolve: any, reject: any) => write().then(resolve, reject) };
           },
         }),
-      });
+    };
+    try {
+      const result = await fn(tx);
       if (state.fail === "commit") throw new Error("Commit failed");
-      state.saved = pending;
-      state.committed = true;
+      if (pending) state.saved = pending;
+      tx.committed = true;
       return result;
     } finally {
-      release();
+      release?.();
     }
   });
   return {
@@ -146,6 +167,11 @@ const payload = () => ({
   services: [{ name: "Oil change", type: "labour", unit_price: "75.00" }],
 });
 const signup = (body: Record<string, any> = payload()) => request(app).post("/api/onboarding").send(body);
+function barrier() {
+  let release!: () => void;
+  const ready = new Promise<void>(resolve => { release = resolve; });
+  return { remaining: 2, ready, release };
+}
 let original: typeof fake.state.saved;
 
 beforeEach(() => {
@@ -160,26 +186,118 @@ beforeEach(() => {
   };
   original = structuredClone(fake.state.saved);
   fake.state.fail = "";
-  fake.state.committed = false;
   fake.state.nextId = 0;
   fake.state.tail = Promise.resolve();
   fake.state.emailGate = null;
+  fake.state.slugGate = null;
+  fake.state.slugConflicts = 0;
+  fake.state.uniqueFailure = null;
   fake.state.plans = [
     { plan_key: "professional", is_active: true, monthly_price: "49", monthly_job_limit: null, sort_order: 1 },
     { plan_key: "custom-plan", is_active: true, monthly_price: "19", monthly_job_limit: 30, sort_order: 0 },
   ];
   fake.notify.mockImplementation(async (tx, userId) => {
-    expect(fake.state.committed).toBe(false);
+    expect(tx.committed).toBe(false);
     await tx.insert(fake.tables.deliveries).values({ user_id: userId });
   });
-  fake.kick.mockImplementation(() => {
-    expect(fake.state.committed).toBe(true);
-    expect(fake.state.saved.tenants).toHaveLength(2);
-    expect(fake.state.saved.users).toHaveLength(2);
+  fake.kick.mockImplementation((userId) => {
+    const queueCall = fake.notify.mock.calls.find(call => call[1] === userId);
+    expect(queueCall?.[0].committed).toBe(true);
+    expect(fake.state.saved.users.some(user => user.id === userId)).toBe(true);
+    expect(fake.state.saved.deliveries.some(delivery => delivery.user_id === userId)).toBe(true);
   });
 });
 
 describe("POST /api/onboarding atomic creation", () => {
+  it.each([
+    ["Test Workshop", "Test Workshop", "test-workshop"],
+    ["Test Workshop!", "test-workshop", "test-workshop"],
+    ["维修", "تصليح", "workshop"],
+    ["Existing Shop", "Existing Shop", "existing-shop-1"],
+  ])("retries a forced slug race between %s and %s", async (firstName, secondName, firstSlug) => {
+    fake.state.slugGate = barrier();
+    const first = payload();
+    first.shop.name = firstName;
+    const second = payload();
+    second.shop.name = secondName;
+    second.owner.email = "other@example.test";
+
+    const responses = await Promise.all([signup(first), signup(second)]);
+    expect(responses.map(response => response.status)).toEqual([201, 201]);
+    expect(fake.state.slugConflicts).toBe(1);
+    expect(fake.transaction).toHaveBeenCalledTimes(3);
+    const slugs = responses.map(response => response.body.slug);
+    expect(new Set(slugs).size).toBe(2);
+    expect(slugs).toContain(firstSlug);
+    expect(slugs).toContain(firstSlug === "existing-shop-1" ? "existing-shop-2" : `${firstSlug}-1`);
+    expect(fake.state.saved.tenants).toHaveLength(3);
+    expect(fake.state.saved.users).toHaveLength(3);
+    expect(fake.state.saved.catalog).toHaveLength(3);
+    expect(fake.state.saved.categories).toHaveLength(3);
+    expect(fake.state.saved.deliveries).toHaveLength(2);
+    for (const response of responses) {
+      const { tenantId, userId, slug } = response.body;
+      expect(response.body.redirectTo).toBe(`/dashboard?tenant=${slug}`);
+      expect(fake.state.saved.users.find(user => user.id === userId)?.tenant_id).toBe(tenantId);
+      expect(fake.state.saved.catalog.find(item => item.tenant_id === tenantId)?.created_by).toBe(userId);
+      expect(fake.notify).toHaveBeenCalledWith(
+        expect.any(Object), userId, expect.any(String), "Test Owner", tenantId, expect.any(String), slug,
+      );
+      expect(fake.kick).toHaveBeenCalledWith(userId);
+    }
+    expect(fake.notify).toHaveBeenCalledTimes(2);
+    expect(fake.kick).toHaveBeenCalledTimes(2);
+    for (const key of ["tenants", "users", "catalog", "categories"] as const) {
+      expect(fake.state.saved[key][0]).toEqual(original[key][0]);
+    }
+    expect(fake.outsideInsert).not.toHaveBeenCalled();
+  });
+
+  it("still returns the email conflict after a same-name, same-email race", async () => {
+    fake.state.emailGate = barrier();
+    fake.state.slugGate = barrier();
+    const responses = await Promise.all([signup(), signup()]);
+    expect(responses.map(response => response.status).sort()).toEqual([201, 409]);
+    expect(responses.find(response => response.status === 409)?.body).toEqual({
+      error: "An account with this email already exists",
+    });
+    expect(fake.state.slugConflicts).toBe(1);
+    expect(fake.transaction).toHaveBeenCalledTimes(3);
+    expect(fake.state.saved.tenants).toHaveLength(2);
+    expect(fake.state.saved.users).toHaveLength(2);
+    expect(fake.state.saved.catalog).toHaveLength(2);
+    expect(fake.state.saved.categories).toHaveLength(2);
+    expect(fake.state.saved.deliveries).toHaveLength(1);
+    expect(fake.notify).toHaveBeenCalledOnce();
+    expect(fake.kick).toHaveBeenCalledOnce();
+  });
+
+  it.each([false, true])("bounds slug retries with a wrapped error: %s", async wrapped => {
+    const error = Object.assign(new Error("Duplicate slug"), {
+      code: "23505", constraint: "tenants_slug_unique",
+    });
+    fake.state.uniqueFailure = { table: "tenants", error: wrapped ? new Error("Failed query", { cause: error }) : error };
+    expect((await signup()).status).toBe(500);
+    expect(fake.transaction).toHaveBeenCalledTimes(5);
+    expect(fake.state.saved).toEqual(original);
+    expect(fake.notify).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["tenants", "23505", "tenants_other_unique"],
+    ["users", "23505", "users_other_unique"],
+    ["catalog", "23505", "catalog_items_tenant_sku_unique"],
+    ["tenants", "23503", "tenants_slug_unique"],
+  ])("does not retry unrelated %s errors (%s, %s)", async (table, code, constraint) => {
+    fake.state.uniqueFailure = {
+      table, error: new Error("Failed query", { cause: { code, constraint } }),
+    };
+    expect((await signup()).status).toBe(500);
+    expect(fake.transaction).toHaveBeenCalledOnce();
+    expect(fake.state.saved).toEqual(original);
+    expect(fake.notify).not.toHaveBeenCalled();
+  });
+
   it.each(["independent", "2_5", "6_10", "11_20", "20_plus"])("saves %s without prices, invented headcounts or changes to existing trials", async team_size => {
     fake.state.saved.tenants[0].trial_ends_at = new Date("2027-01-01T00:00:00Z");
     const existing = structuredClone(fake.state.saved.tenants[0]);
