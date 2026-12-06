@@ -1,11 +1,12 @@
 import { Router } from "express";
 import { scryptSync, randomBytes } from "crypto";
-import { db, tenantsTable, usersTable, catalogItemsTable, planCatalogTable, tenantShopCategoriesTable } from "@workspace/db";
+import { db, tenantsTable, usersTable, catalogItemsTable, planCatalogTable, tenantShopCategoriesTable, auditLogsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { sendEmailVerification } from "./auth.js";
 import { onboardingLimiter } from "../middleware/rateLimit.js";
 import { isUniqueViolation } from "../lib/seqInsert.js";
 import { parseSignupCategories } from "../services/workshopCategories.js";
+import { defaultSignupPlan, SIGNUP_TEAM_SIZES, signupTrialDeadline } from "../lib/signupTrial.js";
 
 const router = Router();
 
@@ -44,6 +45,7 @@ interface OnboardingPayload {
     country: string;
     workers?: number;
     technicians?: number;
+    team_size?: string;
   };
   locale: {
     currency: string;
@@ -51,7 +53,7 @@ interface OnboardingPayload {
     locale: string;
   };
   services: ServiceItem[];
-  plan: string; // plan_key from the plan catalog
+  plan?: string; // Optional legacy plan_key; current signup has no plan selection.
 
   logo_base64?: string;
 }
@@ -109,6 +111,9 @@ router.post("/onboarding", onboardingLimiter, async (req, res) => {
   if (!shop?.name) {
     return res.status(400).json({ error: "shop.name is required" });
   }
+  if (shop.team_size !== undefined && !SIGNUP_TEAM_SIZES.includes(shop.team_size as typeof SIGNUP_TEAM_SIZES[number])) {
+    return res.status(400).json({ error: "Choose a valid team size." });
+  }
   let categories;
   try { categories = parseSignupCategories(shop); }
   catch (error) {
@@ -129,16 +134,16 @@ router.post("/onboarding", onboardingLimiter, async (req, res) => {
     return res.status(409).json({ error: "An account with this email already exists" });
   }
 
-  /* ── Validate plan against the plan catalog ───────────────────────── */
-  const requestedPlan = plan || "professional";
-  const [catalogPlan] = await db
-    .select({ plan_key: planCatalogTable.plan_key })
-    .from(planCatalogTable)
-    .where(eq(planCatalogTable.plan_key, requestedPlan))
-    .limit(1);
-  if (!catalogPlan) {
-    return res.status(400).json({ error: `Unknown plan: ${requestedPlan}` });
-  }
+  /* Existing clients may still send a catalog key. New signup selects a
+     full-access trial on the server without showing prices or requiring Stripe. */
+  const activePlans = await db.select().from(planCatalogTable)
+    .where(eq(planCatalogTable.is_active, true));
+  const catalogPlan = plan
+    ? activePlans.find(candidate => candidate.plan_key === plan)
+    : defaultSignupPlan(activePlans);
+  if (!catalogPlan) return res.status(plan ? 400 : 503).json({
+    error: plan ? `Unknown plan: ${plan}` : "Workshop trials are temporarily unavailable. Please try again shortly.",
+  });
   const planKey = catalogPlan.plan_key;
 
   // Hash before opening the transaction so CPU work doesn't hold a connection.
@@ -163,7 +168,7 @@ router.post("/onboarding", onboardingLimiter, async (req, res) => {
           phone: shop.phone,
           email: owner.email.toLowerCase().trim(),
           address: shop.address,
-          trial_ends_at: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
+          trial_ends_at: signupTrialDeadline(),
         })
         .returning();
 
@@ -184,6 +189,14 @@ router.post("/onboarding", onboardingLimiter, async (req, res) => {
           email_verified: false,
         })
         .returning();
+
+      if (shop.team_size !== undefined) {
+        await tx.insert(auditLogsTable).values({
+          tenant_id: tenant.id, user_id: user.id,
+          action: "workshop.signup", resource: "workshop", resource_id: tenant.id,
+          meta: { team_size: shop.team_size },
+        });
+      }
 
       /* ── Seed service catalog ──────────────────────────────────────── */
       if (services && services.length > 0) {

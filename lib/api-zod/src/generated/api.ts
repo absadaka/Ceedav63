@@ -9,6 +9,16 @@ import * as zod from 'zod';
 
 
 /**
+ * @summary Read trial access for the current workshop, available to every authenticated member
+ */
+export const GetWorkshopBillingAccessResponse = zod.object({
+  "status": zod.string(),
+  "trial_ends_at": zod.date().nullable(),
+  "view_only": zod.boolean()
+})
+
+
+/**
  * @summary Owner/admin post-delivery experience feedback, excluding signed handover ratings
  */
 export const getCustomerSatisfactionQueryPageDefault = 1;
@@ -140,7 +150,7 @@ export const SubmitDeliveryFeedbackResponse = zod.unknown()
 
 
 /**
- * @summary Create one workshop and owner atomically
+ * @summary Create a workshop and owner atomically with a seven-day trial and no plan selection required
  */
 
 export const registerWorkshopBodyOwnerPasswordMin = 8;
@@ -162,6 +172,7 @@ export const RegisterWorkshopBody = zod.object({
 }),
   "shop": zod.object({
   "name": zod.string().min(1),
+  "team_size": zod.enum(['independent', '2_5', '6_10', '11_20', '20_plus']).optional().describe('Selected team-size range, saved as signup metadata without inventing an exact headcount'),
   "categories": zod.array(zod.enum(['general_auto_repair', 'auto_mechanical', 'bodywork_painting', 'tires_wheel_services', 'electrical_battery', 'car_care_detailing', 'ev_hybrid_specialists', 'mobile_mechanics', 'motorcycle_repair'])).min(1).max(registerWorkshopBodyShopCategoriesMax).optional(),
   "type": zod.string().optional().describe('Legacy single-category input, accepted for older clients.'),
   "phone": zod.string().optional(),
@@ -175,7 +186,7 @@ export const RegisterWorkshopBody = zod.object({
   "timezone": zod.string().optional(),
   "locale": zod.string().optional()
 }).optional(),
-  "plan": zod.string(),
+  "plan": zod.string().optional(),
   "services": zod.array(zod.object({
   "name": zod.string(),
   "type": zod.enum(['labour', 'part', 'consumable', 'package']),

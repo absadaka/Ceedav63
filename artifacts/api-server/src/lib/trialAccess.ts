@@ -14,12 +14,11 @@ type TrialFields = {
   stripe_subscription_status: string | null;
 };
 
-/** A subscription Stripe is still honouring (paid, or in its trial before the first charge). */
-const OPEN_SUBSCRIPTION = new Set(["active", "trialing"]);
-
 export function trialExpired(tenant: TrialFields, now = new Date()): boolean {
-  if (tenant.status !== "trial" || !tenant.trial_ends_at) return false;
-  if (tenant.stripe_subscription_status && OPEN_SUBSCRIPTION.has(tenant.stripe_subscription_status)) return false;
+  // Only authoritative paid activation (or a manual active override) clears
+  // this lock. A selected plan/Stripe trial is not payment, and canceling an
+  // unpaid subscription must not bypass the original workshop deadline.
+  if (tenant.status === "active" || !tenant.trial_ends_at) return false;
   return new Date(tenant.trial_ends_at).getTime() <= now.getTime();
 }
 

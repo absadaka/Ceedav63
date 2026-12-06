@@ -6,10 +6,13 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { WorkshopCategoryKey } from './workshopCategoryKey';
+import type { WorkshopSignupInputShopTeamSize } from './workshopSignupInputShopTeamSize';
 
 export type WorkshopSignupInputShop = {
   /** @minLength 1 */
   name: string;
+  /** Selected team-size range, saved as signup metadata without inventing an exact headcount */
+  team_size?: WorkshopSignupInputShopTeamSize;
   /**
      * @minItems 1
      * @maxItems 9

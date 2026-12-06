@@ -11,6 +11,24 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /billing/access:
+    get:
+      operationId: getWorkshopBillingAccess
+      summary: Read trial access for the current workshop, available to every authenticated member
+      responses:
+        "200":
+          description: Authoritative view-only status, without private billing details
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, trial_ends_at, view_only]
+                properties:
+                  status: { type: string }
+                  trial_ends_at: { type: [string, "null"], format: date-time }
+                  view_only: { type: boolean }
+        "401": { description: Workshop sign-in required }
+        "404": { description: Workshop not found }
   /customer-satisfaction:
     get:
       operationId: getCustomerSatisfaction
@@ -106,7 +124,7 @@ paths:
   /onboarding:
     post:
       operationId: registerWorkshop
-      summary: Create one workshop and owner atomically
+      summary: Create a workshop and owner atomically with a seven-day trial and no plan selection required
       requestBody:
         required: true
         content:
@@ -120,6 +138,7 @@ paths:
               schema: { $ref: "#/components/schemas/WorkshopSignupResult" }
         "400": { description: Invalid signup details or category selection }
         "409": { description: An account with that email already exists }
+        "503": { description: Trial plan temporarily unavailable }
   /workshop/categories:
     get:
       operationId: getWorkshopCategories
@@ -1461,7 +1480,7 @@ components:
       enum: [general_auto_repair, auto_mechanical, bodywork_painting, tires_wheel_services, electrical_battery, car_care_detailing, ev_hybrid_specialists, mobile_mechanics, motorcycle_repair]
     WorkshopSignupInput:
       type: object
-      required: [owner, shop, plan]
+      required: [owner, shop]
       properties:
         owner:
           type: object
@@ -1475,6 +1494,10 @@ components:
           required: [name]
           properties:
             name: { type: string, minLength: 1 }
+            team_size:
+              type: string
+              enum: [independent, "2_5", "6_10", "11_20", "20_plus"]
+              description: Selected team-size range, saved as signup metadata without inventing an exact headcount
             categories:
               type: array
               minItems: 1

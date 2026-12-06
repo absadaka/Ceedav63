@@ -14,11 +14,11 @@ An already-selected Stripe price and an already-paid CEEDA plan are different st
 
 **How to apply:** Recover matching-price requests without creating another subscription or changing the trial. Reconcile entitlements from verified current invoice/payment evidence, explain unpaid or trial states, and cover both genuine price changes and matching-price retries in tests.
 
-Starter and Professional must both have the same 14-day trial.
+New workshop signups receive one seven-day trial without choosing Starter or Professional.
 
-**Why:** The user explicitly requested equal 14-day trials for both plans.
+**Why:** On December 6, 2026 the user replaced the earlier equal fourteen-day trial requirement with a seven-day, pricing-free signup for new workshops only.
 
-**How to apply:** Keep pricing copy and new-signup trial duration consistent. Do not restart or extend existing trial dates merely when a customer selects a plan.
+**How to apply:** Preserve all existing promised trial deadlines. Keep pricing copy and new-signup trial duration consistent. Do not restart or extend trials when selecting a plan. See trial-expiry-lock.md.
 
 The allowance is data, not code: each plan's monthly job limit lives in the plan catalog (empty = unlimited), and "the upgrade plan" is whichever active plan has no limit and a price.
 

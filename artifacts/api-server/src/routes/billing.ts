@@ -8,6 +8,7 @@ import { getJobUsage } from "../lib/jobAllowance";
 import { subscriptionTrialEnd } from "../lib/subscriptionTrial";
 import { billingReturnOrigin } from "../lib/billingReturnUrl.js";
 import { syncSubscriptionEntitlement } from "../services/subscriptionEntitlement";
+import { trialExpired } from "../lib/trialAccess";
 
 const router = Router();
 const BILLING_ROLES = new Set(["owner"]);
@@ -42,6 +43,18 @@ function invoiceSubscriptionId(invoice: any): string | null {
 }
 
 /* POST /billing/checkout — start a recurring SaaS subscription */
+router.get("/billing/access", async (req: AuthRequest, res) => {
+  if (!req.user || !req.tenant?.id) return res.status(401).json({ error: "Sign in required." });
+  const tenant = await getTenantForRequest(req);
+  if (!tenant) return res.status(404).json({ error: "Workshop not found." });
+  res.setHeader("Cache-Control", "no-store");
+  return res.json({
+    status: tenant.status,
+    trial_ends_at: tenant.trial_ends_at,
+    view_only: trialExpired(tenant),
+  });
+});
+
 router.get("/billing/usage", async (req: AuthRequest, res) => {
   if (!assertOwner(req, res)) return;
   if (!req.tenant?.id) return res.status(401).json({ error: "Sign in required." });

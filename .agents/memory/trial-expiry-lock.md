@@ -1,9 +1,15 @@
 ---
 name: Expired trial lockout
-description: What a workshop can do after its 14-day trial ends unpaid, and how existing expired shops were handled.
+description: Seven-day trials for new signups, preserved existing deadlines, and view-only access after expiry.
 ---
-After the trial ends without an active/trialing Stripe subscription, the workshop is view-only: reads allowed, writes blocked except Billing and Support. Paying unlocks it.
+New signups have a seven-day trial with no pricing or subscription selection in the wizard. Preserve every existing workshop's promised trial end date.
 
-**Why:** The user decided (Dec 3, 2026) that "after 14 days, the customer can't do much unless they pay", chose view-only plus Billing over billing-only, and chose to lock already-expired production workshops immediately on publish (including an active one with ongoing jobs).
+**Why:** On December 6, 2026 the user requested seven-day trials, a pricing-free launch step, and explicitly chose "New signups only" rather than shortening existing trials.
 
-**How to apply:** Only workshops with trial status are affected; manually activated workshops are not. Any new write route an unpaid shop must keep (e.g. paying, contacting support) needs adding to the allowed list. The server must confirm against the database before refusing, so a payment on another instance is not blocked by a stale cache.
+**How to apply:** Keep acquisition copy consistent. Plan selection must not restart or extend a trial. Team size is a selected range, not an exact staff count; never invent team members or headcounts from it.
+
+After an unpaid trial ends, workshop data stays viewable but changes are blocked except Billing and Support. Show a dismissible upgrade popup matching the public pricing page. Owners can choose a paid plan; staff must ask the owner.
+
+**Why:** The user explicitly requested view-only access until upgrading to paid Starter or Professional, with the same pricing design as the main website.
+
+**How to apply:** Stripe trialing or a selected price alone is not paid activation. Canceling an unpaid subscription must not remove the original deadline or bypass the lock. Paid access requires authoritative payment verification. Preserve manual active overrides, and recheck current database state before refusing a write so payment on another server can unlock it.

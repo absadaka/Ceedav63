@@ -59,6 +59,8 @@ function BillingPageInner() {
   const [interval, setInterval] = useState<"monthly" | "annual">("monthly");
   const [pendingPlan, setPendingPlan] = useState(() => sessionStorage.getItem(PENDING_PLAN_KEY));
   const [upgradeNotice, setUpgradeNotice] = useState<string | null>(null);
+  // Plan chosen from the expired-trial popup (?plan=key). Highlighted and confirmable here.
+  const [selectedPlan, setSelectedPlan] = useState(() => new URLSearchParams(window.location.search).get("plan"));
 
   // Pending checkout return: never trust the redirect, wait for server-confirmed plan.
   const [pending, setPending] = useState<boolean>(() => {
@@ -120,6 +122,7 @@ function BillingPageInner() {
       queryClient.invalidateQueries({ queryKey: ["billing-invoices", TENANT] });
       queryClient.invalidateQueries({ queryKey: ["billing-usage", TENANT] });
       queryClient.invalidateQueries({ queryKey: ["settings", TENANT] });
+      queryClient.invalidateQueries({ queryKey: ["billing-access"] });
     }
   }, [pending, pendingPlan, isError, data?.tenant?.plan, data?.tenant?.stripe_subscription_status, queryClient]);
 
@@ -147,6 +150,7 @@ function BillingPageInner() {
         for (const key of ["checkout", "session_id", "upgrade"]) address.searchParams.delete(key);
         window.history.replaceState(null, "", address);
         setUpgradeNotice(message ?? "Your billing status has been refreshed.");
+        queryClient.invalidateQueries({ queryKey: ["billing-access"] });
         for (const key of ["billing-status", "settings", "billing-usage", "billing-invoices"]) {
           queryClient.invalidateQueries({ queryKey: [key, TENANT] });
         }
@@ -220,6 +224,19 @@ function BillingPageInner() {
     enabled: Boolean(customerId),
     staleTime: 60_000,
   });
+
+  const selectedPlanData = plans.find(p => p.plan_key === selectedPlan && (p.has_monthly_price || p.has_annual_price));
+  const clearSelectedPlan = () => {
+    setSelectedPlan(null);
+    const url = new URL(window.location.href); url.searchParams.delete("plan");
+    window.history.replaceState(null, "", url);
+  };
+  const payFor = (planKey: string) => planKey === upgradePlanKey
+    ? upgradeMutation.mutate()
+    : billingMutation.mutate({ action: "checkout", planKey });
+  const selectedDisabled = !selectedPlanData || billingMutation.isPending || upgradeMutation.isPending || pending || !plan || isError
+    || (interval === "annual" ? !selectedPlanData.has_annual_price : !selectedPlanData.has_monthly_price)
+    || (selectedPlanData.plan_key === plan && Boolean(data?.tenant?.stripe_subscription_id));
 
   const formatAmount = (amount: number, currency: string) =>
     new Intl.NumberFormat("en-AE", { style: "currency", currency: currency.toUpperCase() }).format(amount / 100);
@@ -404,6 +421,19 @@ function BillingPageInner() {
           )}
         </div>
 
+        {selectedPlanData && (
+          <div className="border border-primary/40 bg-primary/5 rounded-lg p-4 flex flex-wrap items-center gap-3" role="status" data-testid="notice-selected-plan">
+            <div className="flex-1 min-w-[200px]">
+              <p className="text-sm font-medium text-foreground">You chose {selectedPlanData.name}</p>
+              <p className="text-xs text-muted-foreground">Continue to secure checkout, billed {interval}. Your data is kept as it is.</p>
+            </div>
+            <Button size="sm" variant="ghost" onClick={clearSelectedPlan} data-testid="button-clear-selected-plan">Not now</Button>
+            <Button size="sm" className="gap-1.5" disabled={selectedDisabled} onClick={() => payFor(selectedPlanData.plan_key)} data-testid="button-confirm-selected-plan">
+              {billingMutation.isPending || upgradeMutation.isPending ? <><Loader2 className="w-3.5 h-3.5 animate-spin" />Opening…</> : <>Continue to payment<ArrowRight className="w-3.5 h-3.5" /></>}
+            </Button>
+          </div>
+        )}
+
         <div>
           <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground/60 mb-3">
             Available plans
@@ -446,6 +476,7 @@ function BillingPageInner() {
                       "relative rounded-lg border p-5 flex flex-col gap-4 bg-background",
                       p.badge ? "border-primary" : "border-border",
                       isCurrent && "ring-2 ring-primary/20",
+                      p.plan_key === selectedPlan && "ring-2 ring-primary",
                     )}
                   >
                     {p.badge && (
@@ -494,10 +525,7 @@ function BillingPageInner() {
                         || billingMutation.isPending || upgradeMutation.isPending || pending || !plan || isError
                         || (interval === "annual" ? !p.has_annual_price : !p.has_monthly_price)
                       }
-                      onClick={() =>
-                        p.plan_key === upgradePlanKey
-                          ? upgradeMutation.mutate()
-                          : billingMutation.mutate({ action: "checkout", planKey: p.plan_key })}
+                      onClick={() => payFor(p.plan_key)}
                       data-testid={`button-subscribe-${p.plan_key}`}
                       className="w-full gap-1.5"
                     >

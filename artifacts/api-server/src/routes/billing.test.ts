@@ -12,6 +12,7 @@ const fixture = vi.hoisted(() => ({
   customer: vi.fn(),
   checkout: vi.fn(),
   portal: vi.fn(),
+  role: "owner" as string | null,
 }));
 vi.mock("@workspace/db", () => {
   const db = {
@@ -42,7 +43,7 @@ import billingRouter from "./billing";
 const app = express();
 app.use(express.json(), (req: any, _res, next) => {
   req.tenant = { id: "workshop-fixture" };
-  req.user = { role: "owner", email: "owner@example.invalid" };
+  req.user = fixture.role ? { role: fixture.role, email: "owner@example.invalid" } : undefined;
   req.log = { error: vi.fn() };
   next();
 });
@@ -50,6 +51,7 @@ app.use(billingRouter);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  fixture.role = "owner";
   fixture.tenant = {
     id: "workshop-fixture", slug: "fixture", name: "Fixture", status: "trial",
     trial_ends_at: new Date(Date.now() + 14 * 86400000),
@@ -66,6 +68,31 @@ beforeEach(() => {
 });
 
 describe("billing is independent of usage", () => {
+  it.each(["owner", "admin", "technician", "cashier", "service_advisor"])("lets %s read trial access without exposing payment details", async role => {
+    fixture.role = role;
+    fixture.tenant.trial_ends_at = new Date("2026-01-01T00:00:00Z");
+    fixture.tenant.stripe_subscription_status = "trialing";
+    const response = await request(app).get("/billing/access").expect(200);
+    expect(response.body).toEqual({ status: "trial", trial_ends_at: "2026-01-01T00:00:00.000Z", view_only: true });
+    expect(response.headers["cache-control"]).toBe("no-store");
+    expect(fixture.customer).not.toHaveBeenCalled();
+    expect(fixture.usage).not.toHaveBeenCalled();
+  });
+  it("requires sign-in to read trial access", async () => {
+    fixture.role = null;
+    await request(app).get("/billing/access").expect(401);
+  });
+  it("keeps an unexpired seven-day trial writable", async () => {
+    fixture.tenant.trial_ends_at = new Date(Date.now() + 7 * 86400000);
+    expect((await request(app).get("/billing/access").expect(200)).body.view_only).toBe(false);
+  });
+  it("does not grant a new trial after expiry when starting paid checkout", async () => {
+    fixture.tenant.trial_ends_at = new Date("2026-01-01T00:00:00Z");
+    await request(app).post("/billing/checkout").send({ plan_key: "starter" }).expect(200);
+    expect(fixture.checkout.mock.calls[0][0].subscription_data).not.toHaveProperty("trial_end");
+    expect(fixture.tenant.status).toBe("trial");
+    expect((await request(app).get("/billing/access").expect(200)).body.view_only).toBe(true);
+  });
   it("returns a friendly 503 without SQL when usage is broken", async () => {
     fixture.usage.mockRejectedValue(new Error("Failed query: SELECT secret FROM missing_table"));
     const response = await request(app).get("/billing/usage").expect(503);

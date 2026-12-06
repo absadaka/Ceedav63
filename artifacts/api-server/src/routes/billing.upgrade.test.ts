@@ -162,6 +162,7 @@ describe("owner checkout and signed payment webhook", () => {
       subscription_data: { metadata: expect.objectContaining({ tenant_id: "tenant_fixture", plan_key: "professional" }) },
     }), { idempotencyKey: expect.stringMatching(/^ceeda-checkout-/) });
     expect(state.tenant.plan).toBe("starter");
+    expect((await request(app).get("/api/billing/access").expect(200)).body.view_only).toBe(true);
     const paid = await webhook("checkout.session.completed", {
       mode: "subscription", subscription: "sub_fixture", metadata: { tenant_id: "tenant_fixture" },
     });
@@ -172,6 +173,7 @@ describe("owner checkout and signed payment webhook", () => {
       stripe_current_period_end: new Date(1900000000 * 1000),
     });
     expect(state.invalidate).toHaveBeenCalledWith("billing-fixture");
+    expect((await request(app).get("/api/billing/access").expect(200)).body.view_only).toBe(false);
   });
   it("uses the annual Stripe price for annual checkout", async () => {
     expect((await request(app).post("/api/billing/upgrade").send({ plan_key: "professional", interval: "annual" })).status).toBe(200);
@@ -403,6 +405,7 @@ describe("owner checkout and signed payment webhook", () => {
     const response = await request(app).post("/api/billing/upgrade").send({ plan_key: "professional" }).expect(200);
     expect(response.body).toMatchObject({ unchanged: true, plan_active: false });
     expect(state.tenant.plan).toBe("starter");
+    expect(state.tenant.status).not.toBe("active");
     expect(state.stripe.billingPortal.sessions.create).not.toHaveBeenCalled();
   });
   it("does not reconcile a subscription belonging to a different customer", async () => {
