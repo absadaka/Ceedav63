@@ -2,7 +2,8 @@ import { Router } from "express";
 import { createHash, randomBytes } from "crypto";
 import { db, usersTable, tenantsTable, sessionsTable, passwordResetTokensTable, emailVerificationTokensTable, userInvitesTable } from "@workspace/db";
 import { eq, and, isNull, gt } from "drizzle-orm";
-import { sendEmail, passwordResetEmailHtml, emailVerificationEmailHtml } from "../services/email.js";
+import { sendEmail, passwordResetEmailHtml } from "../services/email.js";
+import { sendEmailVerification } from "../services/verificationEmails.js";
 import { invalidateSession, clearSessionCache, invalidateUser } from "../lib/authCache.js";
 import { hashPassword, verifyPassword } from "../lib/passwords.js";
 import { authSiteUrl } from "../lib/authLinks.js";
@@ -493,6 +494,9 @@ router.post("/auth/verify-email", tokenAttemptLimiter, async (req, res) => {
     }
 
     const consumed = await db.transaction(async tx => {
+      // Same lock order as token rotation and queued delivery.
+      await tx.select({ id: usersTable.id }).from(usersTable)
+        .where(eq(usersTable.id, record.user_id)).for("update");
       const [claimed] = await tx.update(emailVerificationTokensTable).set({ used_at: now }).where(and(
         eq(emailVerificationTokensTable.id, record.id), isNull(emailVerificationTokensTable.used_at),
         gt(emailVerificationTokensTable.expires_at, new Date()),
@@ -544,69 +548,17 @@ router.post("/auth/resend-verification", emailSendLimiter, async (req, res) => {
       .then((r) => r[0] ?? null);
 
     if (row && !row.email_verified && (!tenantSlug || row.tenant_slug === tenantSlug)) {
-      const rawToken = randomBytes(32).toString("hex");
-      const tokenHash = createHash("sha256").update(rawToken).digest("hex");
-      const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
-
-      // Delete any existing unused tokens for this user
-      await db
-        .delete(emailVerificationTokensTable)
-        .where(and(eq(emailVerificationTokensTable.user_id, row.id), isNull(emailVerificationTokensTable.used_at)));
-
-      await db.insert(emailVerificationTokensTable).values({
-        user_id:    row.id,
-        token_hash: tokenHash,
-        expires_at: expiresAt,
-      });
-
-      const slug = row.tenant_slug ?? tenantSlug ?? "";
-      const verifyUrl = `${SITE_URL}/${slug}/verify-email?token=${rawToken}`;
-      const shopName = row.tenant_name ?? "ceeda";
-
-      await sendEmail({
-        to:       row.email,
-        subject:  `Verify your email for ${shopName}`,
-        html:     emailVerificationEmailHtml({ shopName, userName: row.name, verifyUrl }),
-        tenantId: row.tenant_id ?? "platform",
-        shopName,
-      });
+      await sendEmailVerification(row.id, row.email, row.name, row.tenant_id, row.tenant_name, row.tenant_slug);
     }
 
     return res.json({ ok: true });
   } catch (err) {
-    console.error("[auth/resend-verification] error:", err);
+    req.log?.warn("Verification email could not be queued");
     return res.json({ ok: true });
   }
 });
 
-export async function sendEmailVerification(userId: string, userEmail: string, userName: string, tenantId: string | null, tenantName: string | null, tenantSlug: string | null): Promise<void> {
-  const rawToken = randomBytes(32).toString("hex");
-  const tokenHash = createHash("sha256").update(rawToken).digest("hex");
-  const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-
-  // Delete any existing unused tokens first
-  await db
-    .delete(emailVerificationTokensTable)
-    .where(and(eq(emailVerificationTokensTable.user_id, userId), isNull(emailVerificationTokensTable.used_at)));
-
-  await db.insert(emailVerificationTokensTable).values({
-    user_id:    userId,
-    token_hash: tokenHash,
-    expires_at: expiresAt,
-  });
-
-  const slug = tenantSlug ?? "";
-  const verifyUrl = `${SITE_URL}/${slug}/verify-email?token=${rawToken}`;
-  const shopName = tenantName ?? "ceeda";
-
-  await sendEmail({
-    to:       userEmail,
-    subject:  `Verify your email for ${shopName}`,
-    html:     emailVerificationEmailHtml({ shopName, userName, verifyUrl }),
-    tenantId: tenantId ?? "platform",
-    shopName,
-  });
-}
+export { sendEmailVerification };
 
 export { createSession };
 export default router;

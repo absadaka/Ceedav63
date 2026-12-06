@@ -15,5 +15,9 @@ export interface WorkshopSignupInput {
   shop: WorkshopSignupInputShop;
   locale?: WorkshopSignupInputLocale;
   plan?: string;
+  /**
+     * Editable starter services and parts in the selected shop currency. If omitted, seed 10 services and 10 parts per selected specialty with duplicates combined. An explicit empty array creates no catalogue items. Applies only when creating a new workshop.
+     * @maxItems 300
+     */
   services?: WorkshopSignupService[];
 }

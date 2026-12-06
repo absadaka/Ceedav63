@@ -2,15 +2,15 @@
 // initialised (no VITE_POSTHOG_KEY). All web-app conversion events go
 // through here so event names stay consistent.
 
-import posthog from "posthog-js";
+import posthog, { type CaptureOptions } from "posthog-js";
 
 const enabled = () => Boolean(import.meta.env.VITE_POSTHOG_KEY);
 
 /** Capture a custom event with optional properties. */
-export function trackEvent(event: string, properties?: Record<string, unknown>) {
+export function trackEvent(event: string, properties?: Record<string, unknown>, options?: CaptureOptions) {
   if (!enabled()) return;
   try {
-    posthog.capture(event, properties);
+    posthog.capture(event, properties, options);
   } catch {
     /* analytics must never break the app */
   }

@@ -2,11 +2,13 @@ import { Router } from "express";
 import { scryptSync, randomBytes } from "crypto";
 import { db, tenantsTable, usersTable, catalogItemsTable, planCatalogTable, tenantShopCategoriesTable, auditLogsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
-import { sendEmailVerification } from "./auth.js";
+import { queueVerificationEmail, kickVerificationEmailDelivery } from "../services/verificationEmails.js";
 import { onboardingLimiter } from "../middleware/rateLimit.js";
 import { isUniqueViolation } from "../lib/seqInsert.js";
 import { parseSignupCategories } from "../services/workshopCategories.js";
 import { defaultSignupPlan, SIGNUP_TEAM_SIZES, signupTrialDeadline } from "../lib/signupTrial.js";
+import { RegisterWorkshopBody } from "@workspace/api-zod";
+import { catalogIdentity, starterCatalog } from "@workspace/api-zod/starter-catalog";
 
 const router = Router();
 
@@ -95,6 +97,30 @@ function hashPassword(password: string): string {
   return `${salt}:${hash}`;
 }
 
+async function retryTenantSlugConflict<T>(create: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await create();
+    } catch (err) {
+      // Drizzle wraps the PostgreSQL error in cause. Retry only this exact
+      // constraint, never owner-email or catalog uniqueness failures.
+      let error: unknown = err;
+      let slugConflict = false;
+      for (let depth = 0; error && typeof error === "object" && depth < 4; depth++) {
+        const pgError = error as { code?: string; constraint?: string; cause?: unknown };
+        if (pgError.code === "23505" && pgError.constraint === "tenants_slug_unique") {
+          slugConflict = true;
+          break;
+        }
+        error = pgError.cause;
+      }
+      if (!slugConflict || attempt >= 5) throw err;
+      // The failed transaction has rolled back. A fresh one sees the winning
+      // tenant and uniqueSlug chooses the next available suffix.
+    }
+  }
+}
+
 /* ─────────────────────────────────────────────────────────────────────────
    POST /api/onboarding
 ───────────────────────────────────────────────────────────────────────── */
@@ -118,6 +144,24 @@ router.post("/onboarding", onboardingLimiter, async (req, res) => {
   try { categories = parseSignupCategories(shop); }
   catch (error) {
     return res.status(400).json({ error: error instanceof Error ? error.message : "Invalid workshop categories." });
+  }
+  // Only new-tenant creation seeds defaults. Explicit edits/empty catalogues are authoritative.
+  let catalogServices: ServiceItem[];
+  try {
+    // Older clients omitted duration; it has never been a persisted catalogue field.
+    const input = Array.isArray(services) ? services.map(item => (
+      item && typeof item === "object" ? { ...item, duration_min: item.duration_min ?? 0 } : item
+    )) : services;
+    const parsed = RegisterWorkshopBody.shape.services.safeParse(input);
+    if (!parsed.success) throw new Error("Check the names, types and prices in your starter catalogue.");
+    const items = parsed.data ?? starterCatalog(categories, locale?.currency ?? "AED");
+    if (items.length > 300 || items.some(item => !item.name.trim() ||
+      !/^\d{1,10}(\.\d{1,2})?$/.test(item.unit_price))) {
+      throw new Error("Each catalogue item needs a name and a valid non-negative price with at most two decimals.");
+    }
+    catalogServices = [...new Map(items.map(item => [catalogIdentity(item), item])).values()];
+  } catch (error) {
+    return res.status(400).json({ error: error instanceof Error ? error.message : "Invalid starter catalogue." });
   }
   if (owner.password.length < 8) {
     return res.status(400).json({ error: "Password must be at least 8 characters" });
@@ -150,7 +194,7 @@ router.post("/onboarding", onboardingLimiter, async (req, res) => {
   const passwordHash = hashPassword(owner.password);
   let created: { tenant: typeof tenantsTable.$inferSelect; user: typeof usersTable.$inferSelect };
   try {
-    created = await db.transaction(async (tx) => {
+    created = await retryTenantSlugConflict(() => db.transaction(async (tx) => {
       const slug = await uniqueSlug(shop.name, tx);
 
       /* ── Create tenant ─────────────────────────────────────────────── */
@@ -199,8 +243,8 @@ router.post("/onboarding", onboardingLimiter, async (req, res) => {
       }
 
       /* ── Seed service catalog ──────────────────────────────────────── */
-      if (services && services.length > 0) {
-        const catalogValues = services.map((svc, i) => ({
+      if (catalogServices.length > 0) {
+        const catalogValues = catalogServices.map((svc, i) => ({
           tenant_id: tenant.id,
           type: svc.type ?? ("labour" as const),
           sku: svc.sku ?? `SVC-${String(i + 1).padStart(3, "0")}`,
@@ -216,8 +260,9 @@ router.post("/onboarding", onboardingLimiter, async (req, res) => {
         await tx.insert(catalogItemsTable).values(catalogValues);
       }
 
+      await queueVerificationEmail(tx, user.id, user.email, user.name, tenant.id, tenant.name, tenant.slug);
       return { tenant, user };
-    });
+    }));
   } catch (err) {
     // The preflight email lookup can race another signup. Check only after
     // rollback, when the winning account is visible and our tenant is gone.
@@ -236,8 +281,7 @@ router.post("/onboarding", onboardingLimiter, async (req, res) => {
   const { tenant, user } = created;
 
   // External notifications must only start after the transaction commits.
-  sendEmailVerification(user.id, user.email, user.name, tenant.id, tenant.name, tenant.slug)
-    .catch(() => req.log.warn("Failed to send onboarding verification email"));
+  kickVerificationEmailDelivery(user.id);
 
   return res.status(201).json({
     success: true,

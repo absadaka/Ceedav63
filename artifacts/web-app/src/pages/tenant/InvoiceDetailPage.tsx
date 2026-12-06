@@ -64,7 +64,7 @@ function fmtDate(d: string | null) {
 interface InvoiceDetail {
   id: string; ref: string; seq: number; status: string;
   subtotal: string; discount: string; tax_rate: string; tax_amount: string;
-  total: string; paid_amount: string;
+  total: string; paid_amount: string; advance_from_quotation?: string | null;
   notes: string | null; due_at: string | null; sent_at: string | null; paid_at: string | null; voided_at: string | null;
   created_at: string; updated_at: string;
   client_id: string | null; client_name: string | null; client_phone: string | null; client_email: string | null;

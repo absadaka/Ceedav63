@@ -187,7 +187,7 @@ function Sidebar({
         {collapsed ? (
           <span style={{ fontFamily: "'Dubai', sans-serif", fontSize: 18, fontWeight: 700, lineHeight: 1, color: dark ? "#ffffff" : "#0a0a0a" }}>c<span style={{ fontSize: "1.25em", marginLeft: "0.05em", position: "relative", top: "0.06em" }}>»</span></span>
         ) : (
-          <Logo size="sm" light={dark} />
+          <Logo light={dark} />
         )}
       </div>
 
@@ -546,7 +546,7 @@ export default function TenantLayout({
             {/* Close button row */}
             <div className="flex items-center justify-between h-[52px] px-4 bg-sidebar border-b border-sidebar-border">
               <div className="flex items-center">
-                <Logo size="sm" />
+                <Logo />
               </div>
               <button
                 onClick={() => setMobileOpen(false)}

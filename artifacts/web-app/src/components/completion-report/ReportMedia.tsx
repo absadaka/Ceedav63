@@ -38,7 +38,20 @@ export function PhotosSection({ body, patch, ro, reportId, tenant }: { body: Rep
   const camRef = useRef<HTMLInputElement>(null), galRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(0);
   const [label, setLabel] = useState<PhotoLabel>("before");
-  
+  // Leaving the report cancels unfinished uploads; nothing is attached after
+  // the editor is gone, so the saved report and its evidence stay unchanged.
+  const uploads = useRef(new AbortController());
+  useEffect(() => {
+    const controller = new AbortController(); uploads.current = controller;
+    return () => controller.abort();
+  }, []);
+  useEffect(() => {
+    if (!busy) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [busy]);
+
   const handle = async (files: FileList | null) => {
     if (!files?.length) return;
     let room = MAX_FILES - body.photos.length;
@@ -46,12 +59,16 @@ export function PhotosSection({ body, patch, ro, reportId, tenant }: { body: Rep
       if (room <= 0) { toast.error("Photo limit reached (30 files per report)."); break; }
       if (!IMAGE_TYPES.includes(file.type)) { toast.error(`${file.name}: only JPEG, PNG or WebP images are allowed.`); continue; }
       if (file.size > MAX_IMAGE) { toast.error(`${file.name}: larger than 10 MB.`); continue; }
+      const signal = uploads.current.signal;
+      if (signal.aborted) return;
       room--; setBusy(b => b + 1);
       try {
-        const asset_id = await uploadAsset(reportId, tenant, file, file.name, file.type);
-        patch(b => ({ ...b, photos: [...b.photos, { id: uid(), asset_id, label, caption: "", annotation: "", related_id: null }] }));
-      } catch (e) { toast.error(`${file.name}: ${(e as Error).message}`); }
-      finally { setBusy(b => b - 1); }
+        const asset_id = await uploadAsset(reportId, tenant, file, file.name, file.type, signal);
+        if (signal.aborted) return;
+        patch(b => b.photos.some(p => p.asset_id === asset_id) ? b
+          : { ...b, photos: [...b.photos, { id: uid(), asset_id, label, caption: "", annotation: "", related_id: null }] });
+      } catch (e) { if (!signal.aborted) toast.error(`${file.name}: ${(e as Error).message}`); }
+      finally { if (!signal.aborted) setBusy(b => b - 1); }
     }
   };
 

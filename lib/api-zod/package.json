@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./workshop-categories": "./src/workshopCategories.ts"
+    "./workshop-categories": "./src/workshopCategories.ts",
+    "./starter-catalog": "./src/starterCatalog.ts"
   },
   "dependencies": {
     "zod": "catalog:"

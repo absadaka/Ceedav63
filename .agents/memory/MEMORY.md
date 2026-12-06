@@ -19,6 +19,7 @@
 - [Tenant preview authentication](tenant-preview-auth.md) — protected tenant shell renders in app preview without session, but API returns 401; data-filled UI needs separate verification
 - [Preview live updates](preview-live-updates.md) — healthy HTTP preview can still show stale UI when Vite’s separate HMR port is not proxied
 - [Standalone JSX builds](standalone-jsx-builds.md) — preview-triggered production bundles must explicitly align the JSX transform with the bundled React runtime.
+- [Isolated worker dependencies](isolated-worker-dependencies.md) — temporary bundled test workers need external dependencies resolved from each source workspace under pnpm.
 - [Bookings visual language](bookings-visual-language.md) — CEEDA blue page chrome with cards colored by status (Pending amber, Confirmed green, Checked In blue, Completed deep green, Cancelled red); avoid green page theme
 - [Audits and local security patches](local-security-patches.md) — version-based warnings can persist after a verified local fix; keep them visible until upstream publishes a fix
 - [Shell output parsing](shell-output-parsing.md) — normalize callback output line endings before parsing Git objects; verify tag contents before publishing a reference
@@ -50,3 +51,4 @@
 - [Customer satisfaction semantics](customer-satisfaction-semantics.md) — later overall experience feedback is not the signed handover rating; never blend the two.
 - [Customer document identity](customer-document-identity.md) — invoices and quotations identify staff by name, never their login email, including inherited workshop contacts.
 - [Inspection waiting and override](inspection-waiting-policy.md) — hide main-portal item entry until findings arrive or an Owner/Admin enables manual inspection; keep Express unchanged.
+- [Verification email retries](verification-email-retries.md) — stable links without stored bearer tokens; preserve retry identity and avoid nested database pool use.

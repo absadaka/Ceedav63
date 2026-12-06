@@ -49,9 +49,9 @@ async function readError(res: Response) {
   catch { return `Request failed (${res.status}).`; }
 }
 
-export async function reportRequest<T = Envelope>(path: string, tenant: string, method = "GET", body?: unknown): Promise<T> {
+export async function reportRequest<T = Envelope>(path: string, tenant: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
   const res = await fetch(reportUrl(path, tenant), {
-    method, credentials: "include",
+    method, credentials: "include", signal,
     headers: body === undefined ? undefined : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -86,14 +86,31 @@ export function useJobReport(jobId: string, tenant: string, enabled: boolean) {
 export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 export const MAX_IMAGE = 10 * 1024 * 1024, MAX_FILES = 30;
 
-/** Request signed URL, PUT bytes directly, confirm. Returns confirmed asset id. */
-export async function uploadAsset(reportId: string, tenant: string, file: Blob, name: string, contentType: string) {
+/**
+ * Request signed URL, PUT bytes directly, confirm. Returns the confirmed asset id.
+ * Confirmation is idempotent on the server, so a lost acknowledgement is
+ * retried for the same asset instead of uploading (and attaching) a second copy.
+ */
+export async function uploadAsset(reportId: string, tenant: string, file: Blob, name: string, contentType: string, signal?: AbortSignal) {
   const { asset_id, uploadURL } = await reportRequest<{ asset_id: string; uploadURL: string }>(
-    `${reportId}/upload`, tenant, "POST", { name, size: file.size, contentType });
-  const put = await fetch(uploadURL, { method: "PUT", headers: { "Content-Type": contentType }, body: file });
+    `${reportId}/upload`, tenant, "POST", { name, size: file.size, contentType }, signal);
+  let put: Response;
+  try { put = await fetch(uploadURL, { method: "PUT", headers: { "Content-Type": contentType }, body: file, signal }); }
+  catch (e) {
+    if (signal?.aborted) throw e;
+    throw new Error("Upload was interrupted. Check your connection and try again.");
+  }
   if (!put.ok) throw new Error(`Upload to storage failed (${put.status}).`);
-  const confirmed = await reportRequest<{ asset_id: string }>(`${reportId}/assets/${asset_id}/confirm`, tenant, "POST", {});
-  return confirmed.asset_id;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const confirmed = await reportRequest<{ asset_id: string }>(`${reportId}/assets/${asset_id}/confirm`, tenant, "POST", {}, signal);
+      return confirmed.asset_id;
+    } catch (e) {
+      const transient = !(e instanceof ReportApiError) || e.status >= 500;
+      if (signal?.aborted || !transient || attempt >= 3) throw e;
+      await new Promise(r => setTimeout(r, 500 * attempt));
+    }
+  }
 }
 
 export const INSPECTION_PRESETS = ["Engine condition", "Battery", "Brake pads", "Tyres", "Coolant level", "Suspension", "Lights", "AC system"];
