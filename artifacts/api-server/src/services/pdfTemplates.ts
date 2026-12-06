@@ -33,6 +33,7 @@ interface LineItem {
 }
 
 interface DocData {
+  preparedByName?: string | null;
   ref: string;
   status: string;
   date: string | Date | null;
@@ -199,6 +200,7 @@ function documentHtml(docType: "QUOTATION" | "INVOICE", shop: ShopInfo, doc: Doc
         <div class="meta-value">
           Date: ${fmtDate(doc.date)}<br>
           ${doc.dueDate ? `Due: ${fmtDate(doc.dueDate)}<br>` : ""}
+          ${doc.preparedByName ? `Prepared by: ${esc(doc.preparedByName)}<br>` : ""}
           ${vehicleLine(doc) ? `<br>${vehicleLine(doc)}` : ""}
         </div>
       </div>

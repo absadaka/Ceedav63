@@ -14,7 +14,7 @@ vi.mock("stripe", () => ({
   },
 }));
 import { createWorkshopInvoiceLink, invoiceBalance, workshopStripeKey } from "./invoicePayments";
-import { invoiceEmailHtml } from "./email";
+import { invoiceEmailHtml, quotationEmailHtml } from "./email";
 const opts = { tenantId: "shop", invoiceId: "inv", invoiceRef: "INV-test", totalCents: 7500, currency: "AED", receiptUrl: "https://example.invalid/receipt" };
 const open = { id: "cs_live_fixture", url: "https://checkout.stripe.com/c/pay/cs_live_fixture", status: "open", payment_status: "unpaid", amount_total: 7500, currency: "aed", metadata: { tenant_id: "shop", invoice_id: "inv" } };
 afterEach(() => vi.unstubAllEnvs());
@@ -27,6 +27,13 @@ beforeEach(() => {
   mocks.expire.mockResolvedValue({});
 });
 describe("workshop invoice payment eligibility", () => {
+  it("uses escaped staff names in invoice and quotation emails", () => {
+    const common = { shopName: "Workshop", clientName: "Customer", total: "100", currency: "AED", preparedByName: "Owner <Name>" };
+    for (const html of [invoiceEmailHtml({ ...common, invoiceRef: "INV-TEST" }), quotationEmailHtml({ ...common, quoteRef: "QT-TEST" })]) {
+      expect(html).toContain("Prepared by: Owner &lt;Name&gt;");
+      expect(html).not.toContain("Prepared by: Owner <Name>");
+    }
+  });
   it.each([undefined, { enabled: false, config: { secret_key: "sk_live_fixture" } }, { enabled: true, config: {} }, { enabled: true, config: { secret_key: "sk_live_••••••••" } }])("never uses platform billing for a missing/disabled/incomplete workshop integration: %j", async integration => {
     mocks.integration = integration;
     expect(await createWorkshopInvoiceLink(opts)).toBeNull();

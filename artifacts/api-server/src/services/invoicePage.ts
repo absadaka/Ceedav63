@@ -19,7 +19,7 @@ export function drawInvoicePage(doc: PDFKit.PDFDocument, input: InvoiceAttachmen
   const vehicle = input.vehicleDetails
     ? [input.vehicleDetails.description, input.vehicleDetails.plate ? `Plate: ${input.vehicleDetails.plate}` : "", input.vehicleDetails.vin ? `VIN: ${input.vehicleDetails.vin}` : ""].filter(Boolean).join("\n")
     : input.vehicle || "";
-  const details = [`Date: ${date(input.date)}`, input.dueDate ? `Due: ${date(input.dueDate)}` : "", vehicle].filter(Boolean).join("\n");
+  const details = [`Date: ${date(input.date)}`, input.dueDate ? `Due: ${date(input.dueDate)}` : "", input.preparedByName ? `Prepared by: ${input.preparedByName}` : "", vehicle].filter(Boolean).join("\n");
   const totals: [string, string, boolean?][] = [
     ["Subtotal", money(input.subtotal)],
     ...(Number(input.discount) ? [["Discount", `−${money(input.discount)}`] as [string, string]] : []),
