@@ -10,6 +10,26 @@ export async function reserveEvidence(contentType:string) {
   const uploadURL=await storage.getObjectEntityUploadURL();
   return {uploadURL,objectPath:storage.normalizeObjectEntityPath(uploadURL)};
 }
+export async function deleteUnconfirmedEvidence(objectPath:string) {
+  // Only staging objects minted by reserveEvidence are eligible. Never turn a
+  // malformed/legacy reservation into permission to delete final evidence.
+  if(!/^\/objects\/uploads\/[0-9a-f-]{36}$/i.test(objectPath)) {
+    throw new Error("Invalid report evidence staging path");
+  }
+  let timer:ReturnType<typeof setTimeout> | undefined;
+  try {
+    // The SDK's delete options do not expose a request timeout. Bound the row
+    // lock duration ourselves; a late deletion is safe because expired staging
+    // reservations cannot be confirmed, and the row remains retryable.
+    await Promise.race([
+      storage.getObjectEntityReference(objectPath).delete({ignoreNotFound:true}),
+      new Promise<never>((_resolve,reject)=>{
+        timer=setTimeout(()=>reject(new Error("Report evidence deletion timed out")),10_000);
+        timer.unref();
+      }),
+    ]);
+  } finally { if(timer) clearTimeout(timer); }
+}
 export async function confirmEvidence(asset:any) {
   // An interrupted signed upload leaves no object. Keep the reservation
   // unconfirmed so the same upload can be retried and confirmed later.

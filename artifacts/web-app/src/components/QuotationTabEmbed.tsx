@@ -19,6 +19,7 @@ import { DocumentShareButton, SentHistory } from "@/components/DocumentMessaging
 
 import { getTenantSlug } from "@/lib/tenant";
 import { getSession }    from "@/hooks/useAuth";
+import { fetchQuotationDetail } from "@/lib/quotationDetailQuery";
 const TENANT = getTenantSlug();
 const API     = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -211,12 +212,15 @@ export default function QuotationTabEmbed({ quotationId, jobId }: { quotationId:
   const [advType,        setAdvType]        = useState<"value" | "percentage">("percentage");
   const [advValue,       setAdvValue]       = useState("");
 
-  const { data, isLoading, isFetching } = useQuery({
-    queryKey: ["quotation", quotationId],
-    queryFn: () => fetch(`${API}/api/quotations/${quotationId}?tenant=${TENANT}`).then(r => r.json()),
+  const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
+    // Keep unchecked responses from the standalone quotation page out of this
+    // boundary. Existing prefix invalidations still refresh both views.
+    queryKey: ["quotation", quotationId, "validated-detail"],
+    queryFn: ({ signal }) => fetchQuotationDetail(`${API}/api/quotations/${quotationId}?tenant=${TENANT}`, signal),
+    retry: false,
     enabled: !!quotationId,
     refetchInterval: (query) => {
-      const status = (query.state.data as any)?.quotation?.status;
+      const status = query.state.data?.quotation.status;
       return status === "sent" || status === "viewed" ? 20_000 : false;
     },
   });
@@ -315,11 +319,25 @@ export default function QuotationTabEmbed({ quotationId, jobId }: { quotationId:
     );
   }
 
-  if (!qt) {
+  const loadError = isError ? (
+    <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950 space-y-2">
+      <p className="font-semibold">{qt ? "Could not refresh quotation" : "Could not load quotation"}</p>
+      <p className="text-sm">{error instanceof Error ? error.message : "Please try again."}</p>
+      {qt && <p className="text-sm">Showing the last successfully loaded details. They may be out of date.</p>}
+      <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()} className="gap-1.5">
+        <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />
+        {isFetching ? "Retrying…" : "Retry"}
+      </Button>
+    </div>
+  ) : null;
+
+  if (!qt || !data) {
     return (
       <div className="flex flex-col items-center gap-3 py-10">
-        <FileText className="w-8 h-8 text-muted-foreground/20" />
-        <p className="text-sm text-muted-foreground">Quotation not found</p>
+        {loadError ?? <>
+          <FileText className="w-8 h-8 text-muted-foreground/20" />
+          <p className="text-sm text-muted-foreground">Quotation not found</p>
+        </>}
       </div>
     );
   }
@@ -330,8 +348,9 @@ export default function QuotationTabEmbed({ quotationId, jobId }: { quotationId:
 
   return (
     <div className="space-y-4">
+      {loadError}
       <SentHistory kind="quotation" id={quotationId} />
-      {qt.status !== "approved" && data.approvalChanges?.length > 0 && (
+      {qt.status !== "approved" && !!data.approvalChanges?.length && (
         <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950">
           <p className="font-semibold">Customer re-approval required</p>
           <p className="text-sm mt-1">This quotation changed after approval. Check the changes and pricing, then send it to the customer again.</p>

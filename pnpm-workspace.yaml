@@ -166,7 +166,5 @@ overrides:
   yaml: '>=2.8.3'
 
 patchedDependencies:
-  '@expo/cli@54.0.23': patches/@expo__cli@54.0.23.patch
   http-cache-semantics@4.3.0: patches/http-cache-semantics@4.3.0.patch
-  image-size-next@2.1.1: patches/image-size-next@2.1.1.patch
   mammoth@1.13.0: patches/mammoth@1.13.0.patch

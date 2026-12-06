@@ -52,3 +52,4 @@
 - [Customer document identity](customer-document-identity.md) — invoices and quotations identify staff by name, never their login email, including inherited workshop contacts.
 - [Inspection waiting and override](inspection-waiting-policy.md) — hide main-portal item entry until findings arrive or an Owner/Admin enables manual inspection; keep Express unchanged.
 - [Verification email retries](verification-email-retries.md) — stable links without stored bearer tokens; preserve retry identity and avoid nested database pool use.
+- [Remote database fixtures](remote-database-fixtures.md) — batch fixture inserts and budget for remote transaction latency to prevent timed-out tests overlapping.

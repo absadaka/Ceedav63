@@ -7,6 +7,7 @@ import { actionSchema, saveReportSchema, expressReportBody, reportBodySchema } f
 import { reportTransaction, authorizedJob, loadReport, contextAndDefaults, envelope, history, persistChildren,
   validateReferences, requireEdit, revisionMatches, reportAction, managerRoles, deny, type Actor } from "../services/completionReports.js";
 import { reserveEvidence, confirmEvidence, evidenceBytes, reportImages } from "../services/reportEvidence.js";
+import { EVIDENCE_RESERVATION_WINDOW } from "../services/reportEvidencePolicy.js";
 import { renderCompletionReportPdf } from "../services/completionReportPdf.js";
 import { sendEmail } from "../services/email.js";
 import { summarizeReport } from "../services/reportSummary.js";
@@ -108,7 +109,9 @@ router.post("/:id/upload",expensive,async(req:AuthRequest,res)=>{
   if(input.contentType.startsWith("image/")&&input.size>10*1024*1024) deny("Images must be under 10 MB.",400);
   res.json(await reportTransaction(user,async tx=>{
     const {job,report}=await loadReport(tx,user,id);requireEdit(user,report,job);
-    const {rows:[count]}=await tx.query("SELECT count(*)::int AS total FROM job_report_assets WHERE tenant_id=$1 AND report_id=$2",[user.tenantId,id]);
+    const {rows:[count]}=await tx.query(`SELECT count(*)::int AS total FROM job_report_assets
+      WHERE tenant_id=$1 AND report_id=$2 AND (confirmed=true OR created_at >= now()-$3::interval)`,
+      [user.tenantId,id,EVIDENCE_RESERVATION_WINDOW]);
     if(count.total>=80) deny("The upload limit for this report has been reached.",400);
     const upload=await reserveEvidence(input.contentType),assetId=randomUUID();
     await tx.query("INSERT INTO job_report_assets(id,tenant_id,report_id,uploader_id,object_path,content_type,size) VALUES($1,$2,$3,$4,$5,$6,$7)",
@@ -120,9 +123,12 @@ router.post("/:id/assets/:assetId/confirm",expensive,async(req:AuthRequest,res)=
   const user=actor(req),id=uuid.parse(req.params.id),assetId=uuid.parse(req.params.assetId);
   res.json(await reportTransaction(user,async tx=>{
     const {job,report}=await loadReport(tx,user,id);requireEdit(user,report,job);
-    const {rows:[asset]}=await tx.query("SELECT * FROM job_report_assets WHERE tenant_id=$1 AND report_id=$2 AND id=$3 FOR UPDATE",[user.tenantId,id,assetId]);
+    const {rows:[asset]}=await tx.query(`SELECT *, created_at < now()-$4::interval AS expired
+      FROM job_report_assets WHERE tenant_id=$1 AND report_id=$2 AND id=$3 FOR UPDATE`,
+      [user.tenantId,id,assetId,EVIDENCE_RESERVATION_WINDOW]);
     if(!asset||asset.uploader_id!==user.id) deny("Upload not found.",404);
     if(!asset.confirmed){
+      if(asset.expired) deny("This photo upload expired. Please upload the photo again.",409);
       const final=await confirmEvidence(asset);
       await tx.query("UPDATE job_report_assets SET object_path=$4,content_type=$5,size=$6,confirmed=true WHERE tenant_id=$1 AND report_id=$2 AND id=$3",[user.tenantId,id,assetId,final.object_path,final.content_type,final.size]);
     }

@@ -1,26 +1,11 @@
 kind = "mobile"
 previewPath = "/technician/"
-title = "CEEDA — Technician"
+title = "CEEDA — Technician (removed)"
 version = "1.0.0"
 id = "artifacts/technician"
 router = "expo-domain"
+services = []
 
 [[integratedSkills]]
 name = "expo"
 version = "1.0.0"
-
-[[services]]
-name = "expo"
-paths = [ "/technician/" ]
-localPort = 19195
-
-[services.development]
-run = "pnpm --filter @workspace/technician run dev"
-
-[services.production]
-build = [ "pnpm", "--filter", "@workspace/technician", "run", "build" ]
-run = [ "pnpm", "--filter", "@workspace/technician", "run", "serve" ]
-
-[services.env]
-PORT = "19195"
-BASE_PATH = "/technician/"

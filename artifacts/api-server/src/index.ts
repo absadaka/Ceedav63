@@ -3,6 +3,7 @@ import { logger } from "./lib/logger.js";
 import { startSlackAlertWorker } from "./services/slackAlerts.js";
 import { startCustomerEmailWorker } from "./services/customerEmails.js";
 import { startVerificationEmailWorker } from "./services/verificationEmails.js";
+import { startReportEvidenceCleanupWorker } from "./services/reportEvidenceCleanup.js";
 import { pool } from "@workspace/db";
 
 const rawPort = process.env["PORT"];
@@ -27,6 +28,7 @@ const server = app.listen(port, () => {
   startSlackAlertWorker();
   startCustomerEmailWorker();
   startVerificationEmailWorker();
+  startReportEvidenceCleanupWorker();
 });
 
 let shuttingDown = false;
