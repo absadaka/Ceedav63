@@ -15,6 +15,8 @@
  *   - Valid edit with sent quotation              → 200, same recalc (still mutable)
  *   - Discount + tax precision case               → 200, subtotal/tax/total match expected math
  *   - Duplicate descriptions                      → Nth part updates only Nth line, exact totals
+ *   - Quantity-only edit                          → quoted price retained even for unpriced parts
+ *   - Explicit price edit                         → quoted price replaced, line discount retained
  *   - Approval invalidation belongs to the outer revision transaction, tested
  *     by quotationRevision tests and the real-browser/API revision regression.
  *     This suite isolates the legacy inline arithmetic/validation callback.
@@ -315,9 +317,11 @@ function fakePart(overrides: Record<string, unknown> = {}) {
   };
 }
 
-/** Push DB responses for a valid price edit with a linked mutable quotation. */
+/** Push DB responses for a valid quantity/price edit with a linked mutable quotation. */
 function queueDraftQuoteScenario(opts: {
   updatedPart: ReturnType<typeof fakePart>;
+  existingPart?: ReturnType<typeof fakePart>;
+  quoteUnitPrice?: string;
   quotationId?: string;
   discount?: string;
   taxRate?: string;
@@ -327,6 +331,8 @@ function queueDraftQuoteScenario(opts: {
 }) {
   const {
     updatedPart,
+    existingPart  = fakePart(),
+    quoteUnitPrice = "50.00",
     quotationId   = "quote-001",
     discount      = "0",
     taxRate        = "5",
@@ -339,7 +345,7 @@ function queueDraftQuoteScenario(opts: {
   revisionContext.quote = {
     id: quotationId, discount, tax_rate: taxRate, status: quotationStatus,
   } as RevisionContext["quote"];
-  selectQueue.push([fakePart()]);           // existing part (line_total pre-calc)
+  selectQueue.push([existingPart]);           // existing part (line_total pre-calc)
   selectQueue.push([{ quotation_id: quotationId }]);   // job.quotation_id
   selectQueue.push([{
     id: quotationId, discount, tax_rate: taxRate, status: quotationStatus,
@@ -347,10 +353,10 @@ function queueDraftQuoteScenario(opts: {
   selectQueue.push([{
     id: "line-001", sort_order: 1,
     description: "Oil filter",
-    unit_price:  "50.00",
+    unit_price:  quoteUnitPrice,
     discount:    lineDiscount,
     qty:         "1",
-    line_total:  "50.00",
+    line_total:  (Number(quoteUnitPrice) - Number(lineDiscount)).toFixed(2),
   }]);
   selectQueue.push([{ line_total: lineTotalAfterUpdate }]); // all lines for subtotal
   updatePartReturn = [updatedPart];
@@ -663,12 +669,52 @@ describe("PATCH /jobs/:id/parts/:partId — valid edits", () => {
     expect(invoiceSyncSpy).toHaveBeenCalledExactlyOnceWith(JOB_ID, "tenant-abc");
   });
 
-  it("rounds fractional prices after the line discount, then applies header discount and tax", async () => {
+  it.each([
+    { quotationStatus: "draft", partPrice: "0.00", partTotal: "0.00" },
+    { quotationStatus: "draft", partPrice: "50.00", partTotal: "166.50" },
+    { quotationStatus: "sent", partPrice: "0.00", partTotal: "0.00" },
+    { quotationStatus: "sent", partPrice: "50.00", partTotal: "166.50" },
+  ])("preserves the $quotationStatus quote price on a quantity-only edit when the part price is $partPrice", async ({
+    quotationStatus, partPrice, partTotal,
+  }) => {
+    // The inspection part and quote intentionally disagree on price.
+    // Only qty is sent: the quote keeps 19.99, not the returned part price.
+    // 3.33 × 19.99 − 1.11 = 65.4567 → 65.46.
+    // (65.46 − 5.12) × 7.5% = 4.5255 → 4.53; total = 64.87.
+    const existing = fakePart({ unit_price: partPrice, line_total: partPrice });
+    const updated = fakePart({ qty: "3.33", unit_price: partPrice, line_total: partTotal });
+    queueDraftQuoteScenario({
+      existingPart: existing,
+      updatedPart: updated,
+      quotationStatus,
+      quoteUnitPrice: "19.99",
+      lineDiscount: "1.11",
+      lineTotalAfterUpdate: "65.46",
+      discount: "5.12",
+      taxRate: "7.5",
+    });
+
+    const res = await patchPart({ qty: 3.33 });
+
+    expect(res.status).toBe(200);
+    expect(res.body.part).toEqual(updated);
+    expect(updateLineItemSpy).toHaveBeenCalledExactlyOnceWith({
+      qty: "3.33", unit_price: "19.99", line_total: "65.46",
+    });
+    expect(updateQuotationSpy).toHaveBeenCalledExactlyOnceWith({
+      subtotal: "65.46", tax_amount: "4.53", total: "64.87", updated_at: expect.any(Date),
+    });
+    expect(invoiceSyncSpy).toHaveBeenCalledExactlyOnceWith(JOB_ID, "tenant-abc");
+  });
+
+  it("replaces the quoted price on an explicit price edit and rounds after discounts before applying tax", async () => {
     // 3.33 × 19.99 − 1.11 = 65.4567 → 65.46.
     // (65.46 − 5.12) × 7.5% = 4.5255 → 4.53; total = 64.87.
     const updated = fakePart({ qty: "3.33", unit_price: "19.99", line_total: "66.57" });
     queueDraftQuoteScenario({
+      existingPart: fakePart({ unit_price: "0.00", line_total: "0.00" }),
       updatedPart: updated,
+      quoteUnitPrice: "79.95",
       lineDiscount: "1.11",
       lineTotalAfterUpdate: "65.46",
       discount: "5.12",
