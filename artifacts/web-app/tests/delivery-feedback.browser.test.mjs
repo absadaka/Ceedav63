@@ -32,10 +32,10 @@ test("Workshop shows separate post-delivery feedback and can turn thank-you emai
           body = { context, defaults: { tasks: [], parts: [], inspections: [], findings: [], photos: [], comments: "" },
             catalog: [], history: [], report: null, can_edit: false, can_review: false, can_share: false };
         } else if (url.pathname === "/api/jobs/fixture-job") body = {
-          job: { id: "fixture-job", ref: "JC-FIXTURE", type: "service_job", status: "delivered", priority: "normal", client_name: "Synthetic customer", created_at: "2026-12-05T10:00:00Z" },
+          job: { id: "fixture-job", ref: "JC-FIXTURE", type: location.search.includes("handover-express") ? "express_job" : "service_job", status: location.search.includes("handover-") ? "invoiced" : "delivered", priority: "normal", client_name: "Synthetic customer", created_at: "2026-12-05T10:00:00Z" },
           handover: { rating: 5, feedback: "Signed at collection", recordedAt: "2026-12-05T10:00:00Z", recordedByName: "Fixture Owner" },
           deliveryFeedback: { rating: 2, feedback: "Separate email response", submittedAt: "2026-12-05T11:00:00Z", handoverAt: "2026-12-05T10:00:00Z" },
-          parts: [], invoices: [], techNotes: [], reportNotes: [], photos: [], assignments: [], timeLogs: [], statusHistory: [], totalMinutes: 0,
+          parts: [], invoices: location.search.includes("handover-") ? [{ id: "fixture-invoice", status: "paid", total: "100.00", paid_amount: "100.00" }] : [], techNotes: [], reportNotes: [], photos: [], assignments: [], timeLogs: [], statusHistory: [], totalMinutes: 0,
         };
         // Signature request is intentionally not rendered; no customer storage is read.
         return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -61,6 +61,20 @@ test("Workshop shows separate post-delivery feedback and can turn thank-you emai
     });
     assert.match(await page.$eval('[data-testid="delivery-email-feedback"]', el => el.textContent), /Overall experience 2\/5/);
     assert.match(await page.$eval('[data-testid="delivery-handover-record"]', el => el.textContent), /Customer rating 5\/5/);
+    for (const express of [true, false]) {
+      await page.goto(`http://localhost:80/${express ? "express-jobs" : "jobs"}/fixture-job?tenant=demo-workshop&handover-${express ? "express" : "standard"}`, { waitUntil: "networkidle0" });
+      await page.waitForFunction(() => [...document.querySelectorAll("button")].some(el => el.textContent.trim() === "Deliver the Vehicle"));
+      await page.evaluate(() => [...document.querySelectorAll("button")].find(el => el.textContent.trim() === "Deliver the Vehicle").click());
+      await page.waitForSelector('[data-testid="button-complete-delivery"]');
+      const colors = await page.$eval('[data-testid="button-complete-delivery"]', el => {
+        const css = getComputedStyle(el);
+        return { background: css.backgroundColor, text: css.color, border: css.borderTopColor, disabled: el.disabled };
+      });
+      assert.equal(colors.background, express ? "rgb(255, 92, 0)" : "rgb(22, 26, 255)");
+      assert.equal(colors.border, colors.background, "Button border matches its fill");
+      assert.equal(colors.text, express ? "rgb(45, 16, 0)" : "rgb(255, 255, 255)");
+      assert.equal(colors.disabled, true, "Handover requirements still gate delivery");
+    }
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
