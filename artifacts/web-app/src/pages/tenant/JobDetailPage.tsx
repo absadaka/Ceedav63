@@ -1815,6 +1815,8 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
       {job.status !== "cancelled" && (
         <div className="space-y-4">
           {(() => {
+            const approvedForWork = job.type === "service_job" && job.status === "qc"
+              && quotation?.status === "approved" && !quotationOutOfSync;
             const NEXT_ACTION: Record<string, { title: string; desc: string; btn: string; icon: React.ReactNode }> = {
               new:           { title: "Check In Vehicle",                desc: "Verify vehicle arrival, record mileage and start the job card.",                                              btn: "Start Check-in",       icon: <ClipboardCheck className="w-4 h-4" /> },
               waiting:       { title: "Send to Technician",              desc: "Vehicle is checked in. Assign a technician and bay, then send the job to the technician to start the inspection.", btn: "Send to Technician",     icon: <Eye className="w-4 h-4" /> },
@@ -1835,7 +1837,13 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
               NEXT_ACTION.invoiced = {title:"Work Done — Invoice & Payment",desc:"Collect payment, then deliver the vehicle with keys returned, customer rating and signature.",btn:"Deliver the Vehicle",icon:<Truck className="w-4 h-4" />};
               NEXT_ACTION.paid = NEXT_ACTION.invoiced;
             }
-            const action = NEXT_ACTION[job.status] ?? { title: "Update Status", desc: "Move this job to the next stage in the workflow.", btn: "Move Status", icon: <ArrowRight className="w-4 h-4" /> };
+            const action = approvedForWork ? {
+              title: data.workDispatch ? "Waiting for Technician to Start" : "Assign to Start",
+              desc: data.workDispatch
+                ? "The approved work has been sent to the technician. The work timer starts when they start work."
+                : "The customer has approved the estimation. Assign the approved work to the technician to start.",
+              btn: "Assign to Start", icon: <Send className="w-4 h-4" />,
+            } : NEXT_ACTION[job.status] ?? { title: "Update Status", desc: "Move this job to the next stage in the workflow.", btn: "Move Status", icon: <ArrowRight className="w-4 h-4" /> };
 
             const isReady = (() => {
               switch (job.status) {
@@ -1869,7 +1877,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   </h2>
                   {waitingForInspection ? <InspectionWaiting jobId={job.id} accepted={(data as any).inspectionWorkflow === "in_progress"} />
                     : <p className="text-sm text-muted-foreground leading-relaxed">{job.type === "service_job" && job.status === "on_hold" ? "Manual inspection enabled. Add the services and parts, then move to Estimation." : action.desc}</p>}
-                  {job.type === "service_job" && job.status === "qc" && (data as any).inspectionWorkflow === "submitted" && (
+                  {!approvedForWork && job.type === "service_job" && job.status === "qc" && (data as any).inspectionWorkflow === "submitted" && (
                     <div className="mt-4"><InspectionProgress accepted completed /></div>
                   )}
                 </div>
