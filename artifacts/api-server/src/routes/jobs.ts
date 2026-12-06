@@ -36,8 +36,11 @@ import jobComebacksRouter from "./jobComebacks.js";
 import { getWorkDispatch, workDispatchNote } from "../lib/workDispatch.js";
 import { ensureInspectionQuotation } from "../services/jobQuotation.js";
 import { invalidTenantReference } from "../lib/tenantReferences.js";
+import jobInspectionOverride from "./jobInspectionOverride.js";
+import { requireManualInspection, inspectionWorkflow } from "../lib/inspectionWorkflow.js";
 
 const router = Router();
+router.use(jobInspectionOverride);
 router.use(jobComebacksRouter);
 router.use("/:id/check-in", jobCheckInsRouter);
 router.use("/:id/work-summary", expressWorkSummaryRouter);
@@ -554,6 +557,7 @@ router.get("/:id", async (req, res) => {
       statusHistory,
       assignments,
       timeLogs,
+      inspectionWorkflow: inspectionWorkflow(job, statusHistory, timeLogs),
       totalMinutes,
       parts,
       photos,
@@ -1142,6 +1146,7 @@ router.post("/:id/status", async (req, res) => {
       // Commit the stage and its quotation together, just like technician submission.
       // A separate client request can race the stage response and leave the Send action missing.
       if (!rewinding && current.type !== "express_job" && status === "qc" && current.status === "on_hold") {
+        await requireManualInspection(tx, current);
         estimationQuotation = (await ensureInspectionQuotation(tx, tenant.id, current.id, changed_by)).quotation;
       }
       await updateWorkTimer(tx,current,status,current.technician_id??null,now);
@@ -1448,6 +1453,8 @@ router.post("/:id/parts", async (req, res) => {
     const total    = (qtyNum * priceNum).toFixed(2);
 
     const part = await withJobQuoteRevision(req.params.id, tenant.id, (req as AuthRequest).user?.id, async (db) => {
+    const [inspectionJob] = await db.select().from(jobsTable).where(and(eq(jobsTable.id, String(req.params.id)), eq(jobsTable.tenant_id, tenant.id)));
+    if (inspectionJob) await requireManualInspection(db, inspectionJob);
     const [{ maxSort }] = await db
       .select({ maxSort: sql<number>`coalesce(max(sort_order), 0)` })
       .from(jobPartsTable)
@@ -1575,6 +1582,8 @@ router.patch("/:id/parts/:partId", async (req, res) => {
     if (description !== undefined) patch.description = typeof description === "string" ? description : undefined;
 
     const updated = await withJobQuoteRevision(req.params.id!, tenant.id, (req as AuthRequest).user?.id, async (db) => {
+    const [inspectionJob] = await db.select().from(jobsTable).where(and(eq(jobsTable.id, String(req.params.id)), eq(jobsTable.tenant_id, tenant.id)));
+    if (inspectionJob) await requireManualInspection(db, inspectionJob);
     if (patch.unit_price !== undefined || patch.qty !== undefined) {
       const qVal = patch.qty !== undefined ? parseFloat(patch.qty as string) : undefined;
       const pVal = patch.unit_price !== undefined ? parseFloat(patch.unit_price as string) : undefined;
@@ -1672,6 +1681,8 @@ router.delete("/:id/parts/:partId", async (req, res) => {
     if (!tenant) return res.status(404).json({ error: "Tenant not found" });
 
     await withJobQuoteRevision(req.params.id, tenant.id, (req as AuthRequest).user?.id, async (db) => {
+    const [inspectionJob] = await db.select().from(jobsTable).where(and(eq(jobsTable.id, String(req.params.id)), eq(jobsTable.tenant_id, tenant.id)));
+    if (inspectionJob) await requireManualInspection(db, inspectionJob);
     const [removedPart] = await db
       .select({ description: jobPartsTable.description, part_number: jobPartsTable.part_number })
       .from(jobPartsTable)

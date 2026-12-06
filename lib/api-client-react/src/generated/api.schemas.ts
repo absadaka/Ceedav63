@@ -398,6 +398,15 @@ export interface JobDetailsUpdate {
   expected_vehicle_mileage?: string | null;
 }
 
+export interface InspectionOverrideInput {
+  confirmed: true;
+  /**
+     * @minLength 1
+     * @maxLength 2000
+     */
+  reason: string;
+}
+
 export type JobStageInputStatus = typeof JobStageInputStatus[keyof typeof JobStageInputStatus];
 
 
@@ -1094,6 +1103,12 @@ export type GetRestrictedJobDetails200 = {
 export type UpdateJobDetailsParams = {
 tenant: string;
 };
+
+export type OverrideJobInspectionParams = {
+tenant: string;
+};
+
+export type OverrideJobInspection200 = { [key: string]: unknown };
 
 export type DispatchApprovedJobWorkParams = {
 tenant: string;

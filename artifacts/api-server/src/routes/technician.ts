@@ -16,6 +16,7 @@ import { updateWorkTimer, isInspectionLog, openInspectionLog, startInspectionTim
 import { parseCheckIn } from "../lib/jobCheckIn.js";
 import { ensureInspectionQuotation } from "../services/jobQuotation.js";
 import { retryOnSeqConflict } from "../lib/seqInsert.js";
+import { hasManualInspection } from "../lib/inspectionWorkflow.js";
 
 const router = Router();
 const idSchema = z.string().uuid();
@@ -28,6 +29,8 @@ function fail(message: string, status = 403): never { throw Object.assign(new Er
 async function lockedJob(tx: any, tenantId: string, id: string, userId: string) {
   const [job] = await tx.select().from(jobsTable).where(and(eq(jobsTable.id,id),eq(jobsTable.tenant_id,tenantId))).for("update");
   if (!job) fail("This job is not assigned to you.",403);
+  if (job.type === "service_job" && job.status === "on_hold" && await hasManualInspection(tx, job))
+    fail("An Admin or Owner has taken over this inspection. It is read-only until estimation.", 409);
   const assignments = await tx.select({id:jobAssignmentsTable.id}).from(jobAssignmentsTable).where(and(
     eq(jobAssignmentsTable.job_id,id),eq(jobAssignmentsTable.tenant_id,tenantId),
     eq(jobAssignmentsTable.technician_id,userId),isNull(jobAssignmentsTable.released_at),
@@ -102,7 +105,8 @@ router.get("/jobs/:id", async (req: AuthRequest,res) => {
   const workDispatch = await getWorkDispatch(db, {...job, tenant_id: tenantId}, quote);
   const [intake]=job.type==="express_job" ? await db.select({note:jobNotesTable.note}).from(jobNotesTable).where(and(
     eq(jobNotesTable.job_id,id),eq(jobNotesTable.tenant_id,tenantId),eq(jobNotesTable.type,"check_in"))).limit(1) : [];
-  res.json({job:{...selectFields(job,SAFE_JOB_FIELDS),technician_stage:technicianStage(job.status)},read_only:!active||job.type==="quick_repair",
+  const manualInspection = job.type === "service_job" && job.status === "on_hold" && await hasManualInspection(db, { id, tenant_id: tenantId });
+  res.json({job:{...selectFields(job,SAFE_JOB_FIELDS),technician_stage:technicianStage(job.status)},inspection_manual: manualInspection,read_only:!active||job.type==="quick_repair"||manualInspection,
     check_in_complete:!!parseCheckIn(intake?.note),
     work_dispatched: !!workDispatch,
     inspection_locked:quote?.status==="approved" || !!quote?.approved_at,

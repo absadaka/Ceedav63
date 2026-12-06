@@ -868,6 +868,25 @@ paths:
         "401": { description: Sign in required }
         "404": { description: Job not found }
         "409": { description: Lower mileage needs an explicit reasoned override or readings have changed }
+  /jobs/{id}/inspection/override:
+    post:
+      operationId: overrideJobInspection
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: tenant, in: query, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InspectionOverrideInput" }
+      responses:
+        "200":
+          description: Inspection handed to Owner/Admin for manual completion.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "403": { description: Owner or Admin required }
+        "409": { description: Job is no longer awaiting inspection }
   /jobs/{id}/dispatch-work:
     post:
       operationId: dispatchApprovedJobWork
@@ -1349,6 +1368,12 @@ components:
         expected_mileage_in: { type: ["string", "null"] }
         expected_mileage_out: { type: ["string", "null"] }
         expected_vehicle_mileage: { type: ["string", "null"] }
+    InspectionOverrideInput:
+      type: object
+      required: [confirmed, reason]
+      properties:
+        confirmed: { type: boolean, const: true }
+        reason: { type: string, minLength: 1, maxLength: 2000 }
     JobStageInput:
       type: object
       required: [status]

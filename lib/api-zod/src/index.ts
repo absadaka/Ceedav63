@@ -5,6 +5,7 @@ export { UpdateTeamMemberDetailsParams } from "./generated/api";
 // names for parameterized routes. Prefer the runtime validators in this barrel.
 export { CheckInJobParams, GetCheckInMediaParams, GetJobCheckInParams, PrepareCheckInUploadParams, CreateJobComebackParams, UpdateJobStageParams, UpdateJobDetailsParams } from "./generated/api";
 export { DispatchApprovedJobWorkParams, ChangeWorkshopBookingStatusParams } from "./generated/api";
+export { OverrideJobInspectionParams } from "./generated/api";
 export {
   AcceptWorkshopInvitationBody,
   ActOnCompletionReportBody, ActOnCompletionReportParams,

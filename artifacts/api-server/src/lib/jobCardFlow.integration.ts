@@ -93,6 +93,8 @@ try {
     .send({ status: "qc", expected_status: "waiting" }).expect(409);
   assert.equal((await db.select().from(jobsTable).where(eq(jobsTable.id, managerJob.id)))[0].quotation_id, null,
     "A stale/failed stage change must not create a quotation");
+  await call("post", `/jobs/${managerJob.id}/inspection/override`)
+    .send({ confirmed: true, reason: "Manager completing inspection while technician is unavailable" }).expect(200);
   const estimation = await call("post", `/jobs/${managerJob.id}/status`)
     .send({ status: "qc", expected_status: "on_hold" }).expect(200);
   assert.equal(estimation.body.job.status, "qc");

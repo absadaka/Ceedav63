@@ -49,3 +49,4 @@
 - [Workshop category policy](workshop-category-policy.md) — nine exact multi-select specialties in existing signup; preserve workshops and share selections throughout CEEDA.
 - [Customer satisfaction semantics](customer-satisfaction-semantics.md) — later overall experience feedback is not the signed handover rating; never blend the two.
 - [Customer document identity](customer-document-identity.md) — invoices and quotations identify staff by name, never their login email, including inherited workshop contacts.
+- [Inspection waiting and override](inspection-waiting-policy.md) — hide main-portal item entry until findings arrive or an Owner/Admin enables manual inspection; keep Express unchanged.

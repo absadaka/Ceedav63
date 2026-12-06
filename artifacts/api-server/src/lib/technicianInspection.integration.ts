@@ -45,18 +45,50 @@ try {
   const logs=await db.select().from(jobTimeLogsTable).where(eq(jobTimeLogsTable.job_id,job.id));
   assert.equal(logs.length,1);assert.ok(logs[0].ended_at);assert.match(logs[0].notes??"",/^Inspection — /);
   const notes=await db.select().from(jobNotesTable).where(eq(jobNotesTable.job_id,job.id));
-  assert.ok(notes.some(n=>n.note==="Inspection findings: Front pads worn"));
+  assert.ok(notes.some(n=>n.note.startsWith("Inspection findings: Front pads worn")));
   const history=await db.select().from(jobStatusHistoryTable).where(eq(jobStatusHistoryTable.job_id,job.id));
   assert.ok(history.some(h=>h.to_status==="qc"&&/submitted inspection findings/.test(h.note??"")));
   await request(app).post(`/jobs/${job.id}/inspection/submit`).send({estimated_hours:1.5,findings:"Again"}).expect(409);
 
   // Admin sees the estimate and creates the quotation from the submitted items.
   const manager=await request(app).get(`/jobs/${job.id}?tenant=insp-test-${tenantId}`).set("x-fixture-role","admin").expect(200);
+  assert.equal(manager.body.inspectionWorkflow, "submitted");
   assert.ok(manager.body.timeLogs.some((l:any)=>/^Inspection — /.test(l.notes)));
   // Submission already created the draft quotation; Move to Estimation reuses it without duplicates.
   const quote=await request(app).post(`/quotations/from-job/${job.id}?tenant=insp-test-${tenantId}`).set("x-fixture-role","admin").expect(200);
   assert.ok(quote.body.quotation.id);assert.equal(quote.body.added,0);
-  console.log("PASS technician Start Inspection timer, required findings and items, submission to estimation, admin quotation");
+  const [manualJob] = await db.insert(jobsTable).values({
+    tenant_id: tenantId, seq: 3, ref: "JC-manual-inspection", status: "on_hold", type: "service_job", technician_id: tech.id, bay: "Bay 2",
+  }).returning();
+  const manualPath = `/jobs/${manualJob.id}`;
+  const managerCall = (method: "get" | "post", path: string) => request(app)[method](`${path}?tenant=insp-test-${tenantId}`).set("x-fixture-role", "admin");
+  let waiting = await managerCall("get", manualPath).expect(200);
+  assert.equal(waiting.body.inspectionWorkflow, "awaiting_acceptance");
+  await managerCall("post", `${manualPath}/parts`).send({ description: "Too early", qty: "1", unit_price: "10" }).expect(409);
+  await managerCall("post", `${manualPath}/status`).send({status:"qc",expected_status:"on_hold"}).expect(409);
+  await request(app).post(`${manualPath}/inspection/override`).send({ confirmed: true, reason: "Not an admin" }).expect(403);
+  await managerCall("post", `${manualPath}/inspection/override`).send({confirmed:true,reason:" "}).expect(400);
+  await managerCall("post", `${manualPath}/inspection/override`).send({confirmed:false,reason:"Unavailable"}).expect(400);
+  await request(app).post(`${manualPath}/inspection/start`).send({expected_status:"on_hold"}).expect(201);
+  waiting = await managerCall("get", manualPath).expect(200);
+  assert.equal(waiting.body.inspectionWorkflow, "in_progress");
+  await managerCall("post", `${manualPath}/inspection/override`).send({confirmed:true,reason:"Technician unavailable"}).expect(200);
+  const repeated = await managerCall("post", `${manualPath}/inspection/override`).send({confirmed:true,reason:"Retry"}).expect(200);
+  assert.equal(repeated.body.reused, true);
+  waiting = await managerCall("get", manualPath).expect(200);
+  assert.equal(waiting.body.inspectionWorkflow, "manual");
+  const manualLogs = await db.select().from(jobTimeLogsTable).where(eq(jobTimeLogsTable.job_id,manualJob.id));
+  assert.ok(manualLogs.every(log=>!!log.ended_at), "Override stops inspection timing");
+  await request(app).post(`${manualPath}/inspection/start`).send({}).expect(409);
+  const techManual = await request(app).get(manualPath).expect(200);
+  assert.equal(techManual.body.read_only, true);
+  await managerCall("post", `${manualPath}/parts`).send({ description: "Brake inspection", qty: "1", unit_price: "80" }).expect(201);
+  const moved = await managerCall("post", `${manualPath}/status`).send({status:"qc",expected_status:"on_hold"}).expect(200);
+  assert.ok(moved.body.quotation?.id, "Manual inspection creates the quotation atomically");
+  await managerCall("post", `${manualPath}/inspection/override`).send({confirmed:true,reason:"Stale screen"}).expect(409);
+  const overrides = await db.select().from(jobStatusHistoryTable).where(eq(jobStatusHistoryTable.job_id,manualJob.id));
+  assert.equal(overrides.filter(row=>row.note?.startsWith("Force Inspection by Fixture admin:")).length, 1);
+  console.log("PASS inspection waiting states, technician submission, protected manual override, closed timer, audit, retries and estimation");
 } finally {
   await db.delete(tenantsTable).where(eq(tenantsTable.id,tenantId));
   await pool.end();
