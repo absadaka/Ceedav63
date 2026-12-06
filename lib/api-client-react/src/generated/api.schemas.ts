@@ -5,6 +5,19 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface JobItemInput {
+  /** @minLength 1 */
+  description: string;
+  /** @nullable */
+  catalog_item_id?: string | null;
+  /** @nullable */
+  part_number?: string | null;
+  qty?: number | string;
+  unit_price?: number | string;
+  /** @nullable */
+  added_by?: string | null;
+}
+
 export type CustomerExperienceResponseJobType = typeof CustomerExperienceResponseJobType[keyof typeof CustomerExperienceResponseJobType];
 
 
@@ -1107,6 +1120,16 @@ export const ListWorkspaceJobsType = {
 } as const;
 
 export type ListWorkspaceJobs200 = { [key: string]: unknown };
+
+export type AddJobItemParams = {
+tenant: string;
+};
+
+export type AddJobItem201Part = { [key: string]: unknown };
+
+export type AddJobItem201 = {
+  part: AddJobItem201Part;
+};
 
 export type GetRestrictedJobDetailsParams = {
 tenant: string;

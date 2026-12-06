@@ -71,7 +71,10 @@ async function tenantDefaultTaxRate(tenantId: string): Promise<string> {
 }
 
 /* ─── recalculate invoice totals ─────────────────────────────────────────── */
-async function recalcInvoice(invoiceId: string) {
+type InvoiceExecutor = Pick<typeof db, "select" | "insert" | "delete" | "update">;
+const defaultInvoiceDb = db;
+
+async function recalcInvoice(invoiceId: string, db: InvoiceExecutor = defaultInvoiceDb) {
   const lines = await db
     .select({ line_total: invoiceLineItemsTable.line_total })
     .from(invoiceLineItemsTable)
@@ -140,7 +143,7 @@ async function recalcPaid(invoiceId: string) {
 }
 
 /* ─── sync invoice line items from quotation ─────────────────────────────── */
-export async function syncInvoiceFromQuotation(invoiceId: string, quotationId: string) {
+export async function syncInvoiceFromQuotation(invoiceId: string, quotationId: string, db: InvoiceExecutor = defaultInvoiceDb) {
   // Validate both sides before copying any lines (also protects legacy bad links).
   const [linked] = await db.select({ id: quotationsTable.id }).from(quotationsTable)
     .innerJoin(invoicesTable, and(eq(invoicesTable.id, invoiceId), eq(invoicesTable.tenant_id, quotationsTable.tenant_id)))
@@ -171,7 +174,7 @@ export async function syncInvoiceFromQuotation(invoiceId: string, quotationId: s
     });
   }
 
-  await recalcInvoice(invoiceId);
+  await recalcInvoice(invoiceId, db);
 }
 
 export async function syncDraftInvoicesForQuotation(quotationId: string) {
@@ -189,7 +192,7 @@ export async function syncDraftInvoicesForQuotation(quotationId: string) {
 }
 
 /** Job parts with the line type taken from their catalog item (custom lines are parts). */
-async function jobPartsWithType(jobId: string, tenantId: string) {
+async function jobPartsWithType(jobId: string, tenantId: string, db: InvoiceExecutor = defaultInvoiceDb) {
   const rows = await db
     .select({ part: jobPartsTable, catalogType: catalogItemsTable.type })
     .from(jobPartsTable)
@@ -199,8 +202,8 @@ async function jobPartsWithType(jobId: string, tenantId: string) {
   return rows.map(({ part, catalogType }) => ({ ...part, line_type: catalogType ?? "part" }));
 }
 
-async function syncInvoiceFromJobParts(invoiceId: string, jobId: string, tenantId: string) {
-  const parts = await jobPartsWithType(jobId, tenantId);
+async function syncInvoiceFromJobParts(invoiceId: string, jobId: string, tenantId: string, db: InvoiceExecutor = defaultInvoiceDb) {
+  const parts = await jobPartsWithType(jobId, tenantId, db);
 
   await db.delete(invoiceLineItemsTable).where(eq(invoiceLineItemsTable.invoice_id, invoiceId));
 
@@ -218,10 +221,10 @@ async function syncInvoiceFromJobParts(invoiceId: string, jobId: string, tenantI
     });
   }
 
-  await recalcInvoice(invoiceId);
+  await recalcInvoice(invoiceId, db);
 }
 
-export async function syncDraftInvoicesForJob(jobId: string, tenantId: string) {
+export async function syncDraftInvoicesForJob(jobId: string, tenantId: string, db: InvoiceExecutor = defaultInvoiceDb) {
   const syncableInvoices = await db
     .select({ id: invoicesTable.id, quotation_id: invoicesTable.quotation_id })
     .from(invoicesTable)
@@ -240,11 +243,11 @@ export async function syncDraftInvoicesForJob(jobId: string, tenantId: string) {
         .where(and(eq(quotationsTable.id, inv.quotation_id), eq(quotationsTable.tenant_id, tenantId)))
         .limit(1);
       if (qt?.status === "approved") {
-        await syncInvoiceFromQuotation(inv.id, inv.quotation_id);
+        await syncInvoiceFromQuotation(inv.id, inv.quotation_id, db);
         continue;
       }
     }
-    await syncInvoiceFromJobParts(inv.id, jobId, tenantId);
+    await syncInvoiceFromJobParts(inv.id, jobId, tenantId, db);
   }
 }
 

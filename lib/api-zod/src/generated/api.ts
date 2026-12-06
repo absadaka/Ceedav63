@@ -1125,6 +1125,50 @@ export const GetQuotationSentHistoryResponse = zod.array(GetQuotationSentHistory
 
 
 /**
+ * Add a service or part. Send a new Idempotency-Key for each intentional
+ * addition and reuse it with the same body after a lost response.
+ * Keys are tenant-scoped and retained until the tenant is deleted.
+ * Replays return the original 201 response without changing approval or audit history.
+ * Item, quotation revision, syncable invoices and receipt commit atomically.
+ * Omitting the header preserves legacy non-idempotent behavior.
+ */
+export const AddJobItemParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const AddJobItemQueryParams = zod.object({
+  "tenant": zod.coerce.string()
+})
+
+export const addJobItemHeaderIdempotencyKeyMin = 16;
+export const addJobItemHeaderIdempotencyKeyMax = 128;
+
+
+export const addJobItemHeaderIdempotencyKeyRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+
+export const AddJobItemHeader = zod.object({
+  "Idempotency-Key": zod.string().min(addJobItemHeaderIdempotencyKeyMin).max(addJobItemHeaderIdempotencyKeyMax).regex(addJobItemHeaderIdempotencyKeyRegExp).optional()
+})
+
+
+
+
+export const AddJobItemBody = zod.object({
+  "description": zod.string().min(1),
+  "catalog_item_id": zod.uuid().nullish(),
+  "part_number": zod.string().nullish(),
+  "qty": zod.union([zod.number(),zod.string()]).optional(),
+  "unit_price": zod.union([zod.number(),zod.string()]).optional(),
+  "added_by": zod.uuid().nullish()
+})
+
+export const AddJobItemResponse = zod.object({
+  "part": zod.record(zod.string(), zod.unknown())
+})
+
+
+/**
  * Technicians receive assigned active jobs or their own completed history,
  * unpriced parts, technician notes and customer-facing work reports.
  * Completed historical jobs are read-only. No customer contact, quotation or invoice

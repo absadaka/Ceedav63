@@ -19,6 +19,7 @@ import { Button }  from "@/components/ui/button";
 import { Badge }   from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fetchJobDetail, JobDetailLoadError, retryJobDetail } from "@/lib/jobDetailQuery";
+import { createJobItemSubmission } from "@/lib/jobItemSubmission";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input }    from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -539,6 +540,7 @@ function AddJobItemForm({ jobId, onAdded, kind, catalog }: {
   const [picked,      setPicked]      = useState<{ id: string; sku: string } | null>(null);
   const [open,        setOpen]        = useState(false);
   const anchorRef = useRef<HTMLDivElement>(null);
+  const submission = useRef(createJobItemSubmission());
   const { data: catData } = useQuery({
     queryKey: ["catalog", TENANT],
     queryFn: () => fetch(`${API}/api/settings/catalog?tenant=${TENANT}`).then(r => r.json()),
@@ -558,12 +560,13 @@ function AddJobItemForm({ jobId, onAdded, kind, catalog }: {
   const qtyValid = qty.trim() !== "" && Number.isFinite(Number(qty)) && Number(qty) > 0;
 
   const mutation = useMutation({
-    mutationFn: () => fetch(`${API}/api/jobs/${jobId}/parts?tenant=${TENANT}`, {
+    mutationFn: ({ key, body }: { key: string; body: string }) => fetch(`${API}/api/jobs/${jobId}/parts?tenant=${TENANT}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ description, qty, unit_price: unitPrice, part_number: picked?.sku ?? "", ...(picked ? { catalog_item_id: picked.id } : {}) }),
+      headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+      body,
     }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
-    onSuccess: async ({ part }: { part: Part }) => {
+    onSuccess: async ({ part }: { part: Part }, { key }) => {
+      submission.current.complete(key);
       // A pre-save poll may still be returning the old item list. Cancel it
       // before installing the server-confirmed row; no optimistic/fake row.
       await queryClient.cancelQueries({ queryKey: ["job", jobId, TENANT] });
@@ -586,6 +589,13 @@ function AddJobItemForm({ jobId, onAdded, kind, catalog }: {
     },
     onError: () => toast.error(`Failed to add ${kind}`),
   });
+  const submit = () => {
+    if (mutation.isPending) return;
+    mutation.mutate(submission.current.prepare(JSON.stringify({
+      description, qty, unit_price: unitPrice, part_number: picked?.sku ?? "",
+      ...(picked ? { catalog_item_id: picked.id } : {}),
+    }), `${TENANT}:${jobId}:${kind}`));
+  };
 
   return (
     <div data-testid={`add-${kind}-form`} className={cn("border border-dashed rounded-lg p-4 mt-3 space-y-3",
@@ -604,7 +614,7 @@ function AddJobItemForm({ jobId, onAdded, kind, catalog }: {
             onFocus={() => { if (catalog) picker.reset(); }}
             onKeyDown={e => {
               if (catalog && picker.onKeyDown(e)) return;
-              if (!e.nativeEvent.isComposing && !e.repeat && e.key === "Enter" && !open && description.trim() && priceValid && qtyValid && !mutation.isPending) mutation.mutate();
+              if (!e.nativeEvent.isComposing && !e.repeat && e.key === "Enter" && !open && description.trim() && priceValid && qtyValid && !mutation.isPending) submit();
             }}
             data-testid={`input-${kind}-description`}
           />
@@ -630,14 +640,14 @@ function AddJobItemForm({ jobId, onAdded, kind, catalog }: {
             placeholder="0.00"
             value={unitPrice}
             onChange={e => setUnitPrice(e.target.value)}
-            onKeyDown={e => { if (e.key === "Enter" && description.trim() && priceValid && qtyValid && !mutation.isPending) mutation.mutate(); }}
+            onKeyDown={e => { if (e.key === "Enter" && description.trim() && priceValid && qtyValid && !mutation.isPending) submit(); }}
             className="h-8 text-sm"
           />
         </div>
         <div className="col-span-2 sm:col-span-4 flex items-center justify-between gap-3">
           <span className="text-xs text-muted-foreground">Line total: <strong className="font-semibold text-foreground tabular-nums">{priceValid && qtyValid ? fmtAed(Number(unitPrice) * Number(qty)) : "—"}</strong></span>
           <Button size="sm" className={service ? "bg-blue-600 hover:bg-blue-700 text-white" : "bg-orange-600 hover:bg-orange-700 text-white"}
-            disabled={!description.trim() || !priceValid || !qtyValid || mutation.isPending} onClick={() => mutation.mutate()}>
+            disabled={!description.trim() || !priceValid || !qtyValid || mutation.isPending} onClick={submit}>
             {mutation.isPending ? "Adding…" : `Add ${kind}`}
           </Button>
         </div>

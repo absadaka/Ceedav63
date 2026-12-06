@@ -1,6 +1,7 @@
 export * from "./generated/api";
 export { DraftInspectionSummaryParams, SaveInspectionSummaryParams } from "./generated/api";
 export * from "./generated/types";
+export { AddJobItemParams } from "./generated/api";
 export { UpdateTeamMemberDetailsParams } from "./generated/api";
 // Orval emits path validators and query-parameter types with the same Params
 // names for parameterized routes. Prefer the runtime validators in this barrel.

@@ -25,6 +25,8 @@ import type {
   ActOnCompletionReport200,
   ActOnCompletionReportBody,
   ActOnCompletionReportParams,
+  AddJobItem201,
+  AddJobItemParams,
   AdminBlogPost,
   BlogDraft,
   BlogFile,
@@ -80,6 +82,7 @@ import type {
   JobCheckInInput,
   JobComebackInput,
   JobDetailsUpdate,
+  JobItemInput,
   JobStageInput,
   ListDeliveryFeedbackAlertsParams,
   ListWorkshopBookings200,
@@ -4068,6 +4071,106 @@ export function useGetQuotationSentHistory<TData = Awaited<ReturnType<typeof get
 
 
 
+
+export const getAddJobItemUrl = (id: string,
+    params: AddJobItemParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/jobs/${id}/parts?${stringifiedParams}` : `/api/jobs/${id}/parts`
+}
+
+/**
+ * Add a service or part. Send a new Idempotency-Key for each intentional
+ * addition and reuse it with the same body after a lost response.
+ * Keys are tenant-scoped and retained until the tenant is deleted.
+ * Replays return the original 201 response without changing approval or audit history.
+ * Item, quotation revision, syncable invoices and receipt commit atomically.
+ * Omitting the header preserves legacy non-idempotent behavior.
+ */
+export const addJobItem = async (id: string,
+    jobItemInput: JobItemInput,
+    params: AddJobItemParams, options?: Parameters<typeof customFetch>[1]): Promise<AddJobItem201> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AddJobItem201>(getAddJobItemUrl(id,params),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(jobItemInput)
+  }
+);}
+
+
+
+
+
+export const getAddJobItemMutationKey = () => ['addJobItem'] as const;
+
+export const getAddJobItemMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addJobItem>>, TError,AddJobItemMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof addJobItem>>, TError,AddJobItemMutationVariables, TContext> => {
+
+const mutationKey = getAddJobItemMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addJobItem>>, AddJobItemMutationVariables> = (props) => {
+          const {id,data,params} = props ?? {};
+
+          return  addJobItem(id,data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddJobItemMutationResult = NonNullable<Awaited<ReturnType<typeof addJobItem>>>
+    export type AddJobItemMutationBody = BodyType<JobItemInput>
+    export type AddJobItemMutationError = ErrorType<void>
+    export type AddJobItemMutationVariables = {id: string;data: BodyType<JobItemInput>;params: AddJobItemParams}
+
+    export const useAddJobItem = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addJobItem>>, TError,AddJobItemMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof addJobItem>>,
+        TError,
+        AddJobItemMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAddJobItemMutationOptions(options));
+    }
 
 export const getGetRestrictedJobDetailsUrl = (id: string,
     params: GetRestrictedJobDetailsParams,) => {
