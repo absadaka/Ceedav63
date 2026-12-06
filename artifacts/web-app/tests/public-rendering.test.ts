@@ -115,7 +115,11 @@ test("all documentation and legal fragment destinations exist before JavaScript"
     } else {
       assert.ok(ids.has("terms"));
       assert.ok(ids.has("privacy"));
-      assert.ok(ids.has("beta"));
+      assert.ok(!ids.has("beta"));
+      assert.doesNotMatch(html, /\bbeta\b|pre-release|experimental|indicative only|No charges will be applied to any account/i);
+      assert.match(html, /Free Trial and Subscription Access/);
+      assert.match(html, /7-day free trial/);
+      assert.match(html, /view-only/);
       assert.match(html, /These Terms of Service govern/);
       assert.match(html, /Customer Data/);
       assert.match(html, /Privacy Policy/);
