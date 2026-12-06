@@ -513,116 +513,33 @@ function CatalogDropdown({
 
 /* ─── AddDiagnosisForm ────────────────────────────────────────────────────── */
 function AddDiagnosisForm({ jobId, onAdded }: { jobId: string; onAdded: () => void }) {
-  const [search,   setSearch]   = useState("");
-  const [selected, setSelected] = useState<{ id: string; name: string; sku?: string; unit_price?: string } | null>(null);
-  const [qty,      setQty]      = useState("1");
-  const [open,     setOpen]     = useState(false);
-  const anchorRef = useRef<HTMLDivElement>(null);
-
-  const { data: catData } = useQuery({
-    queryKey: ["catalog", TENANT],
-    queryFn: () => fetch(`${API}/api/settings/catalog?tenant=${TENANT}`).then(r => r.json()),
-    staleTime: 60_000,
-  });
-
-  const allCatalog: any[] = (catData?.items ?? []).filter((i: any) => i.is_active !== false);
-  const filtered = allCatalog.filter(i =>
-    !search ||
-    i.name.toLowerCase().includes(search.toLowerCase()) ||
-    (i.sku ?? "").toLowerCase().includes(search.toLowerCase())
-  );
-
-  const pickItem = useCallback((item: any) => {
-    setSelected({ id: item.id, name: item.name, sku: item.sku ?? "", unit_price: item.unit_price ?? "0" });
-    setSearch(item.name);
-    setOpen(false);
-  }, []);
-
-  const closeDropdown = useCallback(() => setOpen(false), []);
-
-  const mutation = useMutation({
-    mutationFn: () => fetch(`${API}/api/jobs/${jobId}/parts?tenant=${TENANT}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        description: selected?.name ?? search,
-        catalog_item_id: selected?.id,
-        part_number: selected?.sku ?? "",
-        qty,
-        unit_price: selected?.unit_price ?? "0",
-      }),
-    }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
-    onSuccess: () => {
-      onAdded();
-      setSearch(""); setSelected(null); setQty("1");
-      toast.success("Service added");
-    },
-    onError: () => toast.error("Failed to add service"),
-  });
-
-  return (
-    <div className="border border-dashed border-primary/30 rounded-lg p-4 mt-3 space-y-3 bg-primary/5" ref={anchorRef}>
-      <p className="text-xs font-semibold text-primary/70 uppercase tracking-wide">Add service / part</p>
-      <div className="flex items-center gap-2">
-        <div className="relative flex-1 min-w-0">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
-          <Input
-            className={cn("h-8 text-sm pl-7 pr-3", selected ? "border-green-500 ring-1 ring-green-500/20" : "")}
-            placeholder="Search catalog or type custom…"
-            value={search}
-            onChange={e => {
-              setSearch(e.target.value);
-              setSelected(null);
-              setOpen(true);
-            }}
-            onFocus={() => setOpen(true)}
-            onBlur={() => setTimeout(() => setOpen(false), 100)}
-          />
-        </div>
-        <Input
-          type="number" min="0.01" step="0.01"
-          value={qty} onChange={e => setQty(e.target.value)}
-          className="h-8 text-sm w-16 shrink-0"
-          placeholder="Qty"
-        />
-        <Button
-          size="sm"
-          className="h-8 shrink-0"
-          disabled={(!selected && !search.trim()) || mutation.isPending}
-          onClick={() => mutation.mutate()}
-        >
-          {mutation.isPending ? "Adding…" : "Add"}
-        </Button>
-      </div>
-
-      {open && (
-        <CatalogDropdown
-          items={filtered}
-          anchorRef={anchorRef}
-          onSelect={pickItem}
-          onClose={closeDropdown}
-        />
-      )}
-    </div>
-  );
+  return <AddJobItemForm jobId={jobId} onAdded={onAdded} kind="service" catalog />;
 }
 
 /* ─── AddManualPartForm ───────────────────────────────────────────────────── */
 function AddManualPartForm({ jobId, onAdded, catalog = false }: { jobId: string; onAdded: () => void; catalog?: boolean }) {
+  return <AddJobItemForm jobId={jobId} onAdded={onAdded} kind="part" catalog={catalog} />;
+}
+
+/** Identical fields and spacing for both item types; only the accent and wording differ. */
+function AddJobItemForm({ jobId, onAdded, kind, catalog }: {
+  jobId: string; onAdded: () => void; kind: "service" | "part"; catalog: boolean;
+}) {
+  const service = kind === "service";
+  const label = service ? "Service" : "Part";
   const [description, setDescription] = useState("");
   const [qty,         setQty]         = useState("1");
   const [unitPrice,   setUnitPrice]   = useState("");
   const [picked,      setPicked]      = useState<{ id: string; sku: string } | null>(null);
   const [open,        setOpen]        = useState(false);
   const anchorRef = useRef<HTMLDivElement>(null);
-  // Parts catalog picker for inspection and Express; custom entry remains available.
   const { data: catData } = useQuery({
     queryKey: ["catalog", TENANT],
     queryFn: () => fetch(`${API}/api/settings/catalog?tenant=${TENANT}`).then(r => r.json()),
     staleTime: 60_000,
     enabled: catalog,
   });
-  const partItems: any[] = (catData?.items ?? []).filter((i: any) => i.is_active !== false && ["part", "consumable"].includes(i.type));
+  const partItems: any[] = (catData?.items ?? []).filter((i: any) => i.is_active !== false && (service || ["part", "consumable"].includes(i.type)));
   const term = description.trim().toLowerCase();
   const partMatches = partItems.filter(i => !term || picked || i.name.toLowerCase().includes(term) || (i.sku ?? "").toLowerCase().includes(term));
   const pickPart = useCallback((item: any) => {
@@ -632,6 +549,7 @@ function AddManualPartForm({ jobId, onAdded, catalog = false }: { jobId: string;
   const closeDropdown = useCallback(() => setOpen(false), []);
 
   const priceValid = unitPrice.trim() !== "" && Number.isFinite(Number(unitPrice)) && Number(unitPrice) >= 0;
+  const qtyValid = qty.trim() !== "" && Number.isFinite(Number(qty)) && Number(qty) > 0;
 
   const mutation = useMutation({
     mutationFn: () => fetch(`${API}/api/jobs/${jobId}/parts?tenant=${TENANT}`, {
@@ -642,34 +560,37 @@ function AddManualPartForm({ jobId, onAdded, catalog = false }: { jobId: string;
     onSuccess: () => {
       onAdded();
       setDescription(""); setQty("1"); setUnitPrice(""); setPicked(null);
-      toast.success("Part added");
+      toast.success(`${label} added`);
     },
-    onError: () => toast.error("Failed to add part"),
+    onError: () => toast.error(`Failed to add ${kind}`),
   });
 
   return (
-    <div className="border border-dashed border-border rounded-lg p-4 mt-3 space-y-3 bg-muted/20">
-      <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{catalog ? "Add part from catalog or enter manually" : "Add part manually"}</p>
-      <div className="grid grid-cols-4 gap-3 items-end">
+    <div data-testid={`add-${kind}-form`} className={cn("border border-dashed rounded-lg p-4 mt-3 space-y-3",
+      service ? "border-blue-200 bg-blue-50/60 dark:border-blue-800 dark:bg-blue-950/20" : "border-orange-200 bg-orange-50/60 dark:border-orange-800 dark:bg-orange-950/20")}>
+      <p className={cn("text-xs font-semibold uppercase tracking-wide", service ? "text-blue-700 dark:text-blue-300" : "text-orange-700 dark:text-orange-300")}>Add {kind}</p>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
         <div className="col-span-2 space-y-1" ref={anchorRef}>
-          <Label className="text-xs">Part description *</Label>
+          <Label htmlFor={`item-${kind}-description`} className="text-xs">{label} description *</Label>
           <Input
+            id={`item-${kind}-description`}
             className={cn("h-8 text-sm", picked ? "border-green-500 ring-1 ring-green-500/20" : "")}
-            placeholder={catalog ? "Choose a part or type a custom one…" : "e.g. Engine Air Filter"}
+            placeholder={`Choose a ${kind} or type a custom one…`}
             value={description}
             onChange={e => { setDescription(e.target.value); setPicked(null); if (catalog) setOpen(true); }}
             onFocus={() => { if (catalog) setOpen(true); }}
             onBlur={() => setTimeout(() => setOpen(false), 150)}
-            onKeyDown={e => { if (e.key === "Enter" && description.trim() && priceValid) mutation.mutate(); }}
-            data-testid="input-part-description"
+            onKeyDown={e => { if (e.key === "Enter" && !open && description.trim() && priceValid && qtyValid && !mutation.isPending) mutation.mutate(); }}
+            data-testid={`input-${kind}-description`}
           />
           {catalog && open && (
             <CatalogDropdown items={partMatches} anchorRef={anchorRef} onSelect={pickPart} onClose={closeDropdown} />
           )}
         </div>
         <div className="space-y-1">
-          <Label className="text-xs">Qty</Label>
+          <Label htmlFor={`item-${kind}-qty`} className="text-xs">Qty</Label>
           <Input
+            id={`item-${kind}-qty`}
             type="number" min="0.01" step="0.01"
             value={qty}
             onChange={e => setQty(e.target.value)}
@@ -677,19 +598,22 @@ function AddManualPartForm({ jobId, onAdded, catalog = false }: { jobId: string;
           />
         </div>
         <div className="space-y-1">
-          <Label className="text-xs">Unit price *</Label>
+          <Label htmlFor={`item-${kind}-price`} className="text-xs">Unit price *</Label>
           <Input
+            id={`item-${kind}-price`}
             type="number" min="0" step="0.01"
             placeholder="0.00"
             value={unitPrice}
             onChange={e => setUnitPrice(e.target.value)}
-            onKeyDown={e => { if (e.key === "Enter" && description.trim() && priceValid) mutation.mutate(); }}
+            onKeyDown={e => { if (e.key === "Enter" && description.trim() && priceValid && qtyValid && !mutation.isPending) mutation.mutate(); }}
             className="h-8 text-sm"
           />
         </div>
-        <div className="col-span-4 flex justify-end">
-          <Button size="sm" disabled={!description.trim() || !priceValid || mutation.isPending} onClick={() => mutation.mutate()}>
-            {mutation.isPending ? "Adding…" : "Add part"}
+        <div className="col-span-2 sm:col-span-4 flex items-center justify-between gap-3">
+          <span className="text-xs text-muted-foreground">Line total: <strong className="font-semibold text-foreground tabular-nums">{priceValid && qtyValid ? fmtAed(Number(unitPrice) * Number(qty)) : "—"}</strong></span>
+          <Button size="sm" className={service ? "bg-blue-600 hover:bg-blue-700 text-white" : "bg-orange-600 hover:bg-orange-700 text-white"}
+            disabled={!description.trim() || !priceValid || !qtyValid || mutation.isPending} onClick={() => mutation.mutate()}>
+            {mutation.isPending ? "Adding…" : `Add ${kind}`}
           </Button>
         </div>
       </div>
@@ -2389,7 +2313,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
             <TabsContent value="parts" className="mt-0">
               {isExpressJob && <div id="express-work-items" className="scroll-mt-24" />}
               {canEditInspectionItems && (
-                <div className="grid grid-cols-2 gap-3 mb-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
                   <button
                     onClick={() => { setShowAddPart(true); setShowAddManualPart(false); }}
                     className={cn(
@@ -2409,7 +2333,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                     onClick={() => { setShowAddManualPart(true); setShowAddPart(false); }}
                     className={cn(
                       "flex items-center gap-3 rounded-xl border-2 px-5 py-4 text-left transition-colors",
-                      showAddManualPart ? "border-blue-600 bg-blue-50 dark:bg-blue-950/30" : "border-border hover:border-blue-400 bg-background"
+                      showAddManualPart ? "border-orange-600 bg-orange-50 dark:bg-orange-950/30" : "border-border hover:border-orange-400 bg-background"
                     )}
                   >
                     <div className="w-9 h-9 rounded-lg bg-orange-100 dark:bg-orange-900/40 flex items-center justify-center shrink-0">
@@ -2443,12 +2367,14 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
               )}
 
               {isInspectionStage && parts.length > 0 && (
-                <div className="border border-border rounded-lg bg-background overflow-hidden">
-                  <table className="w-full text-sm">
+                <div className="border border-border rounded-lg bg-background overflow-x-auto" data-testid="inspection-items-table">
+                  <table className="w-full min-w-[520px] text-sm">
                     <thead>
                       <tr className="border-b border-border bg-muted/30">
                         <th className="text-left px-4 py-2 text-xs font-medium text-muted-foreground">Item</th>
                         <th className="text-right px-4 py-2 text-xs font-medium text-muted-foreground w-28">Qty</th>
+                        <th className="text-right px-4 py-2 text-xs font-medium text-muted-foreground">Unit price</th>
+                        <th className="text-right px-4 py-2 text-xs font-medium text-muted-foreground">Total</th>
                         <th className="w-10 px-2 py-2" />
                       </tr>
                     </thead>
@@ -2475,6 +2401,8 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                               onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
                             />
                           </td>
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap tabular-nums">{fmtAed(p.unit_price)}</td>
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap font-medium tabular-nums">{fmtAed(Number(p.qty) * Number(p.unit_price))}</td>
                           <td className="px-2 py-2.5">
                             {canEditInspectionItems && (
                             <button onClick={() => removePartMutation.mutate(p.id)}

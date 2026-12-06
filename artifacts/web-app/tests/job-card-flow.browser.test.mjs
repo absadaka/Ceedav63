@@ -166,6 +166,62 @@ test("technician can write inspection findings with AI, edit them and submit the
   } finally { await browser.close(); }
 });
 
+test("service and parts forms match, show editable prices and save the entered prices", { timeout: 60_000 }, async () => {
+  const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium", headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const { page, errors } = await fixturePage(browser, {
+      jobStatus: "on_hold", technician: "technician", bay: "Bay 1", inspectionWorkflow: "manual", sessionRole: "admin",
+      catalog: [
+        { id: "service", name: "Brake inspection labour", sku: "LAB-10", type: "labour", unit_price: "200", is_active: true },
+        { id: "part", name: "Brake pads", sku: "BP-10", type: "part", unit_price: "50", is_active: true },
+      ],
+    });
+    await page.goto(`http://localhost:80/jobs/${JOB}?tenant=demo-workshop`, { waitUntil: "networkidle0" });
+    await (await page.waitForSelector("xpath/.//*[@role='tab' and normalize-space(.)='Inspection']")).click();
+    const layouts = [];
+    for (const [index, kind, title, name, price, sku] of [
+      [0, "service", "Add Service", "Brake inspection labour", "245", "LAB-10"],
+      [1, "part", "Add Parts", "Brake pads", "40", "BP-10"],
+    ]) {
+      await (await page.waitForSelector(`xpath/.//button[.//p[normalize-space(.)='${title}']]`)).click();
+      const input = `[data-testid="input-${kind}-description"]`;
+      await page.click(input);
+      await page.type(input, name);
+      await (await page.waitForSelector(`xpath/.//button[.//span[normalize-space(.)='${name}']]`)).click();
+      assert.equal(await page.$eval(`#item-${kind}-price`, el => el.value), index === 0 ? "200" : "50");
+      await page.$eval(`#item-${kind}-price`, el => { el.focus(); el.select(); });
+      await page.keyboard.type(String(price));
+      await page.$eval(`#item-${kind}-qty`, el => { el.focus(); el.select(); });
+      await page.keyboard.type("2");
+      layouts.push(await page.$eval(`[data-testid="add-${kind}-form"]`, el => ({
+        grid: el.querySelector(".grid").className,
+        types: [...el.querySelectorAll("input")].map(input => input.type),
+        labels: [...el.querySelectorAll("label")].map(label => label.textContent.replace(/Service|Part/, "Item")),
+      })));
+      assert.match(await page.$eval(`[data-testid="add-${kind}-form"]`, el => el.innerText), index === 0 ? /AED 490\.00/ : /AED 80\.00/);
+      await page.waitForFunction(() => !document.querySelector('[data-sonner-toast]'), { timeout: 10_000 });
+      if (process.env.INSPECTION_SCREENSHOT_DIR) {
+        const { mkdir } = await import("node:fs/promises");
+        await mkdir(process.env.INSPECTION_SCREENSHOT_DIR, { recursive: true });
+        await (await page.waitForSelector(`[data-testid="add-${kind}-form"]`)).screenshot({ path: `${process.env.INSPECTION_SCREENSHOT_DIR}/${kind}-priced-form.png` });
+      }
+      await page.setViewport({ width: 390, height: 844 });
+      assert.equal(await page.$eval(`[data-testid="add-${kind}-form"]`, el => el.scrollWidth <= el.clientWidth), true);
+      await page.setViewport({ width: 1360, height: 950 });
+      await (await page.waitForSelector(`xpath/.//button[normalize-space(.)='Add ${kind}']`)).click();
+      await page.waitForFunction(count => window.__partRequests?.length === count, {}, Number(index) + 1);
+      const saved = await page.evaluate(index => window.__partRequests[index], index);
+      assert.deepEqual(saved, { description: name, qty: "2", unit_price: price, part_number: sku, catalog_item_id: kind });
+      await page.waitForFunction(kind => !document.querySelector(`[data-testid="add-${kind}-form"]`), {}, kind);
+      const table = await page.$eval('[data-testid="inspection-items-table"]', el => el.innerText);
+      assert.match(table, /Unit price/);
+      assert.match(table, index === 0 ? /AED 245\.00/ : /AED 40\.00/);
+    }
+    assert.deepEqual(layouts[0], layouts[1], "Both forms use identical grid, input types and label structure");
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 test("admin inspection parts dropdown searches active parts and consumables and saves catalog or custom items", { timeout: 45_000 }, async () => {
   const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium", headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
   try {
