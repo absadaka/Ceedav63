@@ -1,0 +1,57 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+
+/* Original workshop tokens, scoped so unrelated mockups remain unchanged. */
+.technician-current {
+  --button-outline: rgba(0, 0, 0, 0.10);
+  --badge-outline: rgba(0, 0, 0, 0.05);
+  --opaque-button-border-intensity: -8;
+  --elevate-1: rgba(0, 0, 0, 0.03);
+  --elevate-2: rgba(0, 0, 0, 0.08);
+  --background: 0 0% 100%;
+  --foreground: 221 39% 11%;
+  --card: 0 0% 100%;
+  --card-foreground: 221 39% 11%;
+  --card-border: 221 13% 91%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 221 39% 11%;
+  --popover-border: 221 13% 91%;
+  --primary: 239 100% 54%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 220 14% 96%;
+  --secondary-foreground: 215 19% 27%;
+  --muted: 210 20% 98%;
+  --muted-foreground: 220 9% 46%;
+  --accent: 235 89% 97%;
+  --accent-foreground: 239 100% 54%;
+  --destructive: 0 72% 51%;
+  --destructive-foreground: 0 0% 100%;
+  --success: 142 76% 36%;
+  --success-foreground: 0 0% 100%;
+  --warning: 32 95% 44%;
+  --warning-foreground: 0 0% 100%;
+  --border: 221 13% 91%;
+  --input: 220 9% 83%;
+  --ring: 239 100% 54%;
+  --chart-1: 239 84% 67%;
+  --chart-2: 217 91% 60%;
+  --chart-3: 142 72% 29%;
+  --chart-4: 35 92% 50%;
+  --chart-5: 0 84% 60%;
+  --sidebar: 0 0% 96%;
+  --sidebar-foreground: 220 10% 18%;
+  --sidebar-border: 220 9% 85%;
+  --sidebar-primary: 220 10% 18%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 220 9% 83%;
+  --sidebar-accent-foreground: 220 10% 12%;
+  --sidebar-ring: 220 9% 83%;
+  --app-font-sans: "Inter", sans-serif;
+  --app-font-mono: "JetBrains Mono", monospace;
+  --radius: 0.5rem;
+  font-family: "Inter", sans-serif;
+  background: #fff;
+  color: #111827;
+  font-size: 0.9286rem;
+  line-height: 1.55;
+}
+.technician-current .page-title { font-size: 1.5rem; font-weight: 600; letter-spacing: -.025em; }

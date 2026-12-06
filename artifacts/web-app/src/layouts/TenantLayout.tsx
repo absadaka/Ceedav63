@@ -34,7 +34,8 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import CommandPalette, { useCommandPalette } from "@/components/CommandPalette";
-import { useAuth } from "@/hooks/useAuth";
+import { useAuth, getSession } from "@/hooks/useAuth";
+const getSessionRole = () => getSession()?.role;
 import { ROLE_LABELS } from "@/lib/auth";
 import { ROLE_COLORS } from "@/lib/permissions";
 import { resolveTenant } from "@/lib/tenant";
@@ -190,6 +191,7 @@ function Sidebar({
       </div>
 
       {/* Nav */}
+      {user?.role === "technician" && !collapsed && <div className="tp-role-chip" data-testid="text-technician-portal"><Wrench className="w-3.5 h-3.5" />Technician Portal</div>}
       <nav className="flex-1 overflow-y-auto overflow-x-hidden py-3 px-2 space-y-0.5">
         {/* Main */}
         {nav.main.map((item) => (
@@ -482,7 +484,8 @@ export default function TenantLayout({
   showAdmin,
 }: TenantLayoutProps) {
   const [pageLocation] = useLocation();
-  const expressTheme = pageLocation.split("/").some(segment => segment === "express-jobs" || segment === "quick-repairs");
+  const isTechnician = getSessionRole() === "technician";
+  const expressTheme = !isTechnician && pageLocation.split("/").some(segment => segment === "express-jobs" || segment === "quick-repairs");
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const { open: cmdOpen, setOpen: setCmdOpen } = useCommandPalette();
@@ -514,7 +517,7 @@ export default function TenantLayout({
   }, []);
 
   return (
-    <div className="flex h-screen overflow-hidden bg-muted/20">
+    <div className={cn("flex h-screen overflow-hidden bg-muted/20", isTechnician && "technician-shell")}>
       {/* Desktop sidebar */}
       <div className="hidden md:flex flex-col h-full shrink-0">
         <Sidebar

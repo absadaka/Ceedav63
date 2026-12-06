@@ -1,0 +1,169 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { mkdir } from "node:fs/promises";
+const require = createRequire(import.meta.url);
+const lighthouseRequire = createRequire(require.resolve("lighthouse/package.json"));
+const { default: puppeteer } = await import(lighthouseRequire.resolve("puppeteer-core"));
+const ID = "11111111-1111-4111-8111-111111111111";
+const screenshotDir = process.env.TECHNICIAN_SCREENSHOT_DIR;
+
+async function technicianPage(browser, mobile = false) {
+  const page = await browser.newPage(), errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.setViewport(mobile ? { width: 390, height: 844 } : { width: 1440, height: 1000 });
+  await page.evaluateOnNewDocument(({ ID }) => {
+    localStorage.setItem("ceeda_session", JSON.stringify({ sessionToken: "fictional-ui-only", userId: "fixture-tech", tenantId: "fixture",
+      tenantSlug: "demo-workshop", name: "John Tester", email: "technician@example.invalid", role: "technician" }));
+    window.__phase = sessionStorage.getItem("tech-phase") ?? "not_started";
+    window.__writes = [];
+    const base = { id: ID, ref: "JC-2026-0042", type: "service_job", status: "on_hold", technician_stage: "on_hold",
+      client_name: "Sample Customer", make: "BMW", model: "X6", year: "2023", color: "Black", plate_number: "DEMO",
+      customer_concern: "Brake inspection", bay: "1", technician_id: "fixture-tech", created_at: new Date().toISOString() };
+    const active = [
+      base,
+      { ...base, id: "22222222-2222-4222-8222-222222222222", ref: "JC-2026-0041", status: "in_progress", technician_stage: "in_progress", client_name: "Example Customer", make: "Toyota", model: "Camry", bay: "2" },
+    ];
+    const history = [
+      { ...base, id: "33333333-3333-4333-8333-333333333333", ref: "JC-2026-0038", status: "completed", technician_stage: "completed", technician_note: "Brake pads replaced.", completed_at: new Date().toISOString() },
+      { ...base, id: "44444444-4444-4444-8444-444444444444", ref: "JC-2026-0036", status: "paid", technician_stage: "completed", completed_at: new Date().toISOString() },
+      { ...base, id: "55555555-5555-4555-8555-555555555555", ref: "JC-2026-0020", status: "delivered", technician_stage: "completed", completed_at: "2025-01-03T10:00:00.000Z" },
+    ];
+    window.__setTechPhase = phase => { window.__phase = phase; sessionStorage.setItem("tech-phase", phase); };
+    window.fetch = async (input, init) => {
+      const url = new URL(typeof input === "string" ? input : input.url, location.origin);
+      let result = { data: [], rows: [], items: [], unread: 0, total: 0 };
+      const json = value => new Response(JSON.stringify(value), { headers: { "Content-Type": "application/json" } });
+      if (init?.method === "POST") {
+        const body = JSON.parse(init.body);
+        window.__writes.push({ path: url.pathname, body });
+        if (url.pathname.endsWith("/inspection/start")) window.__setTechPhase("running");
+        if (url.pathname.endsWith("/inspection/submit")) window.__setTechPhase("submitted");
+        if (url.pathname.endsWith("/status")) window.__setTechPhase(body.status === "in_progress" ? "work" : "running");
+        return json({ job: base, summary: "Inspection indicates worn brake pads; replacement is recommended." });
+      }
+      if (url.pathname.startsWith("/api/job-reports/")) {
+        const context = { job_id: ID, job_ref: base.ref, job_type: "service_job", job_status: "in_progress", vehicle: "BMW X6",
+          vin: "", plate: "DEMO", customer_name: "Sample Customer", technician_name: "John Tester", workshop_name: "Fixture" };
+        const body = { tasks: [], parts: [], inspections: [], findings: [], photos: [], comments: "" };
+        result = { context, defaults: body, catalog: [], history: [], can_edit: true, can_review: false, can_share: false,
+          report: { id: "66666666-6666-4666-8666-666666666666", revision: 1, version: 1, status: "draft", context, body } };
+      } else if (url.pathname === "/api/jobs") {
+        const rows = url.searchParams.get("view") === "history" ? history : url.searchParams.get("type") === "express_job"
+          ? [{ ...base, type: "express_job", ref: "EX-2026-0012", status: "waiting" }] : active;
+        const search = (url.searchParams.get("search") ?? "").toLowerCase();
+        const data = rows.filter(row => JSON.stringify(row).toLowerCase().includes(search));
+        result = { data, total: data.length, page: 1, limit: 50 };
+      } else if (url.pathname.startsWith("/api/jobs/")) {
+        const record = [...active, ...history].find(row => url.pathname.includes(row.id)) ?? base;
+        const historical = history.some(row => row.id === record.id);
+        const phase = window.__phase, running = phase === "running", working = phase === "work";
+        const status = historical ? record.status : working ? "in_progress" : ["submitted", "approved"].includes(phase) ? "qc" : record.status;
+        result = { job: { ...record, status, technician_stage: historical ? "completed" : working ? "in_progress" : "on_hold" },
+          read_only: historical, inspection_locked: phase === "approved" || working, inspection_status: historical ? null : running ? "running" : ["submitted", "approved"].includes(phase) ? "submitted" : "not_started",
+          can_start: phase === "approved", work_dispatched: phase === "approved", inspection_manual: false, check_in_complete: true,
+          parts: [{ id: "part1", description: "Brake pads", qty: "2", part_number: "BP-1" }],
+          techNotes: [{ id: "note1", note: "Inspect front brakes", created_at: "2026-12-01T10:00:00Z" }],
+          reportNotes: historical ? [{ id: "report1", note: "Replaced brake pads and tested braking.", created_at: "2026-12-01T10:00:00Z", created_by_name: "John Tester" }] : [],
+          timeLogs: running || working ? [{ id: "timer1", started_at: new Date(Date.now() - 450_000).toISOString(), ended_at: null, notes: running ? "Inspection — technician started" : "Work started — automatic time log" }] : [],
+          inspectionSummary: phase === "submitted" ? "Brake inspection findings" : null,
+        };
+      } else if (url.pathname === "/api/settings/catalog") result = { items: [{ id: "catalog1", type: "part", name: "Brake pads" }] };
+      else if (url.pathname === "/api/billing/access") result = { access: "full", isExpiredTrial: false };
+      return json(result);
+    };
+  }, { ID });
+  return { page, errors };
+}
+async function clickText(page, tag, text) {
+  await page.waitForFunction((tag, text) => [...document.querySelectorAll(tag)].some(el => (el.getAttribute("aria-label") || el.textContent).toLowerCase().includes(text.toLowerCase())), {}, tag, text);
+  const handle = await page.evaluateHandle((tag, text) => [...document.querySelectorAll(tag)].find(el => (el.getAttribute("aria-label") || el.textContent).toLowerCase().includes(text.toLowerCase())), tag, text);
+  await handle.asElement().click();
+  await handle.dispose();
+}
+async function saveScreenshot(page, name) {
+  if (!screenshotDir) return;
+  await mkdir(screenshotDir, { recursive: true });
+  await page.screenshot({ path: `${screenshotDir}/${name}.png`, fullPage: true });
+}
+test("technician board and completed table match the reference without exposing manager features", { timeout: 60_000 }, async () => {
+  const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium", headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const { page, errors } = await technicianPage(browser);
+    await page.goto("http://localhost:80/jobs?tenant=demo-workshop", { waitUntil: "networkidle0" });
+    await page.waitForFunction(() => document.body.innerText.includes("JC-2026-0042"));
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll("aside a")].some(el => /Invoices|Quotations|Customers|Bookings/.test(el.textContent))), false);
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll("aside a")].some(el => el.textContent.includes("Express"))), true);
+    assert.equal(await page.evaluate(() => /AED|Unit price|technician@example.invalid/.test(document.querySelector("main").innerText)), false);
+    assert.equal(await page.$eval('[data-testid="tab-assigned"]', el => getComputedStyle(el).backgroundColor), "rgb(22, 26, 255)");
+    await saveScreenshot(page, "assigned-board-desktop");
+    await page.focus('[data-testid="tab-assigned"]');
+    await page.keyboard.press("ArrowRight");
+    await page.waitForSelector("main table");
+    await page.waitForFunction(() => document.querySelector("main table").innerText.includes("JC-2026-0020"));
+    assert.ok(await page.evaluate(() => document.querySelector("main table").innerText.includes("JC-2026-0038")));
+    await saveScreenshot(page, "completed-history-desktop");
+    await page.goto("http://localhost:80/express-jobs?tenant=demo-workshop", { waitUntil: "networkidle0" });
+    await page.waitForFunction(() => document.body.innerText.includes("EX-2026-0012"));
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll("a")].some(el => el.href.includes("/express-jobs/history"))));
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+test("technician detail keeps inspection, findings, approval and work-timer rules in the redesigned tabs", { timeout: 60_000 }, async () => {
+  const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium", headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const { page, errors } = await technicianPage(browser);
+    await page.goto(`http://localhost:80/jobs/${ID}?tenant=demo-workshop`, { waitUntil: "networkidle0" });
+    await page.waitForFunction(() => document.body.innerText.includes("JC-2026-0042"));
+    assert.ok(await page.$('[role="tab"]'));
+    assert.equal(await page.$eval('[data-testid="button-start-inspection"]', el => getComputedStyle(el).backgroundColor), "rgb(22, 26, 255)");
+    assert.equal(await page.$('input[aria-label="Service or part description"]'), null, "Inspection editing remains gated before Start Inspection");
+    await saveScreenshot(page, "job-detail-desktop");
+    await clickText(page, "button", "Start Inspection");
+    await page.waitForFunction(() => document.body.innerText.includes("Stop & submit findings"));
+    await clickText(page, "button", "Stop & submit findings");
+    await page.waitForSelector('[role="dialog"] textarea[aria-label="Inspection findings"]');
+    assert.ok(await page.$('[role="dialog"] [data-testid="button-inspection-ai"]'));
+    assert.ok(await page.$('[role="dialog"] [data-testid="input-estimated-hours"]'));
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => window.__setTechPhase("approved"));
+    await page.reload({ waitUntil: "networkidle0" });
+    await page.waitForFunction(() => [...document.querySelectorAll("button")].some(el => el.textContent === "Start the Work" && !el.disabled));
+    assert.equal(await page.$('input[aria-label="Service or part description"]'), null, "Approved inspection stays locked");
+    await clickText(page, "button", "Start the Work");
+    await page.waitForSelector('[data-testid="running-work-timer"]');
+    assert.ok(await page.evaluate(() => document.body.innerText.includes("Return to Inspection")));
+    assert.equal(await page.evaluate(() => window.__writes.filter(write => write.path.endsWith("/status")).length), 1);
+    await clickText(page, "button", "Return to Inspection");
+    await page.waitForSelector('[role="dialog"] [data-testid="input-return-reason"]');
+    assert.equal(await page.$eval('[data-testid="button-confirm-return"]', el => el.disabled), true);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector('[role="dialog"]', { hidden: true });
+    await clickText(page, "button", "Job completed");
+    try {
+      await page.waitForSelector('[role="dialog"] [data-testid="button-generate-report"]', { timeout: 8_000 });
+    } catch {
+      throw new Error(`Completion report did not load: ${JSON.stringify(errors)} ${await page.evaluate(() => document.body.innerText)}`);
+    }
+    assert.ok(await page.evaluate(() => document.querySelector('[role="dialog"]').innerText.includes("Work Summary")));
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+test("technician board and detail remain usable without whole-page overflow on a phone", { timeout: 60_000 }, async () => {
+  const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium", headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const { page, errors } = await technicianPage(browser, true);
+    await page.goto("http://localhost:80/jobs?tenant=demo-workshop", { waitUntil: "networkidle0" });
+    await page.waitForFunction(() => document.body.innerText.includes("JC-2026-0042"));
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    await saveScreenshot(page, "assigned-board-mobile");
+    await clickText(page, "button", "Open menu");
+    await page.waitForFunction(() => [...document.querySelectorAll("aside a")].some(el => el.textContent.includes("Express")));
+    await page.keyboard.press("Escape");
+    await page.goto(`http://localhost:80/jobs/${ID}?tenant=demo-workshop`, { waitUntil: "networkidle0" });
+    await page.waitForFunction(() => document.body.innerText.includes("JC-2026-0042"));
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    await saveScreenshot(page, "job-detail-mobile");
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

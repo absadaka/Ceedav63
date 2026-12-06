@@ -32,3 +32,9 @@ Capture browser console errors as well as uncaught page errors when testing view
 **Why:** A caught rendering exception can display the app's error screen while emitting no uncaught page error, leaving selector timeouts without their actual cause.
 
 **How to apply:** Include both error channels and the rendered error-screen text in failed browser assertions before treating a timeout as a missing component.
+
+Verify component-library interactions with real browser pointer or keyboard input, and wait for a closing overlay to become hidden before clicking the page beneath it.
+
+**Why:** Programmatic DOM clicks did not activate Radix tabs, and an immediate pointer click after Escape was intercepted by the departing modal overlay. Both produced false application failures.
+
+**How to apply:** Prefer browser click/key APIs over invoking DOM event methods. Treat animation completion and focus restoration as interaction preconditions, without bypassing the app's normal event handling.

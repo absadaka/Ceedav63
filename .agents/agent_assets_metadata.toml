@@ -154,3 +154,31 @@ mtime_ms = 1796529379415
 storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:e0b9571e-a75a-4104-92f5-081307545847/6b0684c6-da59-4133-9cbe-5f1fe44d2e6a/e07d11f4-06a1-490e-8b78-5ca5d1e62961"
 storage_version_token = "1796529410188124"
 content_type = "image/png"
+
+[[outputs]]
+id = "aUa-utaDul6ZdUH4kNIcG"
+uri = "file://generated-artifacts/technician-redesign/assigned-board-desktop.png"
+type = "image"
+title = "Redesigned technician board"
+description = "The new blue technician workspace, shown with fictional preview data."
+logical_id = "20b8f9a4-ec5b-40c8-b5f6-b288111f95db"
+content_hash = "sha256:e4f7c969df1c2d067ad9bc404b9183ec1653569880c5a11e8e08ca4dcf4da86e"
+size = 117184
+mtime_ms = 1796559027592
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:e0b9571e-a75a-4104-92f5-081307545847/20b8f9a4-ec5b-40c8-b5f6-b288111f95db/a15d6718-92ea-4ca5-9f65-a753d6d9d895"
+storage_version_token = "1796559416916800"
+content_type = "image/png"
+
+[[outputs]]
+id = "QPRzrM3CCCNJHFtrGtNXO"
+uri = "file://generated-artifacts/technician-redesign/job-detail-desktop.png"
+type = "image"
+title = "Redesigned technician job details"
+description = "Vehicle-brand logo, existing inspection controls and reorganized job tabs, shown with fictional preview data."
+logical_id = "7599363d-40a3-4896-9f2d-19956c5a9064"
+content_hash = "sha256:f10cdd5897b09adc01e1d0f98bfa01c79fedce735ce1a5247fd30c813b3f9c6c"
+size = 104159
+mtime_ms = 1796559036856
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:e0b9571e-a75a-4104-92f5-081307545847/7599363d-40a3-4896-9f2d-19956c5a9064/184e26ee-3b2d-42bf-8220-65ae22499512"
+storage_version_token = "1796559418259362"
+content_type = "image/png"

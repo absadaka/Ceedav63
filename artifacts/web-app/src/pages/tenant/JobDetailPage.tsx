@@ -52,6 +52,7 @@ import { getTenantSlug } from "@/lib/tenant";
 import { ReportEntry, CompletionReportPanel } from "@/components/completion-report/CompletionReportDialog";
 import { useJobReport } from "@/lib/completionReport";
 import { DeliveryHandoverDialog, DeliveryHandoverRecord, type HandoverPayload } from "@/components/delivery/DeliveryHandover";
+import { useCatalogCombobox } from "@/components/catalog/useCatalogCombobox";
 const TENANT = getTenantSlug();
 const API     = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -428,12 +429,16 @@ function CatalogDropdown({
   items,
   anchorRef,
   onSelect,
-  onClose,
+  listId,
+  activeIndex,
+  optionId,
 }: {
   items: any[];
   anchorRef: React.RefObject<HTMLDivElement | null>;
   onSelect: (item: any) => void;
-  onClose: () => void;
+  listId: string;
+  activeIndex: number;
+  optionId: (index: number) => string;
 }) {
   const [rect, setRect] = useState<DOMRect | null>(null);
 
@@ -450,12 +455,6 @@ function CatalogDropdown({
     };
   }, [anchorRef]);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
-
   if (!rect) return null;
 
   const showAbove = window.innerHeight - rect.bottom < 320 && rect.top > window.innerHeight - rect.bottom;
@@ -471,19 +470,24 @@ function CatalogDropdown({
   return createPortal(
     <div style={style} className="rounded-xl border border-border bg-popover shadow-2xl overflow-hidden">
       {/* list */}
-      <div className="max-h-72 overflow-y-auto" style={{ maxHeight: Math.min(288, availableHeight - 32) }}>
+      <div id={listId} role="listbox" aria-label="Catalog choices" className="max-h-72 overflow-y-auto" style={{ maxHeight: Math.min(288, availableHeight - 32) }}>
         {items.length === 0 ? (
-          <div className="px-4 py-6 text-center text-sm text-muted-foreground">No catalog items match your search</div>
+          <div role="presentation" className="px-4 py-6 text-center text-sm text-muted-foreground">No catalog items match your search</div>
         ) : (
-          items.map((item: any) => {
+          items.map((item: any, index: number) => {
             const tm = TYPE_META[item.type] ?? { label: item.type ?? "Item", cls: "bg-gray-100 text-gray-600 border-gray-200" };
             const price = item.unit_price ? `AED ${parseFloat(item.unit_price).toFixed(2)}` : null;
             return (
-              <button
+              <div
                 key={item.id}
-                type="button"
-                onMouseDown={e => { e.preventDefault(); onSelect(item); }}
-                className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-accent/60 text-left border-b border-border/40 last:border-0 transition-colors"
+                id={optionId(index)}
+                role="option"
+                aria-selected={index === activeIndex}
+                // Retain input focus until click, including on touch. Selecting only
+                // on click avoids duplicate pointer/mouse events and scroll selection.
+                onPointerDown={e => { if (e.isPrimary && e.button === 0) e.preventDefault(); }}
+                onClick={() => onSelect(item)}
+                className={cn("w-full min-h-11 cursor-pointer flex items-center gap-3 px-3 py-2.5 hover:bg-accent/60 text-left border-b border-border/40 last:border-0 transition-colors", index === activeIndex && "bg-accent/60")}
               >
                 <span className={`shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded border ${tm.cls}`}>
                   {tm.label}
@@ -497,7 +501,7 @@ function CatalogDropdown({
                 {price && (
                   <span className="shrink-0 text-sm font-semibold tabular-nums text-foreground">{price}</span>
                 )}
-              </button>
+              </div>
             );
           })
         )}
@@ -548,7 +552,7 @@ function AddJobItemForm({ jobId, onAdded, kind, catalog }: {
     setDescription(item.name); setUnitPrice(String(item.unit_price ?? "0"));
     setPicked({ id: item.id, sku: item.sku ?? "" }); setOpen(false);
   }, []);
-  const closeDropdown = useCallback(() => setOpen(false), []);
+  const picker = useCatalogCombobox({ items: partMatches, open, setOpen, onSelect: pickPart });
 
   const priceValid = unitPrice.trim() !== "" && Number.isFinite(Number(unitPrice)) && Number(unitPrice) >= 0;
   const qtyValid = qty.trim() !== "" && Number.isFinite(Number(qty)) && Number(qty) > 0;
@@ -592,17 +596,20 @@ function AddJobItemForm({ jobId, onAdded, kind, catalog }: {
           <Label htmlFor={`item-${kind}-description`} className="text-xs">{label} description *</Label>
           <Input
             id={`item-${kind}-description`}
+            {...(catalog ? picker.inputProps : {})}
             className={cn("h-8 text-sm", picked ? "border-green-500 ring-1 ring-green-500/20" : "")}
             placeholder={`Choose a ${kind} or type a custom one…`}
             value={description}
-            onChange={e => { setDescription(e.target.value); setPicked(null); if (catalog) setOpen(true); }}
-            onFocus={() => { if (catalog) setOpen(true); }}
-            onBlur={() => setTimeout(() => setOpen(false), 150)}
-            onKeyDown={e => { if (e.key === "Enter" && !open && description.trim() && priceValid && qtyValid && !mutation.isPending) mutation.mutate(); }}
+            onChange={e => { setDescription(e.target.value); setPicked(null); if (catalog) picker.reset(); }}
+            onFocus={() => { if (catalog) picker.reset(); }}
+            onKeyDown={e => {
+              if (catalog && picker.onKeyDown(e)) return;
+              if (!e.nativeEvent.isComposing && !e.repeat && e.key === "Enter" && !open && description.trim() && priceValid && qtyValid && !mutation.isPending) mutation.mutate();
+            }}
             data-testid={`input-${kind}-description`}
           />
           {catalog && open && (
-            <CatalogDropdown items={partMatches} anchorRef={anchorRef} onSelect={pickPart} onClose={closeDropdown} />
+            <CatalogDropdown items={partMatches} anchorRef={anchorRef} onSelect={picker.select} listId={picker.listId} activeIndex={picker.activeIndex} optionId={picker.optionId} />
           )}
         </div>
         <div className="space-y-1">
