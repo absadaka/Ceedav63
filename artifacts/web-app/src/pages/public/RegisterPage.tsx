@@ -4,7 +4,7 @@ import { authService } from "@/lib/auth";
 import {
   ArrowRight, ArrowLeft, CheckCircle2, Building2, User, Mail, Lock,
   Eye, EyeOff, Wrench, Globe, Phone, MapPin, Users, Zap, Car,
-  Sparkles, CircleDot, Plus, Trash2, Clock, DollarSign,
+  Sparkles, CircleDot, Plus, Trash2, Clock,
   X, ChevronDown,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -18,6 +18,10 @@ import { SignupExitContext, useSignupAbandonment } from "@/hooks/useSignupAbando
 import WorkshopLogoPicker from "@/components/branding/WorkshopLogoPicker";
 import { uploadWorkshopLogo } from "@/lib/uploadWorkshopLogo";
 import { WORKSHOP_CATEGORIES, type ShopCategoryKey } from "@workspace/api-zod/workshop-categories";
+
+/* ─── Constants ─────────────────────────────────────────────────────────── */
+
+import { starterCatalog, STARTER_CURRENCY_FACTORS } from "@workspace/api-zod/starter-catalog";
 
 /* ─── Constants ─────────────────────────────────────────────────────────── */
 
@@ -83,82 +87,8 @@ const LOCALES = [
 type ServiceRow = {
   key: string; name: string;
   type: "labour" | "part" | "consumable" | "package";
-  unit_price: string; duration_min: number; enabled: boolean; sku?: string;
+  unit_price: string; duration_min: number; enabled: boolean; sku?: string; description?: string;
 };
-
-const PRESETS: Record<string, Omit<ServiceRow, "key" | "enabled">[]> = {
-  auto_mechanical: [
-    { name: "Oil Change – Full Synthetic",    type: "labour", unit_price: "150", duration_min: 45, sku: "SVC-001" },
-    { name: "AC Service & Re-gas",            type: "labour", unit_price: "250", duration_min: 90, sku: "SVC-002" },
-    { name: "Brake Pad Replacement (axle)",   type: "labour", unit_price: "200", duration_min: 60, sku: "SVC-003" },
-    { name: "Full Vehicle Inspection",        type: "labour", unit_price: "350", duration_min: 60, sku: "SVC-004" },
-    { name: "Tire Rotation & Balance",        type: "labour", unit_price: "80",  duration_min: 30, sku: "SVC-005" },
-    { name: "Engine Tune-up",                 type: "labour", unit_price: "400", duration_min: 120, sku: "SVC-006" },
-    { name: "Battery Check & Replacement",   type: "labour", unit_price: "100", duration_min: 30, sku: "SVC-007" },
-  ],
-  body_fixing: [
-    { name: "Bumper Repair & Paint",          type: "labour", unit_price: "800",  duration_min: 240, sku: "BDY-001" },
-    { name: "Dent Removal (per panel)",       type: "labour", unit_price: "400",  duration_min: 120, sku: "BDY-002" },
-    { name: "Full Body Respray",              type: "labour", unit_price: "2500", duration_min: 480, sku: "BDY-003" },
-    { name: "Scratch Touch-up",               type: "labour", unit_price: "150",  duration_min: 60,  sku: "BDY-004" },
-    { name: "Windscreen Replacement",         type: "labour", unit_price: "700",  duration_min: 120, sku: "BDY-005" },
-    { name: "PDR (Paintless Dent Repair)",    type: "labour", unit_price: "350",  duration_min: 90,  sku: "BDY-006" },
-  ],
-  tires: [
-    { name: "Tire Change (per tire)",         type: "labour",     unit_price: "30",  duration_min: 15, sku: "TIR-001" },
-    { name: "4-Wheel Alignment",              type: "labour",     unit_price: "150", duration_min: 30, sku: "TIR-002" },
-    { name: "Wheel Balancing (per wheel)",    type: "labour",     unit_price: "25",  duration_min: 20, sku: "TIR-003" },
-    { name: "Puncture Repair",                type: "labour",     unit_price: "40",  duration_min: 20, sku: "TIR-004" },
-    { name: "Nitrogen Fill (full set)",       type: "consumable", unit_price: "50",  duration_min: 15, sku: "TIR-005" },
-    { name: "TPMS Sensor Service",            type: "labour",     unit_price: "80",  duration_min: 20, sku: "TIR-006" },
-  ],
-  electrical_battery: [
-    { name: "Battery Replacement",            type: "labour", unit_price: "80",  duration_min: 30, sku: "ELC-001" },
-    { name: "ECU Diagnostic Scan",            type: "labour", unit_price: "150", duration_min: 30, sku: "ELC-002" },
-    { name: "Alternator Check & Replacement", type: "labour", unit_price: "350", duration_min: 90, sku: "ELC-003" },
-    { name: "Wiring Fault Repair",            type: "labour", unit_price: "200", duration_min: 60, sku: "ELC-004" },
-    { name: "Immobiliser / Key Programming",  type: "labour", unit_price: "250", duration_min: 60, sku: "ELC-005" },
-  ],
-  auto_care: [
-    { name: "Full Detailing Package",         type: "package", unit_price: "500",  duration_min: 180, sku: "DET-001" },
-    { name: "Interior Deep Clean",            type: "labour",  unit_price: "300",  duration_min: 120, sku: "DET-002" },
-    { name: "Paint Protection Film – Hood",   type: "labour",  unit_price: "800",  duration_min: 240, sku: "DET-003" },
-    { name: "Window Tinting (full car)",      type: "labour",  unit_price: "600",  duration_min: 180, sku: "DET-004" },
-    { name: "Vinyl Wrap – Full Car",          type: "labour",  unit_price: "3500", duration_min: 480, sku: "DET-005" },
-    { name: "Ceramic Coating",                type: "labour",  unit_price: "1200", duration_min: 300, sku: "DET-006" },
-  ],
-  multi_service: [
-    { name: "General Service",                type: "labour", unit_price: "200", duration_min: 60,  sku: "GEN-001" },
-    { name: "Oil Change",                     type: "labour", unit_price: "150", duration_min: 45,  sku: "GEN-002" },
-    { name: "Tire Rotation",                  type: "labour", unit_price: "80",  duration_min: 30,  sku: "GEN-003" },
-    { name: "Vehicle Inspection",             type: "labour", unit_price: "350", duration_min: 60,  sku: "GEN-004" },
-  ],
-};
-
-function makeServices(types: readonly ShopTypeId[]): ServiceRow[] {
-  const legacyPresets: Partial<Record<ShopTypeId, string>> = {
-    general_auto_repair: "auto_mechanical", bodywork_painting: "body_fixing",
-    tires_wheel_services: "tires", car_care_detailing: "auto_care",
-  };
-  const specialized: Partial<Record<ShopTypeId, string[]>> = {
-    ev_hybrid_specialists: ["EV / Hybrid Diagnostic Check", "High-Voltage Battery Inspection", "Charging System Inspection"],
-    mobile_mechanics: ["Mobile Vehicle Diagnostics", "Roadside Battery Service", "On-site Vehicle Inspection"],
-    motorcycle_repair: ["Motorcycle Service", "Motorcycle Brake Inspection", "Chain & Sprocket Inspection"],
-  };
-  const unique = new Map<string, ServiceRow>();
-  for (const type of types) {
-    const preset = specialized[type]?.map(name => ({
-      name, type: "labour" as const, unit_price: "0", duration_min: 60,
-    })) ?? PRESETS[legacyPresets[type] ?? type] ?? [];
-    for (const service of preset) {
-      const key = `${service.type}:${service.name.trim().toLowerCase()}`;
-      if (!unique.has(key)) unique.set(key, { ...service, key, enabled: true });
-    }
-  }
-  return [...unique.values()].map((service, index) => ({
-    ...service, sku: `SVC-${String(index + 1).padStart(3, "0")}`,
-  }));
-}
 
 /* ─── Confetti ──────────────────────────────────────────────────────────── */
 
@@ -740,8 +670,8 @@ function Step6Services({
       <WizardTopBar step={5} onBack={onBack} submitFormId="step6-form" />
       <form id="step6-form" onSubmit={handleSubmit}>
         <StepHeader
-          title="Your services"
-          desc="Pre-loaded for your shop type. Toggle, adjust prices, and add custom services."
+          title="Your services & parts"
+          desc="10 services and 10 parts/materials per specialty, with shared items combined. Review the estimates before launch."
         />
 
         <div className="flex items-center justify-between mb-3">
@@ -770,9 +700,9 @@ function Step6Services({
                     className="text-sm font-medium text-gray-800 bg-transparent border-none outline-none w-full rounded focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                     disabled={!svc.enabled}
                   />
+                  <p className="text-[10px] text-gray-400">{svc.type === "part" || svc.type === "consumable" ? "Part / material" : "Service — labour only"}</p>
                   <div className="flex items-center gap-3 mt-1.5">
                     <div className="flex items-center gap-1">
-                      <DollarSign className="w-3 h-3 text-gray-400" aria-hidden="true" />
                       <input type="number" min="0" step="0.01" value={svc.unit_price}
                         onChange={(e) => update(svc.key, "unit_price", e.target.value)}
                         aria-label={`Unit price (${currency})`}
@@ -781,7 +711,7 @@ function Step6Services({
                       />
                       <span className="text-[10px] text-gray-400" aria-hidden="true">{currency}</span>
                     </div>
-                    <div className="flex items-center gap-1">
+                    {svc.type !== "part" && svc.type !== "consumable" && <div className="flex items-center gap-1">
                       <Clock className="w-3 h-3 text-gray-400" aria-hidden="true" />
                       <input type="number" min="5" step="5" value={svc.duration_min}
                         onChange={(e) => update(svc.key, "duration_min", parseInt(e.target.value) || 30)}
@@ -790,7 +720,7 @@ function Step6Services({
                         disabled={!svc.enabled}
                       />
                       <span className="text-[10px] text-gray-400" aria-hidden="true">min</span>
-                    </div>
+                    </div>}
                   </div>
                 </div>
                 <button type="button" onClick={() => remove(svc.key)}
@@ -804,7 +734,9 @@ function Step6Services({
         </div>
 
         <p className="text-xs text-gray-400 mt-3">
-          You can add, edit, and remove services after launch from your catalog settings.
+          Editable estimates in {currency}, not verified market averages. Fixed illustrative currency conversions, not live rates.
+          Prices exclude tax. Parts are per unit shown; service prices exclude materials.
+          You can edit all items later in catalog settings.
         </p>
       </form>
     </>
@@ -997,6 +929,17 @@ export default function RegisterPage() {
   const [locale, setLocale]       = useState("en");
 
   const [services, setServices] = useState<ServiceRow[]>([]);
+  const previousPresetKeys = useRef(new Set<string>());
+  const previousCurrency = useRef(currency);
+  useEffect(() => {
+    const from = previousCurrency.current;
+    previousCurrency.current = currency;
+    if (from === currency) return;
+    const ratio = STARTER_CURRENCY_FACTORS[currency] / STARTER_CURRENCY_FACTORS[from];
+    setServices(rows => rows.map(row => ({
+      ...row, unit_price: (Math.round(Number(row.unit_price || 0) * ratio * 100) / 100).toFixed(2),
+    })));
+  }, [currency]);
 
   const [logoFile, setLogoFile]       = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState("");
@@ -1006,10 +949,20 @@ export default function RegisterPage() {
   const submitLock = useRef(false);
 
   const handleShopTypeNext = useCallback(() => {
-    setServices(makeServices(shopType));
+    const defaults = starterCatalog(shopType, currency);
+    const oldKeys = previousPresetKeys.current;
+    setServices(rows => {
+      const byKey = new Map(rows.map(row => [row.key, row]));
+      return [
+        ...defaults.flatMap(item => byKey.has(item.key) ? [byKey.get(item.key)!]
+          : oldKeys.has(item.key) ? [] : [{ ...item, enabled: true }]),
+        ...rows.filter(row => !oldKeys.has(row.key)),
+      ];
+    });
+    previousPresetKeys.current = new Set(defaults.map(item => item.key));
     trackEvent("signup_step_completed", { step: 2, step_name: "shop_type", shop_type: shopType });
     setStep(3);
-  }, [shopType]);
+  }, [shopType, currency]);
 
   const handleSubmit = async () => {
     if (submitLock.current) return;
@@ -1026,7 +979,7 @@ export default function RegisterPage() {
           services: services.filter((s) => s.enabled).map((s) => ({
             name: s.name, type: s.type,
             unit_price: parseFloat(s.unit_price).toFixed(2),
-            duration_min: s.duration_min, sku: s.sku,
+            duration_min: s.duration_min, sku: s.sku, description: s.description,
           })),
         };
 

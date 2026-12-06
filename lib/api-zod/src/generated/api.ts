@@ -162,6 +162,8 @@ export const registerWorkshopBodyShopTechniciansMin = 0;
 
 export const registerWorkshopBodyShopWorkersMin = 0;
 
+export const registerWorkshopBodyServicesMax = 300;
+
 
 
 export const RegisterWorkshopBody = zod.object({
@@ -194,7 +196,7 @@ export const RegisterWorkshopBody = zod.object({
   "duration_min": zod.int(),
   "sku": zod.string().optional(),
   "description": zod.string().optional()
-})).optional()
+})).max(registerWorkshopBodyServicesMax).optional().describe('Editable starter services and parts in the selected shop currency. If omitted, seed 10 services and 10 parts per selected specialty with duplicates combined. An explicit empty array creates no catalogue items. Applies only when creating a new workshop.')
 })
 
 export const RegisterWorkshopResponse = zod.object({

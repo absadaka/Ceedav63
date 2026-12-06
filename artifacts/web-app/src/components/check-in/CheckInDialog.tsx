@@ -9,10 +9,11 @@ import type { JobCheckInInput, CheckInAttachment } from "@workspace/api-client-r
 import { VehicleDiagram, type DamageMark } from "./VehicleDiagram";
 import { CheckInAssignmentForm } from "./CheckInAssignmentForm";
 import { checkInPrefill } from "@/lib/checkInPrefill";
+import { useWorkshopCategories } from "@/hooks/useWorkshopCategories";
+import { commonCheckInServices } from "@workspace/api-zod/starter-catalog";
 import "./check-in.css";
 
 const API = import.meta.env.BASE_URL.replace(/\/$/, "");
-const services = ["Oil Change", "Brake Check", "A/C Service", "Tire Change", "Battery Check", "General Inspection", "Other"];
 export const checkInUrl = (id: string) => `${API}/api/jobs/${id}/check-in?tenant=${encodeURIComponent(getTenantSlug())}`;
 async function json(url: string, init?: RequestInit) {
   const response = await fetch(url, { cache: "no-store", ...init });
@@ -57,6 +58,8 @@ export function CheckInDialog({ jobId, open, onOpenChange, onSuccess }: { jobId:
 
 function CheckInForm({ jobId, onClose, onSuccess, onBusy }: { jobId: string; onClose: () => void; onSuccess?: () => void; onBusy: (v: boolean) => void }) {
   const qc = useQueryClient();
+  const categories = useWorkshopCategories();
+  const services = commonCheckInServices(categories.data?.categories?.map(category => category.key) ?? []);
   const query = useQuery({
     queryKey: ["check-in-form", getTenantSlug(), jobId],
     queryFn: async () => {
@@ -254,7 +257,12 @@ function CheckInForm({ jobId, onClose, onSuccess, onBusy }: { jobId: string; onC
             <Field label="Describe the issue / service required *"><textarea aria-label="Service requirements" className="checkin-textarea" required maxLength={500} value={concern} onChange={e => setConcern(e.target.value)} /></Field>
             <p className="mt-1 text-right text-[9px] text-slate-400">{concern.length}/500</p>
             <p className="checkin-label mt-3">Common Services (optional)</p>
-            <div className="flex flex-wrap gap-1.5">{services.map(service => <button type="button" key={service} className="checkin-chip" aria-pressed={selected.includes(service)} data-active={selected.includes(service)} onClick={() => setSelected(s => s.includes(service) ? s.filter(v => v !== service) : [...s, service])}>{selected.includes(service) && <Check size={12} />}{service}</button>)}</div>
+            {categories.isLoading && <p className="text-xs text-slate-500">Loading workshop suggestions…</p>}
+            {categories.isError && <p className="text-xs text-slate-500">Could not load workshop suggestions. You can still describe the required service above. <button type="button" className="underline" onClick={() => categories.refetch()}>Retry</button></p>}
+            <div className="flex flex-wrap gap-1.5" data-testid="checkin-common-services">{[...new Set([...services, ...selected, "Other"])].map(service => <button type="button" key={service} className="checkin-chip" aria-pressed={selected.includes(service)} data-active={selected.includes(service)} onClick={() => {
+              if (!selected.includes(service) && selected.length >= 20) { toast.error("Choose up to 20 common services, or describe additional work above."); return; }
+              setSelected(s => s.includes(service) ? s.filter(v => v !== service) : [...s, service]);
+            }}>{selected.includes(service) && <Check size={12} />}{service}</button>)}</div>
             <div className="mt-3"><Field label="Additional Notes (optional)"><textarea className="checkin-textarea" maxLength={3000} value={notes} onChange={e => setNotes(e.target.value)} /></Field></div>
           </Section>
         </div>

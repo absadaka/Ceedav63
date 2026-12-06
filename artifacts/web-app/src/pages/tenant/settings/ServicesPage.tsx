@@ -355,8 +355,8 @@ function BulkUploadDialog({ open, onClose }: { open: boolean; onClose: () => voi
   );
 }
 
-function ItemDialog({ open, onClose, item, defaultType = "labour", onBulk }: {
-  open: boolean; onClose: () => void; item?: CatalogItem | null; defaultType?: string; onBulk?: () => void;
+function ItemDialog({ open, onClose, item, defaultType = "labour", onBulk, currency }: {
+  open: boolean; onClose: () => void; item?: CatalogItem | null; defaultType?: string; onBulk?: () => void; currency?: string;
 }) {
   const qc = useQueryClient();
   const [form, setForm] = useState({ ...EMPTY_FORM, type: defaultType, ...(item ?? {}) });
@@ -424,11 +424,11 @@ function ItemDialog({ open, onClose, item, defaultType = "labour", onBulk }: {
               <Input value={form.unit} onChange={set("unit")} placeholder="each" />
             </div>
             <div className="space-y-1.5">
-              <Label>Unit price</Label>
+              <Label>Unit price{currency ? ` (${currency})` : " (shop currency)"}</Label>
               <Input value={form.unit_price} onChange={set("unit_price")} placeholder="0.00" type="number" min="0" step="0.01" />
             </div>
             <div className="space-y-1.5">
-              <Label>Cost price</Label>
+              <Label>Cost price{currency ? ` (${currency})` : " (shop currency)"}</Label>
               <Input value={form.cost_price} onChange={set("cost_price")} placeholder="0.00" type="number" min="0" step="0.01" />
             </div>
           </div>
@@ -463,6 +463,16 @@ function ItemDialog({ open, onClose, item, defaultType = "labour", onBulk }: {
 
 export default function ServicesPage() {
   const qc = useQueryClient();
+  const currencyQuery = useQuery<{ tenant: { currency: string } }>({
+    queryKey: ["catalog-currency", TENANT],
+    queryFn: async () => {
+      const response = await fetch(`${API}/api/settings?tenant=${encodeURIComponent(TENANT)}`);
+      if (!response.ok) throw new Error("Could not load shop currency.");
+      return response.json();
+    },
+    staleTime: 0,
+  });
+  const currency = currencyQuery.data?.tenant?.currency;
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [editItem, setEditItem] = useState<CatalogItem | null | undefined>(undefined);
@@ -555,6 +565,10 @@ export default function ServicesPage() {
 
   return (
     <>
+      {currencyQuery.isError && <p role="alert" className="mb-3 text-sm text-destructive">
+        Could not load shop currency. Amounts have not been converted.{" "}
+        <button type="button" className="underline" onClick={() => currencyQuery.refetch()}>Retry</button>
+      </p>}
       <div className="space-y-5">
         <div className="flex items-start justify-between">
           <div>
@@ -723,7 +737,7 @@ export default function ServicesPage() {
                       {item.sku ?? "—"}
                     </td>
                     <td className="px-4 py-3 text-right font-medium text-sm">
-                      {parseFloat(item.unit_price).toFixed(2)}
+                      {parseFloat(item.unit_price).toFixed(2)}{currency ? ` ${currency}` : ""}
                     </td>
                     <td className="px-4 py-3 hidden lg:table-cell text-center text-xs text-muted-foreground">
                       {item.taxable ? "Yes" : "No"}
@@ -773,6 +787,7 @@ export default function ServicesPage() {
 
       {editItem !== undefined && (
         <ItemDialog
+          currency={currency}
           open={true}
           onClose={() => setEditItem(undefined)}
           item={editItem}

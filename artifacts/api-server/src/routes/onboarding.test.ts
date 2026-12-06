@@ -147,6 +147,7 @@ vi.mock("../middleware/rateLimit.js", () => ({
 }));
 
 import onboardingRouter from "./onboarding.js";
+import { starterCatalog } from "@workspace/api-zod/starter-catalog";
 
 const app = express();
 app.use(express.json());
@@ -173,6 +174,47 @@ function barrier() {
   return { remaining: 2, ready, release };
 }
 let original: typeof fake.state.saved;
+
+describe("specialty catalogue creation", () => {
+  it("seeds omitted catalogues with specialty defaults in the selected currency", async () => {
+    const body: Record<string, any> = payload();
+    body.shop = { ...body.shop, categories: ["car_care_detailing"] };
+    body.locale.currency = "GBP";
+    delete body.services;
+    expect((await signup(body)).status).toBe(201);
+    expect(fake.state.saved.catalog.slice(1)).toHaveLength(20);
+    expect(fake.state.saved.catalog[1]).toMatchObject({
+      name: "Exterior hand wash", unit_price: "11.85", type: "labour",
+    });
+    expect(fake.state.saved.catalog.filter(row => row.type === "part")).toHaveLength(10);
+  });
+  it("keeps owner edits, removes duplicate submitted items, and respects an explicit empty catalogue", async () => {
+    const body = payload();
+    body.services = [{ ...body.services[0], name: "My own service", unit_price: "88.00" },
+      { ...body.services[0], name: "My own service", unit_price: "88.00" }];
+    expect((await signup(body)).status).toBe(201);
+    expect(fake.state.saved.catalog.slice(1)).toHaveLength(1);
+    expect(fake.state.saved.catalog[1].unit_price).toBe("88.00");
+  });
+  it("does not replace an explicitly empty catalogue with defaults", async () => {
+    expect((await signup({ ...payload(), services: [] })).status).toBe(201);
+    expect(fake.state.saved.catalog).toEqual(original.catalog);
+  });
+  it("combines multiple specialties without duplicate stock or services", async () => {
+    const categories = ["general_auto_repair", "auto_mechanical"] as const;
+    const body: Record<string, any> = payload();
+    body.shop.categories = categories;
+    delete body.services;
+    expect((await signup(body)).status).toBe(201);
+    expect(fake.state.saved.catalog.slice(1)).toHaveLength(starterCatalog(categories, "AED").length);
+    expect(fake.state.saved.catalog.slice(1).length).toBeLessThan(40);
+  });
+  it.each(["-1", "NaN", "Infinity", "1.234", "10000000000.00"])("rejects unsafe price %s before creating a tenant", async price => {
+    const body = payload(); body.services[0].unit_price = price;
+    expect((await signup(body)).status).toBe(400);
+    expect(fake.transaction).not.toHaveBeenCalled();
+  });
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
