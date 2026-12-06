@@ -114,7 +114,9 @@ export function DeliveryHandoverDialog({ open, invoicePaid, pending, onClose, on
         {error && <p className="text-sm text-red-600">{error}</p>}
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={pending}>Cancel</Button>
-          <Button onClick={submit} disabled={!ready || pending} className="bg-[#161aff] hover:bg-[#1014cc] gap-1.5" data-testid="button-complete-delivery">
+          <Button onClick={submit} disabled={!ready || pending} className={cn("gap-1.5", express
+            ? "bg-[#ff5c00] hover:bg-[#e65300] border-[#ff5c00] text-[#2d1000]"
+            : "bg-[#161aff] hover:bg-[#1014cc] border-[#161aff] text-white")} data-testid="button-complete-delivery">
             <CheckCircle2 className="w-4 h-4" />{pending ? "Completing…" : "Complete Delivery"}
           </Button>
         </DialogFooter>
