@@ -14,6 +14,7 @@ import { retryOnSeqConflict, withTenantSeqLock, type SeqTx } from "../lib/seqIns
 import { sendEmail, invoiceEmailHtml, absoluteAssetUrl } from "../services/email.js";
 import { approvedInvoiceReport, shortReportSummary } from "../services/completionReportEmail.js";
 import { invoiceAttachment, InvoiceAttachmentError } from "../services/invoiceAttachment.js";
+import { getDocumentIdentity } from "../lib/documentIdentity.js";
 import { sendWhatsApp, invoiceSmsBody } from "../services/sms.js";
 import { buildCustomerWhatsApp } from "../services/customerWhatsAppTemplates.js";
 import { queueSlackAlert, drainSlackAlerts } from "../services/slackAlerts.js";
@@ -754,9 +755,11 @@ router.get("/:id/pdf", async (req, res) => {
 
     // Same document the customer receives by email: invoice page, then the approved report page.
     const completionReport = inv.job_id ? await approvedInvoiceReport(tenant.id, inv.job_id) : undefined;
+    const identity = await getDocumentIdentity(tenant, inv.created_by ?? inv.cashier_id);
     try {
       const pdf = await invoiceAttachment({
-        shop: { name: tenant.name ?? "Workshop", address: tenant.address, phone: tenant.phone, email: tenant.email, vatNumber: tenant.vat_number, logoUrl: tenant.logo_url, tenantId: tenant.id },
+        shop: { name: tenant.name ?? "Workshop", address: tenant.address, phone: tenant.phone, email: identity.email, vatNumber: tenant.vat_number, logoUrl: tenant.logo_url, tenantId: tenant.id },
+        preparedByName: identity.preparedByName,
         ref: inv.ref, status: inv.status ?? "draft", date: inv.created_at, dueDate: inv.due_at,
         customer: client ?? {},
         vehicle: vehicle ? [vehicle.make, vehicle.model, vehicle.plate].filter(Boolean).join(" ") : undefined,
@@ -1046,11 +1049,13 @@ router.post("/:id/send", async (req, res) => {
 
     if (channels.email && client?.email) {
       emailResult = await sendDocumentChannel(context, "email", client.email, async () => {
+        const identity = await getDocumentIdentity(tenant, inv.created_by ?? inv.cashier_id);
       try {
       const completionReport = inv.job_id ? await approvedInvoiceReport(tenant.id, inv.job_id) : undefined;
       const payments = await db.select().from(paymentsTable).where(eq(paymentsTable.invoice_id, inv.id));
       const attachment = await invoiceAttachment({
-        shop: { name: tenant.name, address: tenant.address, phone: tenant.phone, email: tenant.email, vatNumber: tenant.vat_number, logoUrl: tenant.logo_url, tenantId: tenant.id },
+        shop: { name: tenant.name, address: tenant.address, phone: tenant.phone, email: identity.email, vatNumber: tenant.vat_number, logoUrl: tenant.logo_url, tenantId: tenant.id },
+        preparedByName: identity.preparedByName,
         ref: inv.ref, status: inv.status ?? "draft", date: inv.created_at, dueDate: inv.due_at,
         customer: client, vehicle: vehicleInfo, vehicleDetails, currency: tenant.currency ?? "AED", lines,
         subtotal: inv.subtotal ?? "0", discount: inv.discount ?? "0", taxRate: inv.tax_rate ?? "0",
@@ -1060,6 +1065,7 @@ router.post("/:id/send", async (req, res) => {
         report: completionReport ? { report: completionReport.report, context: completionReport.report.context, body: completionReport.body, images: completionReport.images } : undefined,
       });
       const html = invoiceEmailHtml({
+        preparedByName: identity.preparedByName,
         shopName: tenant.name,
         logoUrl: absoluteAssetUrl(tenant.logo_url),
         invoiceRef: inv.ref,

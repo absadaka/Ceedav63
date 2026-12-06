@@ -2,6 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { writeFileSync } from "node:fs";
 import sharp from "sharp";
 import { invoiceAttachment, type InvoiceAttachmentInput } from "./invoiceAttachment";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { renderCompletionReportPdf } from "./completionReportPdf";
 vi.mock("./reportCarLogo", () => ({ reportCarLogo: async () => null }));
 
@@ -26,6 +30,20 @@ const fixture: InvoiceAttachmentInput = {
 };
 const pages = (pdf: Buffer) => (pdf.toString("latin1").match(/\/Type \/Page\b/g) || []).length;
 describe("invoice email PDF", () => {
+  it("prints the preparer's name and customer email without staff login addresses", async () => {
+    const pdf = await invoiceAttachment({ ...fixture, report: undefined,
+      shop: { ...fixture.shop, email: null }, preparedByName: "Example Owner",
+      customer: { name: "Example Customer", email: "customer@example.invalid" } });
+    const dir = mkdtempSync(join(tmpdir(), "invoice-privacy-"));
+    try {
+      const path = join(dir, "invoice.pdf");
+      writeFileSync(path, pdf);
+      const text = execFileSync("pdftotext", [path, "-"], { encoding: "utf8" });
+      expect(text).toContain("Prepared by: Example Owner");
+      expect(text).toContain("customer@example.invalid");
+      expect(text).not.toContain("owner@example.invalid");
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
   it("omits all four unchecked sections in combined and standalone PDFs", async () => {
     const report = { ...fixture.report!, body: { ...fixture.report!.body, visibility: { inspections:false, findings:false, photos:false, comments:false } } };
     const pdf = await invoiceAttachment({...fixture,report});

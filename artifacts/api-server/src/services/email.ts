@@ -505,6 +505,7 @@ function renderSummaryRows(opts: { subtotal?: string; discount?: string; taxRate
 }
 
 export function invoiceEmailHtml(opts: {
+  preparedByName?: string | null;
   shopName: string;
   logoUrl?: string | null;
   invoiceRef: string;
@@ -541,6 +542,7 @@ export function invoiceEmailHtml(opts: {
 
   const content = `
     <h2 style="margin:0 0 8px;font-size:20px;color:#0a0a0a;">Invoice ${opts.invoiceRef}</h2>
+    ${opts.preparedByName ? `<p style="font-size:13px;color:#71717a;">Prepared by: ${escapeReportHtml(opts.preparedByName)}</p>` : ""}
     <p style="margin:0 0 24px;color:#71717a;font-size:14px;">Hi ${opts.clientName},</p>
     <p style="margin:0 0 16px;font-size:14px;color:#3f3f46;">
       Please find your invoice details below:
@@ -605,6 +607,7 @@ export function invoiceEmailHtml(opts: {
 }
 
 export function quotationEmailHtml(opts: {
+  preparedByName?: string | null;
   shopName: string;
   logoUrl?: string | null;
   quoteRef: string;
@@ -645,6 +648,7 @@ export function quotationEmailHtml(opts: {
 
   const content = `
     <h2 style="margin:0 0 8px;font-size:20px;color:#0a0a0a;">Quotation ${opts.quoteRef}</h2>
+    ${opts.preparedByName ? `<p style="font-size:13px;color:#71717a;">Prepared by: ${escapeReportHtml(opts.preparedByName)}</p>` : ""}
     <p style="margin:0 0 24px;color:#71717a;font-size:14px;">Hi ${opts.clientName},</p>
     <p style="margin:0 0 16px;font-size:14px;color:#3f3f46;">
       We've prepared a quotation for you. Here are the details:

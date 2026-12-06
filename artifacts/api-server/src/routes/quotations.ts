@@ -15,6 +15,7 @@ import { reserveJobAllowance, respondJobLimit } from "../lib/jobAllowance";
 import { quoteAdvancePaymentsTable } from "@workspace/db";
 import { syncDraftInvoicesForQuotation } from "./invoices.js";
 import { sendEmail, quotationEmailHtml, generateQuoteActionToken, verifyQuoteActionToken, quoteActionResultHtml, absoluteAssetUrl } from "../services/email.js";
+import { getDocumentIdentity } from "../lib/documentIdentity.js";
 import { sendWhatsApp, quotationSmsBody } from "../services/sms.js";
 import { buildCustomerWhatsApp } from "../services/customerWhatsAppTemplates.js";
 import { quotationApprovalPrompt } from "../services/quotationApprovalPrompt.js";
@@ -500,9 +501,11 @@ router.get("/:id/pdf", async (req, res) => {
       .where(eq(quoteLineItemsTable.quotation_id, q.id))
       .orderBy(quoteLineItemsTable.sort_order);
 
+    const identity = await getDocumentIdentity(tenant, q.advisor_id ?? q.created_by);
     const html = quotationPdfHtml(
-      { name: tenant.name ?? "Workshop", logoUrl: absoluteAssetUrl(tenant.logo_url), phone: tenant.phone, email: tenant.email, address: tenant.address, vatNumber: tenant.vat_number, currency: tenant.currency ?? "AED" },
+      { name: tenant.name ?? "Workshop", logoUrl: absoluteAssetUrl(tenant.logo_url), phone: tenant.phone, email: identity.email, address: tenant.address, vatNumber: tenant.vat_number, currency: tenant.currency ?? "AED" },
       {
+        preparedByName: identity.preparedByName,
         ref: q.ref, status: q.status ?? "draft", date: q.created_at,
         clientName: client?.name, clientPhone: client?.phone, clientEmail: client?.email,
         vehiclePlate: vehicle?.plate, vehicleMake: vehicle?.make, vehicleModel: vehicle?.model,
@@ -1174,7 +1177,9 @@ router.post("/:id/send", async (req, res) => {
     const rejectUrl = `${baseUrl}/api/quotations/email-action?token=${rejectToken}&tenant=${slug}`;
 
     if (channels.email && client?.email) {
+      const identity = await getDocumentIdentity(tenant, quotation.advisor_id ?? quotation.created_by);
       const html = quotationEmailHtml({
+        preparedByName: identity.preparedByName,
         shopName: tenant.name ?? "Workshop",
         logoUrl: absoluteAssetUrl(tenant.logo_url),
         quoteRef: quotation.ref,

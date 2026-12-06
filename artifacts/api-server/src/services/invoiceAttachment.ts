@@ -6,6 +6,7 @@ import { drawInvoiceReportPage } from "./invoiceReportPage";
 import { drawInvoicePage } from "./invoicePage";
 
 export interface InvoiceAttachmentInput {
+  preparedByName?: string | null;
   shop: { name: string; address?: string | null; phone?: string | null; email?: string | null; vatNumber?: string | null; logoUrl?: string | null; tenantId?: string };
   ref: string;
   status: string;
