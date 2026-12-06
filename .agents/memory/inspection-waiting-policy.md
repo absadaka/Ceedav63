@@ -4,6 +4,8 @@ description: User-requested manager gating while technician inspection is pendin
 ---
 In the main portal, Job Cards in Inspection hide Add Service and Add Parts while waiting for the technician. Assignment shows “Waiting for technician to accept the job”; the technician starting inspection is acceptance, after which show “Waiting for technician to complete inspection” with moving dots.
 
+Make the waiting area prominent with two visible steps: Accept Job and Complete Inspection. Check each off only when its corresponding action has happened.
+
 Only Owner/Admin may force inspection when the technician cannot proceed. This enables manual inspection entry with a confirmed reason and named audit; it is not a shortcut past estimation, customer approval or later billing gates. After technician submission or manual override, services and parts can be reviewed/added and the normal estimation flow continues. Express is unchanged.
 
 **Why:** The user requested clear waiting states and an admin fallback instead of immediately exposing inspection item entry on the main portal.

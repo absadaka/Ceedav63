@@ -1,5 +1,5 @@
 import { JobWorkTimer } from "@/components/JobWorkTimer";
-import { InspectionWaiting } from "@/components/InspectionWaiting";
+import { InspectionProgress, InspectionWaiting } from "@/components/InspectionWaiting";
 import { WorkDispatchButton } from "@/components/WorkDispatchButton";
 import { ExpressWorkSummary } from "@/components/ExpressWorkSummary";
 import {
@@ -436,7 +436,16 @@ function CatalogDropdown({
   const [rect, setRect] = useState<DOMRect | null>(null);
 
   useEffect(() => {
-    if (anchorRef.current) setRect(anchorRef.current.getBoundingClientRect());
+    const updatePosition = () => {
+      if (anchorRef.current) setRect(anchorRef.current.getBoundingClientRect());
+    };
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
   }, [anchorRef]);
 
   useEffect(() => {
@@ -447,9 +456,11 @@ function CatalogDropdown({
 
   if (!rect) return null;
 
+  const showAbove = window.innerHeight - rect.bottom < 320 && rect.top > window.innerHeight - rect.bottom;
+  const availableHeight = Math.max(80, (showAbove ? rect.top : window.innerHeight - rect.bottom) - 16);
   const style: React.CSSProperties = {
     position: "fixed",
-    top:  rect.bottom + 6,
+    ...(showAbove ? { bottom: window.innerHeight - rect.top + 6 } : { top: rect.bottom + 6 }),
     left: rect.left,
     width: rect.width,
     zIndex: 9999,
@@ -458,7 +469,7 @@ function CatalogDropdown({
   return createPortal(
     <div style={style} className="rounded-xl border border-border bg-popover shadow-2xl overflow-hidden">
       {/* list */}
-      <div className="max-h-72 overflow-y-auto">
+      <div className="max-h-72 overflow-y-auto" style={{ maxHeight: Math.min(288, availableHeight - 32) }}>
         {items.length === 0 ? (
           <div className="px-4 py-6 text-center text-sm text-muted-foreground">No catalog items match your search</div>
         ) : (
@@ -603,7 +614,7 @@ function AddManualPartForm({ jobId, onAdded, catalog = false }: { jobId: string;
   const [picked,      setPicked]      = useState<{ id: string; sku: string } | null>(null);
   const [open,        setOpen]        = useState(false);
   const anchorRef = useRef<HTMLDivElement>(null);
-  // Optional parts catalog picker (Express); free typing still adds a custom part.
+  // Parts catalog picker for inspection and Express; custom entry remains available.
   const { data: catData } = useQuery({
     queryKey: ["catalog", TENANT],
     queryFn: () => fetch(`${API}/api/settings/catalog?tenant=${TENANT}`).then(r => r.json()),
@@ -637,7 +648,7 @@ function AddManualPartForm({ jobId, onAdded, catalog = false }: { jobId: string;
 
   return (
     <div className="border border-dashed border-border rounded-lg p-4 mt-3 space-y-3 bg-muted/20">
-      <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Add part manually</p>
+      <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{catalog ? "Add part from catalog or enter manually" : "Add part manually"}</p>
       <div className="grid grid-cols-4 gap-3 items-end">
         <div className="col-span-2 space-y-1" ref={anchorRef}>
           <Label className="text-xs">Part description *</Label>
@@ -1881,7 +1892,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
             })();
 
             return (
-              <div className="rounded-xl border border-border bg-background px-6 py-5 flex items-center justify-between gap-6">
+              <div className="rounded-xl border border-border bg-background px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-6">
                 <div className="flex-1 min-w-0">
                   <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500 flex items-center gap-1.5 mb-3">
                     <span className={cn("w-1.5 h-1.5 rounded-full inline-block", isReady ? "bg-blue-600" : "bg-gray-300")} />
@@ -1898,9 +1909,12 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   </h2>
                   {waitingForInspection ? <InspectionWaiting jobId={job.id} accepted={(data as any).inspectionWorkflow === "in_progress"} />
                     : <p className="text-sm text-muted-foreground leading-relaxed">{job.type === "service_job" && job.status === "on_hold" ? "Manual inspection enabled. Add the services and parts, then move to Estimation." : action.desc}</p>}
+                  {job.type === "service_job" && job.status === "qc" && (data as any).inspectionWorkflow === "submitted" && (
+                    <div className="mt-4"><InspectionProgress accepted completed /></div>
+                  )}
                 </div>
                 {job.status !== "delivered" && !isFinance && (
-                  <div className="flex flex-col gap-2 shrink-0 w-44">
+                  <div className="flex flex-col gap-2 shrink-0 w-full sm:w-44">
                     {isExpressJob && job.status === "waiting" && !data?.checkIn ? (
                       <Button onClick={() => setCheckInOpen(true)}>Complete Check-in</Button>
                     ) : isExpressJob && (["waiting", "on_hold"].includes(job.status) || job.status === "completed" && !invoices.length) ? (
@@ -2402,7 +2416,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                     </div>
                     <div>
                       <p className="text-sm font-semibold text-foreground">Add Parts</p>
-                      <p className="text-xs text-muted-foreground">Custom or manual entry</p>
+                      <p className="text-xs text-muted-foreground">From parts catalog or custom entry</p>
                     </div>
                   </button>
                 </div>
@@ -2418,7 +2432,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                     }} />
                   )}
                   {showAddManualPart && (
-                    <AddManualPartForm jobId={job.id} catalog={isExpressJob} onAdded={() => {
+                    <AddManualPartForm jobId={job.id} catalog onAdded={() => {
                       qc.invalidateQueries({ queryKey: ["job", id] });
                       qc.invalidateQueries({ queryKey: ["job-report"] });
                       setShowAddManualPart(false);
