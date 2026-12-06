@@ -230,6 +230,8 @@ router.all("/email-action", async (req, res) => {
         advance_type: quotationsTable.advance_type, advance_amount: quotationsTable.advance_amount,
         advance_paid: quotationsTable.advance_paid,
         sent_at: quotationsTable.sent_at,
+        subtotal: quotationsTable.subtotal, discount: quotationsTable.discount,
+        tax_amount: quotationsTable.tax_amount, total: quotationsTable.total,
       })
       .from(quotationsTable)
       .where(and(eq(quotationsTable.id, parsed.quotationId), eq(quotationsTable.tenant_id, tenant.id)))
@@ -260,9 +262,19 @@ router.all("/email-action", async (req, res) => {
         "This quotation has changed. Please use the latest quotation sent by the workshop."));
     }
     // Link previews and security scanners must never approve/reject a quotation.
-    if (req.method === "GET") return res.send(quotationApprovalPrompt({
-      shopName: tenant.name ?? "Workshop", reference: existing.ref, action: parsed.action, changes,
-    }));
+    if (req.method === "GET") {
+      const items = await db.select({
+        description: quoteLineItemsTable.description, qty: quoteLineItemsTable.qty,
+        unit_price: quoteLineItemsTable.unit_price, line_total: quoteLineItemsTable.line_total,
+      }).from(quoteLineItemsTable)
+        .where(eq(quoteLineItemsTable.quotation_id, existing.id))
+        .orderBy(quoteLineItemsTable.sort_order, quoteLineItemsTable.id);
+      return res.send(quotationApprovalPrompt({
+        shopName: tenant.name ?? "Workshop", reference: existing.ref, action: parsed.action, changes,
+        items, currency: tenant.currency ?? "AED", subtotal: existing.subtotal,
+        discount: existing.discount, taxAmount: existing.tax_amount, total: existing.total,
+      }));
+    }
     const now = new Date();
 
     if (parsed.action === "approve") {
