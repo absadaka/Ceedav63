@@ -727,7 +727,7 @@ export default function DashboardPage() {
           iconBg:  (data?.kpis.unpaid_invoices_count ?? 0) > 0 ? "bg-red-50" : "bg-muted",
           href: "/invoices",
         };
-        const renderKpi = (kpi: typeof kpiBookings) => (
+        const renderKpi = (kpi: Omit<typeof kpiBookings, "value"> & { value: number | string }) => (
           <Link href={kpi.href} key={kpi.label}>
             <Card className="shadow-none border-border cursor-pointer hover:border-primary/30 hover:shadow-sm transition-all group h-full">
               <CardContent className="p-4">

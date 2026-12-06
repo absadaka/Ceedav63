@@ -299,6 +299,7 @@ function ServiceFlowTracker({
       return () => clearTimeout(t);
     }
     prevIdxRef.current = currentIdx;
+    return undefined;
   }, [currentIdx]);
 
   return (
@@ -1530,9 +1531,9 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   const statusSet    = isInspection ? INSPECTION_STATUSES : isExpressJob ? EXPRESS_JOB_STATUSES : JOB_STATUSES;
   const expressStage = job.status === "on_hold" ? "waiting" : ["invoiced", "paid"].includes(job.status) ? "completed" : job.status;
   const currentLane  = statusSet.find(s => s.key === (isExpressJob ? expressStage : job.status)) ?? JOB_STATUSES.find(s => s.key === job.status);
-  const partsTotal  = parts.reduce((sum, p) => sum + parseFloat(p.line_total), 0);
+  const partsTotal  = parts.reduce((sum: number, p: Part) => sum + parseFloat(p.line_total), 0);
 
-  const runningLog  = timeLogs.find(l => !l.ended_at);
+  const runningLog: TimeLog | undefined = timeLogs.find((l: TimeLog) => !l.ended_at);
 
   const asJobRow: JobRow = {
     id: job.id, ref: job.ref, status: job.status, priority: job.priority,
@@ -2422,7 +2423,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                       </tr>
                     </thead>
                     <tbody>
-                      {parts.map(p => (
+                      {parts.map((p: Part) => (
                         <tr key={p.id} className="border-b border-border last:border-0 hover:bg-muted/20 group/part">
                           <td className="px-4 py-2.5 text-sm font-medium">{p.description}</td>
                           <td className="px-4 py-2.5 text-right">
@@ -2481,7 +2482,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                         </tr>
                       </thead>
                       <tbody>
-                        {parts.map(p => {
+                        {parts.map((p: Part) => {
                           const needsPrice = parseFloat(p.unit_price) === 0;
                           return (
                           <tr key={p.id} className={cn("border-b border-border last:border-0", needsPrice ? "bg-amber-50 dark:bg-amber-950/20" : "")}>
@@ -2733,7 +2734,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   </div>
                   <div className="p-4">
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                      {photos.map(p => (
+                      {photos.map((p: Photo) => (
                         <div key={p.id} className="relative group rounded-lg overflow-hidden border border-border aspect-square bg-muted">
                           <img src={p.url} alt={p.caption ?? "Job photo"} className="w-full h-full object-cover" />
                           <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors" />
