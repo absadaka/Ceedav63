@@ -75,12 +75,13 @@ function JobView({tenant,id}:{tenant:string;id:string}) {
    const expressJob=job.type==="express_job";
    const canEdit=inspection&&!locked&&!readOnly&&(expressJob?data.check_in_complete:inspectionStatus!=="not_started"), back=expressJob?"express-jobs":job.type==="quick_repair"?"express-jobs/history":"jobs";
   return <section className="space-y-5 max-w-5xl">
+    {data.inspection_manual && <p role="status" className="rounded-lg border bg-muted p-4">An Admin or Owner is completing this inspection manually. The inspection is read-only.</p>}
      <Link href={`/${back}?tenant=${encodeURIComponent(tenant)}`} className="text-primary text-sm">Back to {expressJob?"Express":job.type==="quick_repair"?"previous Express history":"Job Cards"}</Link>
     <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="page-title">{job.ref}</h1><span className="rounded-full bg-muted px-4 py-2">{expressJob ? job.status === "delivered" ? "Delivered" : ["completed","invoiced","paid"].includes(job.status) ? "Work Done" : "Checked-in" : finished?"Work Completed":inspectionStatus==="submitted"?"Findings submitted":inspection?"Inspection":"Work Started"}</span></div>
     <article className="rounded-xl border bg-background p-5 space-y-2"><h2 className="font-semibold">{job.client_name}</h2><p>{vehicle(job)}</p><p>{job.customer_concern||"No customer request recorded"}</p>
       {job.scheduled_date&&<p className="text-sm">{job.scheduled_date}</p>}{job.bay&&<p className="text-sm">Bay {job.bay}</p>}</article>
     {locked&&<p role="status" className="rounded-lg border bg-muted p-4">Inspection approved. Only an Admin or Owner can change inspection notes, services or parts.</p>}
-    {readOnly&&<p className="rounded-lg border p-4">{expressJob ? "Read-only Express work history." : "Read-only job history. Your work reports remain available here."}</p>}
+    {readOnly&&!data.inspection_manual&&<p className="rounded-lg border p-4">{expressJob ? "Read-only Express work history." : "Read-only job history. Your work reports remain available here."}</p>}
     {!readOnly&&job.status==="qc"&&locked&&<p role="status" className="rounded-lg border border-primary/30 bg-primary/5 p-4 text-primary">
       {data.work_dispatched ? "Approved work has been sent to you. Press Start the Work when you begin; your timer will start then." : "Waiting for the workshop to send the approved work to you."}
     </p>}

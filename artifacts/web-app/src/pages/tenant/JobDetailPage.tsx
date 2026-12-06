@@ -1,4 +1,5 @@
 import { JobWorkTimer } from "@/components/JobWorkTimer";
+import { InspectionWaiting } from "@/components/InspectionWaiting";
 import { WorkDispatchButton } from "@/components/WorkDispatchButton";
 import { ExpressWorkSummary } from "@/components/ExpressWorkSummary";
 import {
@@ -1305,7 +1306,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
     retry: retryJobDetail,
     retryDelay: attempt => Math.min(750 * 2 ** attempt, 3_000),
     staleTime: 10_000,
-    refetchInterval: 15_000,
+    refetchInterval: query => query.state.data?.job?.type === "service_job" && query.state.data?.job?.status === "on_hold" ? 3_000 : 15_000,
   });
 
   const jobStatus = (data as any)?.job?.status;
@@ -1551,7 +1552,9 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
           inspectionParts = [], inspectionTechNote, inspectionRef,
           techNotes = [], reportNotes = [], invoices = [] } = data as any;
   const isInspection = moduleType === "inspection";
-  const isInspectionStage = isInspection || job.status === "on_hold" || isExpressJob && job.status === "waiting" && !!data.checkIn;
+  const isInspectionStage = isInspection || job.status === "on_hold" || job.type === "service_job" && job.status === "qc" || isExpressJob && job.status === "waiting" && !!data.checkIn;
+  const waitingForInspection = job.type === "service_job" && job.status === "on_hold" && (data as any).inspectionWorkflow !== "manual";
+  const canEditInspectionItems = isInspectionStage && !isFinance && !waitingForInspection;
   const isEstimationStage = job.status === "qc";
   const statusSet    = isInspection ? INSPECTION_STATUSES : isExpressJob ? EXPRESS_JOB_STATUSES : JOB_STATUSES;
   const expressStage = job.status === "on_hold" ? "waiting" : ["invoiced", "paid"].includes(job.status) ? "completed" : job.status;
@@ -1893,7 +1896,8 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                       </span>
                     )}
                   </h2>
-                  <p className="text-sm text-muted-foreground leading-relaxed">{action.desc}</p>
+                  {waitingForInspection ? <InspectionWaiting jobId={job.id} accepted={(data as any).inspectionWorkflow === "in_progress"} />
+                    : <p className="text-sm text-muted-foreground leading-relaxed">{job.type === "service_job" && job.status === "on_hold" ? "Manual inspection enabled. Add the services and parts, then move to Estimation." : action.desc}</p>}
                 </div>
                 {job.status !== "delivered" && !isFinance && (
                   <div className="flex flex-col gap-2 shrink-0 w-44">
@@ -1908,7 +1912,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                       <Button onClick={() => setHandoverOpen(true)}>Deliver the Vehicle</Button>
                     ) : isExpressJob && ["invoiced", "paid"].includes(job.status) ? (
                       <Button onClick={() => setActiveTab("invoices")}>View invoice / payment</Button>
-                    ) : job.status === "on_hold" ? (
+                    ) : waitingForInspection ? null : job.status === "on_hold" ? (
                       <button
                         onClick={() => moveStatus("qc")}
                         disabled={moveStatusMutation.isPending || createQuotationMutation.isPending}
@@ -2369,7 +2373,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
             {/* ── Parts / Diagnosis tab ────────────────────────────────── */}
             <TabsContent value="parts" className="mt-0">
               {isExpressJob && <div id="express-work-items" className="scroll-mt-24" />}
-              {isInspectionStage && !isFinance && (
+              {canEditInspectionItems && (
                 <div className="grid grid-cols-2 gap-3 mb-4">
                   <button
                     onClick={() => { setShowAddPart(true); setShowAddManualPart(false); }}
@@ -2404,7 +2408,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                 </div>
               )}
 
-              {(showAddPart || showAddManualPart) && isInspectionStage && !isFinance && (
+              {(showAddPart || showAddManualPart) && canEditInspectionItems && (
                 <div className="mb-4">
                   {showAddPart && (
                     <AddDiagnosisForm jobId={job.id} onAdded={() => {
@@ -2443,10 +2447,10 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                               min="0.01"
                               step="0.01"
                               defaultValue={String(parseFloat(p.qty))}
-                              readOnly={isFinance}
+                              readOnly={!canEditInspectionItems}
                               className="w-20 text-right text-sm bg-transparent border border-transparent rounded px-2 py-1 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 tabular-nums hover:border-border"
                               onBlur={e => {
-                                if (isFinance) return;
+                                if (!canEditInspectionItems) return;
                                 const val = e.target.value.trim();
                                 if (val === "" || isNaN(Number(val)) || Number(val) <= 0) { e.target.value = String(parseFloat(p.qty)); return; }
                                 if (parseFloat(val) !== parseFloat(p.qty)) {
@@ -2457,7 +2461,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                             />
                           </td>
                           <td className="px-2 py-2.5">
-                            {!isFinance && (
+                            {canEditInspectionItems && (
                             <button onClick={() => removePartMutation.mutate(p.id)}
                               className="opacity-0 group-hover/part:opacity-100 transition-opacity text-muted-foreground hover:text-red-500 p-1">
                               <Trash2 className="w-3.5 h-3.5" />

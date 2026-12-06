@@ -1185,6 +1185,26 @@ export const UpdateJobDetailsBody = zod.object({
 export const UpdateJobDetailsResponse = zod.unknown()
 
 
+export const OverrideJobInspectionParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const OverrideJobInspectionQueryParams = zod.object({
+  "tenant": zod.coerce.string()
+})
+
+export const overrideJobInspectionBodyReasonMax = 2000;
+
+
+
+export const OverrideJobInspectionBody = zod.object({
+  "confirmed": zod.literal(true),
+  "reason": zod.string().min(1).max(overrideJobInspectionBodyReasonMax)
+})
+
+export const OverrideJobInspectionResponse = zod.record(zod.string(), zod.unknown())
+
+
 /**
  * Sends the currently approved Job Card work to its assigned technician without starting work or its timer. Repeated handoffs are idempotent.
  */

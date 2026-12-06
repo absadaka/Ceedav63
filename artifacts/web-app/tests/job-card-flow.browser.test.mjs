@@ -19,6 +19,9 @@ async function fixturePage(browser, state) {
     const job = { id: JOB, ref: "JC-FIXTURE", type: "service_job", status: state.jobStatus ?? "new", priority: "normal",
       client_name: "Fictional Customer", technician_id: state.technician ?? null, bay: state.bay ?? null, vin: "VIN", mileage_in: "100" };
     if (sessionStorage.getItem("fixture_work_started")) job.status = "in_progress";
+    if (sessionStorage.getItem("fixture_inspection_manual")) state.inspectionWorkflow = "manual";
+    window.__acceptInspection = () => { state.inspectionWorkflow = "in_progress"; };
+    window.__submitInspection = () => { job.status = "qc"; state.inspectionWorkflow = "submitted"; };
     window.__startTechnicianWork = () => {
       job.status = "in_progress";
       sessionStorage.setItem("fixture_work_started", new Date().toISOString());
@@ -26,7 +29,13 @@ async function fixturePage(browser, state) {
     window.fetch = async (input, init) => {
       const url = new URL(typeof input === "string" ? input : input.url, location.origin);
       let result = { data: [], rows: [], items: [], total: 0, unread: 0 };
-      if (url.pathname === `/api/jobs/${JOB}/dispatch-work` && init?.method === "POST") {
+      if (url.pathname === `/api/jobs/${JOB}/inspection/override` && init?.method === "POST") {
+        window.__inspectionOverrideRequests = [...(window.__inspectionOverrideRequests ?? []), JSON.parse(init.body)];
+        if (window.__overrideFailure) return new Response(JSON.stringify({ error: "Inspection has already changed" }), { status: 409, headers: { "Content-Type": "application/json" } });
+        sessionStorage.setItem("fixture_inspection_manual", "true");
+        state.inspectionWorkflow = "manual";
+        result = { job };
+      } else if (url.pathname === `/api/jobs/${JOB}/dispatch-work` && init?.method === "POST") {
         sessionStorage.setItem("fixture_dispatched", "true");
         result = { workDispatch: { sent_at: new Date().toISOString(), sent_by: "owner" } };
       } else if (url.pathname === `/api/jobs/${JOB}/status` && init?.method === "POST") {
@@ -62,7 +71,7 @@ async function fixturePage(browser, state) {
         // Hold background refresh to reproduce the original 50-second detail delay.
         if (window.__slowEstimationDetail) await new Promise(resolve => setTimeout(resolve, 50_000));
         result = {
-        job, parts: [], photos: [], statusHistory: [], assignments: [],
+        job, parts: [], photos: [], statusHistory: [], assignments: [], inspectionWorkflow: state.inspectionWorkflow ?? (job.status === "qc" ? "submitted" : "awaiting_acceptance"),
         timeLogs: sessionStorage.getItem("fixture_work_started") ? [{ id: "work-log", started_at: sessionStorage.getItem("fixture_work_started"), ended_at: null, notes: "Work started — automatic time log" }] : [],
         workDispatch: sessionStorage.getItem("fixture_dispatched") ? { sent_at: "2026-12-03T00:00:00Z" } : null, totalMinutes: 0,
         quotation: state.quotation ?? null, invoices: [], techNotes: state.jobStatus === "on_hold" ? [{ id: "finding", note: "Inspect brakes", type: "note" }] : [],
@@ -76,11 +85,71 @@ async function fixturePage(browser, state) {
 }
 const text = page => page.evaluate(() => document.body.innerText);
 
+test("inspection waits for acceptance and completion, then reveals items without a reload", { timeout: 45_000 }, async () => {
+  const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium", headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const { page, errors } = await fixturePage(browser, { jobStatus: "on_hold", technician: "technician", bay: "Bay 1" });
+    await page.goto(`http://localhost:80/jobs/${JOB}?tenant=demo-workshop`, { waitUntil: "networkidle0" });
+    await page.waitForSelector('[data-testid="inspection-waiting"]');
+    assert.match(await text(page), /Waiting for technician to accept the job/);
+    const inspection = await page.waitForSelector("xpath/.//*[@role='tab' and normalize-space(.)='Inspection']");
+    await inspection.click();
+    assert.doesNotMatch(await text(page), /Add Service|Add Parts|Move to Estimation/);
+    assert.equal(await page.$$eval('[data-testid="inspection-waiting"] .motion-safe\\:animate-bounce', elements => elements.length), 3);
+    await page.evaluate(() => window.__acceptInspection());
+    await page.waitForFunction(() => document.body.innerText.includes("Waiting for technician to complete inspection"), { timeout: 8_000 });
+    assert.doesNotMatch(await text(page), /Add Service|Add Parts|Move to Estimation/);
+    if (process.env.INSPECTION_SCREENSHOT_DIR) {
+      const { mkdir } = await import("node:fs/promises");
+      await mkdir(process.env.INSPECTION_SCREENSHOT_DIR, { recursive: true });
+      await page.screenshot({ path: `${process.env.INSPECTION_SCREENSHOT_DIR}/waiting.png`, fullPage: true });
+    }
+    await page.evaluate(() => window.__submitInspection());
+    await page.waitForFunction(() => document.body.innerText.includes("Add Service") && document.body.innerText.includes("Add Parts"), { timeout: 8_000 });
+    assert.doesNotMatch(await text(page), /Waiting for technician to/);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("admin can force inspection with a reason; failures stay locked and success survives reload", { timeout: 45_000 }, async () => {
+  const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium", headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const { page, errors } = await fixturePage(browser, { jobStatus: "on_hold", technician: "technician", bay: "Bay 1" });
+    await page.goto(`http://localhost:80/jobs/${JOB}?tenant=demo-workshop`, { waitUntil: "networkidle0" });
+    const force = await page.waitForSelector("xpath/.//button[normalize-space(.)='Force Inspection']");
+    await force.click();
+    const confirm = await page.waitForSelector("xpath/.//button[normalize-space(.)='Confirm Force Inspection']");
+    assert.equal(await confirm.evaluate(button => button.disabled), true);
+    await page.type("#inspection-override-reason", "Technician unavailable");
+    await page.evaluate(() => { window.__overrideFailure = true; });
+    await confirm.click();
+    await page.waitForFunction(() => document.body.innerText.includes("Inspection has already changed"));
+    assert.ok(await page.$("#inspection-override-reason"), "Failure preserves the confirmation dialog");
+    await page.evaluate(() => { window.__overrideFailure = false; });
+    await confirm.click();
+    await page.waitForFunction(() => document.body.innerText.includes("Manual inspection enabled"));
+    assert.deepEqual(await page.evaluate(() => window.__inspectionOverrideRequests.at(-1)), { confirmed: true, reason: "Technician unavailable" });
+    await page.reload({ waitUntil: "networkidle0" });
+    await page.waitForFunction(() => document.body.innerText.includes("Manual inspection enabled"));
+    const inspection = await page.waitForSelector("xpath/.//*[@role='tab' and normalize-space(.)='Inspection']");
+    await inspection.click();
+    assert.match(await text(page), /Add Service/);
+    assert.match(await text(page), /Add Parts/);
+    assert.match(await text(page), /Move to Estimation/);
+    if (process.env.INSPECTION_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.INSPECTION_SCREENSHOT_DIR}/manual.png`, fullPage: true });
+    assert.deepEqual(errors, []);
+    const staff = await fixturePage(browser, { jobStatus: "on_hold", technician: "technician", bay: "Bay 1", sessionRole: "service_advisor" });
+    await staff.page.goto(`http://localhost:80/jobs/${JOB}?tenant=demo-workshop`, { waitUntil: "networkidle0" });
+    await staff.page.waitForSelector('[data-testid="inspection-waiting"]');
+    assert.doesNotMatch(await text(staff.page), /Force Inspection/);
+  } finally { await browser.close(); }
+});
+
 test("Move to Estimation shows Send without reload or waiting for the slow detail refresh", { timeout: 45_000 }, async () => {
   const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium",
     headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
   try {
-    const { page, errors } = await fixturePage(browser, { jobStatus: "on_hold", technician: "technician", bay: "Bay 1" });
+    const { page, errors } = await fixturePage(browser, { jobStatus: "on_hold", technician: "technician", bay: "Bay 1", inspectionWorkflow: "manual" });
     await page.goto(`http://localhost:80/jobs/${JOB}?tenant=demo-workshop`, { waitUntil: "networkidle0" });
     const move = await page.waitForSelector("xpath/.//button[normalize-space(.)='Move to Estimation']");
     const start = Date.now();
@@ -219,7 +288,7 @@ test("Job Card flow: confirmed booking opens its Job Card for intake, technician
     await page.waitForSelector('[data-testid="status-share-blocked"]');
     assert.equal(await page.$eval('[data-testid="status-share-blocked"]', el => el.textContent), "Report must be approved before sharing.");
     assert.equal(await page.$('[data-testid="button-share-email"]'), null);
-    assert.ok(await page.$("xpath/.//button[contains(., 'Create Invoice')]"), "Invoice still available at Work Done");
+    assert.ok(await page.$('[data-testid="button-approve-report-first"]'), "Unapproved reports retain the existing invoice approval gate");
     assert.deepEqual(errors, []); await page.close();
   } finally { await browser.close(); }
 });
