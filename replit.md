@@ -345,7 +345,7 @@ pnpm --filter @workspace/db run studio     # Open Drizzle Studio
   - `POST /storage/uploads/request-url` → returns `{ uploadURL, objectPath }`
   - `PUT <uploadURL>` → upload bytes directly to GCS
   - `GET /storage/objects/<path>` → serve uploaded object
-- Technician helper: `uploadAsset(uri, contentType)` and `mediaServingUrl(objectPath)` in `artifacts/technician/lib/api.ts`.
+- The separate Expo technician mobile app has been removed. Keep the technician web portal and shared technician API; do not recreate the mobile app unless requested.
 - Used by: inspection notes (`job_notes.media` jsonb column — `Array<{url, kind:'image'|'video'}>`).
 - NOTE: storage routes are currently unauthenticated, matching the rest of the API surface (which trusts the `tenant` query param). Tighten when global auth is introduced.
 
