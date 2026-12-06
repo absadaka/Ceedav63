@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useMemo, useEffect } from "react";
+import { useState, useRef, useCallback, useMemo, useEffect, useContext } from "react";
 import { Link } from "wouter";
 import { authService } from "@/lib/auth";
 import {
@@ -13,6 +13,8 @@ import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { trackEvent, identifyUser } from "@/lib/analytics";
+import { SIGNUP_STEP_NAMES } from "@/lib/signupAbandonment";
+import { SignupExitContext, useSignupAbandonment } from "@/hooks/useSignupAbandonment";
 import WorkshopLogoPicker from "@/components/branding/WorkshopLogoPicker";
 import { uploadWorkshopLogo } from "@/lib/uploadWorkshopLogo";
 import { WORKSHOP_CATEGORIES, type ShopCategoryKey } from "@workspace/api-zod/workshop-categories";
@@ -234,6 +236,7 @@ function WizardTopBar({
   /** Explains why the submit button is disabled. */
   disabledHint?: string;
 }) {
+  const signupExit = useContext(SignupExitContext);
   return (
     <div className="fixed top-0 left-0 right-0 z-20 bg-white">
       <ProgressBars current={step} />
@@ -256,6 +259,7 @@ function WizardTopBar({
             type="button"
             onClick={() => {
               if (window.confirm("Cancel setup and return to the website? Your progress will be lost.")) {
+                signupExit.cancel();
                 window.location.href = "/";
               }
             }}
@@ -362,6 +366,7 @@ function Step1Account({
   email: string; setEmail: (v: string) => void;
   password: string; setPassword: (v: string) => void;
 }) {
+  const signupExit = useContext(SignupExitContext);
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
   const [emailError, setEmailError] = useState("");
@@ -408,7 +413,11 @@ function Step1Account({
         <button
           type="button"
           className="w-full h-12 rounded-xl border border-gray-200 flex items-center justify-center gap-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors"
-          onClick={() => { trackEvent("signup_google_clicked"); window.location.href = "/api/auth/google?mode=register"; }}
+          onClick={() => {
+            trackEvent("signup_google_clicked");
+            signupExit.redirectToOAuth();
+            window.location.href = "/api/auth/google?mode=register";
+          }}
         >
           <GoogleIcon /> Continue with Google
         </button>
@@ -940,6 +949,7 @@ function SuccessScreen({ slug, shopName }: { slug: string; shopName: string }) {
 
 export default function RegisterPage() {
   const [step, setStep]           = useState(1);
+  const abandonment = useSignupAbandonment(step);
   const [success, setSuccess]     = useState(false);
   const [resultSlug, setResultSlug] = useState("");
 
@@ -954,11 +964,10 @@ export default function RegisterPage() {
     });
   }, []);
 
-  const STEP_NAMES = ["account", "shop_type", "business", "team_size", "locale", "services", "launch"];
   const trackStepCompleted = (completedStep: number) =>
     trackEvent("signup_step_completed", {
       step: completedStep,
-      step_name: STEP_NAMES[completedStep - 1],
+      step_name: SIGNUP_STEP_NAMES[completedStep - 1],
     });
 
   /* Prefill from Google OAuth (signup via "Continue with Google") */
@@ -1031,6 +1040,7 @@ export default function RegisterPage() {
         if (!res.ok) throw new Error(response.error ?? "Could not create your workshop.");
         if (typeof response.slug !== "string") throw new Error("The server did not return your workshop details.");
         data = { slug: response.slug, redirectTo: response.redirectTo };
+        abandonment.complete();
         setCreatedShop(data);
 
         /* Conversion! Identify the new user and record the launch */
@@ -1071,6 +1081,10 @@ export default function RegisterPage() {
   const maxW = step === 2 ? "max-w-2xl" : "max-w-sm";
 
   return (
+    <SignupExitContext.Provider value={{
+      cancel: () => abandonment.abandon("cancel"),
+      redirectToOAuth: () => abandonment.redirectToOAuth(),
+    }}>
     <div className="min-h-screen bg-white">
       <h1 className="sr-only">Create your CEEDA account</h1>
       {/* Step content — padded top to clear fixed bar */}
@@ -1137,5 +1151,6 @@ export default function RegisterPage() {
         </p>
       </div>
     </div>
+    </SignupExitContext.Provider>
   );
 }
