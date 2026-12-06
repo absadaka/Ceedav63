@@ -17,6 +17,7 @@ import { parseCheckIn } from "../lib/jobCheckIn.js";
 import { ensureInspectionQuotation } from "../services/jobQuotation.js";
 import { retryOnSeqConflict } from "../lib/seqInsert.js";
 import { hasManualInspection } from "../lib/inspectionWorkflow.js";
+import { latestInspectionSummary, saveInspectionSummary } from "../services/inspectionSummary.js";
 
 const router = Router();
 const idSchema = z.string().uuid();
@@ -106,7 +107,9 @@ router.get("/jobs/:id", async (req: AuthRequest,res) => {
   const [intake]=job.type==="express_job" ? await db.select({note:jobNotesTable.note}).from(jobNotesTable).where(and(
     eq(jobNotesTable.job_id,id),eq(jobNotesTable.tenant_id,tenantId),eq(jobNotesTable.type,"check_in"))).limit(1) : [];
   const manualInspection = job.type === "service_job" && job.status === "on_hold" && await hasManualInspection(db, { id, tenant_id: tenantId });
+  const inspectionSummary = await latestInspectionSummary(db, { id, tenant_id: tenantId });
   res.json({job:{...selectFields(job,SAFE_JOB_FIELDS),technician_stage:technicianStage(job.status)},inspection_manual: manualInspection,read_only:!active||job.type==="quick_repair"||manualInspection,
+    inspectionSummary,
     check_in_complete:!!parseCheckIn(intake?.note),
     work_dispatched: !!workDispatch,
     inspection_locked:quote?.status==="approved" || !!quote?.approved_at,
@@ -237,6 +240,7 @@ router.post("/jobs/:id/inspection/submit",async(req:AuthRequest,res)=>{
     if(!total) fail("Add the services and parts the vehicle needs before submitting.",400);
     const now=new Date();
     const closed=await closeTimeLog(tx,log,now);
+    await saveInspectionSummary(tx, job, input.findings, req.user!.id);
     await tx.insert(jobNotesTable).values({job_id:id,tenant_id:tenantId,type:"technician",note:`Inspection findings: ${input.findings}\nEstimated time to complete: ${input.estimated_hours} h`,created_by:req.user!.id,created_at:now});
     const [updated]=await tx.update(jobsTable).set({status:"qc",updated_at:now,updated_by:req.user!.id}).where(eq(jobsTable.id,id)).returning();
     await tx.insert(jobStatusHistoryTable).values({job_id:id,tenant_id:tenantId,from_status:job.status,to_status:"qc",

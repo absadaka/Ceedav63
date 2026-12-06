@@ -1,5 +1,6 @@
 import { JobWorkTimer } from "@/components/JobWorkTimer";
 import { InspectionProgress, InspectionWaiting } from "@/components/InspectionWaiting";
+import { InspectionSummary } from "@/components/InspectionSummary";
 import { WorkDispatchButton } from "@/components/WorkDispatchButton";
 import { ExpressWorkSummary } from "@/components/ExpressWorkSummary";
 import {
@@ -2581,6 +2582,10 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                 </div>
               )}
 
+              {job.type === "service_job" && <InspectionSummary key={job.id} jobId={job.id} tenant={TENANT}
+                saved={(data as any).inspectionSummary ?? null} quotationId={job.quotation_id}
+                editable={["owner", "admin"].includes(getSession()?.role ?? "") && canEditInspectionItems &&
+                  (!quotation || quotation.status === "draft" && !quotation.approved_at)} />}
               {isExpressJob && !!data.checkIn && (
                 <ExpressWorkSummary jobId={job.id} tenant={TENANT} saved={data.workSummary ?? null} hasItems={parts.length > 0} onDraftChange={trackExpressSummaryDraft}
                   editable={!isFinance && ["waiting", "on_hold", "completed"].includes(job.status) && !invoices.length} />

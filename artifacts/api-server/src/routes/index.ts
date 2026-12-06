@@ -18,6 +18,7 @@ import supportRouter     from "./support";
 import billingRouter     from "./billing";
 import technicianRouter from "./technician.js";
 import completionReportsRouter from "./completionReports.js";
+import inspectionSummaryRouter from "./inspectionSummary.js";
 import deliveryFeedbackAlertsRouter from "./deliveryFeedbackAlerts.js";
 import { expressHistoryReadOnly } from "../middleware/expressHistory.js";
 
@@ -28,6 +29,7 @@ router.use(expressHistoryReadOnly);
 router.use(workshopCategoriesRouter);
 router.use(customerSatisfactionRouter);
 router.use("/job-reports", completionReportsRouter);
+router.use(inspectionSummaryRouter);
 router.use((req: any, res, next) => {
   if (req.user?.role !== "technician") { next(); return; }
   // Auth and personal account routes keep their own per-user session guards.

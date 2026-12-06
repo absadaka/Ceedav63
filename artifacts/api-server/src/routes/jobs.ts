@@ -582,6 +582,7 @@ router.get("/:id", async (req, res) => {
       })(),
       comebackLinks: notes.filter(note => note.type === "comeback_link").map(note => parseComebackLink(note.note)).filter(Boolean),
       workSummary: notes.find(note => note.type === "work_summary")?.note ?? null,
+      inspectionSummary: notes.find(note => note.type === "inspection_summary")?.note ?? null,
       techNotes: normalizedNotes.filter(note => !["report", "check_in", "quotation_revision", "comeback_link", "delivery_handover", "delivery_feedback", "delivery_feedback_alert", "delivery_feedback_alert_read", "work_summary"].includes(note.type)),
       reportNotes: normalizedNotes.filter(note => note.type === "report"),
       invoices,
