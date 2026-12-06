@@ -29,7 +29,15 @@ async function fixturePage(browser, state) {
     window.fetch = async (input, init) => {
       const url = new URL(typeof input === "string" ? input : input.url, location.origin);
       let result = { data: [], rows: [], items: [], total: 0, unread: 0 };
-      if (url.pathname === `/api/jobs/${JOB}/inspection/override` && init?.method === "POST") {
+      if (url.pathname === "/api/settings/catalog") {
+        result = { items: state.catalog ?? [] };
+      } else if (url.pathname === `/api/jobs/${JOB}/parts` && init?.method === "POST") {
+        const body = JSON.parse(init.body);
+        window.__partRequests = [...(window.__partRequests ?? []), body];
+        const part = { ...body, id: `part-${window.__partRequests.length}`, total: String(Number(body.qty) * Number(body.unit_price)) };
+        state.parts = [...(state.parts ?? []), part];
+        result = { part };
+      } else if (url.pathname === `/api/jobs/${JOB}/inspection/override` && init?.method === "POST") {
         window.__inspectionOverrideRequests = [...(window.__inspectionOverrideRequests ?? []), JSON.parse(init.body)];
         if (window.__overrideFailure) return new Response(JSON.stringify({ error: "Inspection has already changed" }), { status: 409, headers: { "Content-Type": "application/json" } });
         sessionStorage.setItem("fixture_inspection_manual", "true");
@@ -71,7 +79,7 @@ async function fixturePage(browser, state) {
         // Hold background refresh to reproduce the original 50-second detail delay.
         if (window.__slowEstimationDetail) await new Promise(resolve => setTimeout(resolve, 50_000));
         result = {
-        job, parts: [], photos: [], statusHistory: [], assignments: [], inspectionWorkflow: state.inspectionWorkflow ?? (job.status === "qc" ? "submitted" : "awaiting_acceptance"),
+        job, parts: state.parts ?? [], photos: [], statusHistory: [], assignments: [], inspectionWorkflow: state.inspectionWorkflow ?? (job.status === "qc" ? "submitted" : "awaiting_acceptance"),
         timeLogs: sessionStorage.getItem("fixture_work_started") ? [{ id: "work-log", started_at: sessionStorage.getItem("fixture_work_started"), ended_at: null, notes: "Work started — automatic time log" }] : [],
         workDispatch: sessionStorage.getItem("fixture_dispatched") ? { sent_at: "2026-12-03T00:00:00Z" } : null, totalMinutes: 0,
         quotation: state.quotation ?? null, invoices: [], techNotes: state.jobStatus === "on_hold" ? [{ id: "finding", note: "Inspect brakes", type: "note" }] : [],
@@ -85,6 +93,60 @@ async function fixturePage(browser, state) {
 }
 const text = page => page.evaluate(() => document.body.innerText);
 
+test("admin inspection parts dropdown searches active parts and consumables and saves catalog or custom items", { timeout: 45_000 }, async () => {
+  const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium", headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const { page, errors } = await fixturePage(browser, {
+      jobStatus: "on_hold", technician: "technician", bay: "Bay 1", inspectionWorkflow: "manual", sessionRole: "admin",
+      catalog: [
+        { id: "filter", name: "Engine Air Filter", sku: "AF-123", type: "part", unit_price: "75.50", is_active: true },
+        { id: "cleaner", name: "Brake Cleaner", sku: "BC-1", type: "consumable", unit_price: "15", is_active: true },
+        { id: "labour", name: "Labour Only", type: "labour", unit_price: "100", is_active: true },
+        { id: "inactive", name: "Inactive Filter", type: "part", unit_price: "20", is_active: false },
+      ],
+    });
+    await page.goto(`http://localhost:80/jobs/${JOB}?tenant=demo-workshop`, { waitUntil: "networkidle0" });
+    await (await page.waitForSelector("xpath/.//*[@role='tab' and normalize-space(.)='Inspection']")).click();
+    const openParts = async () => {
+      await (await page.waitForSelector("xpath/.//button[.//p[normalize-space(.)='Add Parts']]")).click();
+      await page.click('[data-testid="input-part-description"]');
+    };
+    await openParts();
+    await page.waitForSelector("xpath/.//button[.//span[normalize-space(.)='Engine Air Filter']]");
+    assert.ok(await page.$("xpath/.//button[.//span[normalize-space(.)='Brake Cleaner']]"));
+    assert.equal(await page.$("xpath/.//button[.//span[normalize-space(.)='Labour Only']]"), null);
+    assert.equal(await page.$("xpath/.//button[.//span[normalize-space(.)='Inactive Filter']]"), null);
+    await page.type('[data-testid="input-part-description"]', "AF-123");
+    if (process.env.INSPECTION_SCREENSHOT_DIR) {
+      const { mkdir } = await import("node:fs/promises");
+      await mkdir(process.env.INSPECTION_SCREENSHOT_DIR, { recursive: true });
+      await page.waitForSelector("xpath/.//button[.//span[normalize-space(.)='Engine Air Filter']]");
+      await page.screenshot({ path: `${process.env.INSPECTION_SCREENSHOT_DIR}/parts-dropdown.png`, fullPage: true });
+    }
+    await (await page.waitForSelector("xpath/.//button[.//span[normalize-space(.)='Engine Air Filter']]")).click();
+    assert.equal(await page.$eval('[data-testid="input-part-description"]', el => el.value), "Engine Air Filter");
+    assert.ok(await page.$('input[value="75.50"]'));
+    await (await page.waitForSelector("xpath/.//button[normalize-space(.)='Add part']")).click();
+    await page.waitForFunction(() => window.__partRequests?.length === 1);
+    assert.deepEqual(await page.evaluate(() => window.__partRequests[0]), {
+      description: "Engine Air Filter", qty: "1", unit_price: "75.50", part_number: "AF-123", catalog_item_id: "filter",
+    });
+    await page.waitForFunction(() => !document.querySelector('[data-testid="input-part-description"]'));
+    await openParts();
+    await page.type('[data-testid="input-part-description"]', "Custom gasket");
+    await page.waitForFunction(() => document.body.innerText.includes("No catalog items match"));
+    await page.keyboard.press("Escape");
+    const price = await page.waitForSelector('input[type="number"][placeholder="0.00"]');
+    await price.type("25");
+    await (await page.waitForSelector("xpath/.//button[normalize-space(.)='Add part']")).click();
+    await page.waitForFunction(() => window.__partRequests?.length === 2);
+    assert.deepEqual(await page.evaluate(() => window.__partRequests[1]), {
+      description: "Custom gasket", qty: "1", unit_price: "25", part_number: "",
+    });
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 test("inspection waits for acceptance and completion, then reveals items without a reload", { timeout: 45_000 }, async () => {
   const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium", headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
   try {
@@ -92,12 +154,19 @@ test("inspection waits for acceptance and completion, then reveals items without
     await page.goto(`http://localhost:80/jobs/${JOB}?tenant=demo-workshop`, { waitUntil: "networkidle0" });
     await page.waitForSelector('[data-testid="inspection-waiting"]');
     assert.match(await text(page), /Waiting for technician to accept the job/);
+    assert.equal(await page.$eval('[data-testid="inspection-step-1"]', el => el.dataset.state), "current");
+    assert.equal(await page.$eval('[data-testid="inspection-step-2"]', el => el.dataset.state), "pending");
     const inspection = await page.waitForSelector("xpath/.//*[@role='tab' and normalize-space(.)='Inspection']");
     await inspection.click();
     assert.doesNotMatch(await text(page), /Add Service|Add Parts|Move to Estimation/);
     assert.equal(await page.$$eval('[data-testid="inspection-waiting"] .motion-safe\\:animate-bounce', elements => elements.length), 3);
     await page.evaluate(() => window.__acceptInspection());
     await page.waitForFunction(() => document.body.innerText.includes("Waiting for technician to complete inspection"), { timeout: 8_000 });
+    assert.equal(await page.$eval('[data-testid="inspection-step-1"]', el => el.dataset.state), "complete");
+    assert.equal(await page.$eval('[data-testid="inspection-step-2"]', el => el.dataset.state), "current");
+    await page.setViewport({ width: 390, height: 844 });
+    assert.equal(await page.$eval('[data-testid="inspection-waiting"]', el => el.scrollWidth <= el.clientWidth), true);
+    await page.setViewport({ width: 1360, height: 950 });
     assert.doesNotMatch(await text(page), /Add Service|Add Parts|Move to Estimation/);
     if (process.env.INSPECTION_SCREENSHOT_DIR) {
       const { mkdir } = await import("node:fs/promises");
@@ -107,6 +176,8 @@ test("inspection waits for acceptance and completion, then reveals items without
     await page.evaluate(() => window.__submitInspection());
     await page.waitForFunction(() => document.body.innerText.includes("Add Service") && document.body.innerText.includes("Add Parts"), { timeout: 8_000 });
     assert.doesNotMatch(await text(page), /Waiting for technician to/);
+    assert.equal(await page.$eval('[data-testid="inspection-step-1"]', el => el.dataset.state), "complete");
+    assert.equal(await page.$eval('[data-testid="inspection-step-2"]', el => el.dataset.state), "complete");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
