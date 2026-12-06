@@ -627,6 +627,22 @@ export function quotationEmailHtml(opts: {
   advanceType?: string;
   advanceAmount?: string;
 }): string {
+  // Inspection summaries are stored after this heading in quotation notes.
+  const notes = opts.notes?.replace(/\r\n?/g, "\n").trim() ?? "";
+  const inspectionHeading = /^Inspection summary:[ \t]*\n/im.exec(notes);
+  const inspectionSummary = inspectionHeading
+    ? notes.slice(inspectionHeading.index + inspectionHeading[0].length).trim()
+    : "";
+  const otherNotes = inspectionSummary && inspectionHeading
+    ? notes.slice(0, inspectionHeading.index).trim()
+    : notes;
+  const inspectionBox = inspectionSummary ? `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;">
+      <tr><td style="padding:20px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;">
+        <h3 style="margin:0 0 10px;font-size:18px;font-weight:700;font-style:normal;color:#1e3a8a;">Inspection Summary</h3>
+        <p style="margin:0;font-size:16px;line-height:1.6;font-weight:400;font-style:normal;color:#27272a;overflow-wrap:anywhere;">${escapeReportHtml(inspectionSummary).replace(/\n/g, "<br />")}</p>
+      </td></tr>
+    </table>` : "";
   const actionButtons = (opts.approveUrl && opts.rejectUrl) ? `
     <table width="100%" cellpadding="0" cellspacing="0" style="margin:24px 0 8px;">
       <tr>
@@ -673,6 +689,7 @@ export function quotationEmailHtml(opts: {
         </td>
       </tr>
     </table>
+    ${inspectionBox}
     ${opts.lineItems?.length ? `<h3 style="margin:0 0 12px;font-size:15px;color:#0a0a0a;">Items</h3>` : ""}
     ${renderLineItemsTable(opts.lineItems ?? [], opts.currency)}
     <table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;">
@@ -682,7 +699,7 @@ export function quotationEmailHtml(opts: {
         </table>
       </td></tr>
     </table>
-    ${opts.notes ? `<p style="margin:0 0 16px;font-size:13px;color:#71717a;font-style:italic;">Note: ${opts.notes}</p>` : ""}
+    ${otherNotes ? `<p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#3f3f46;font-style:normal;">Note: ${escapeReportHtml(otherNotes).replace(/\n/g, "<br />")}</p>` : ""}
     ${opts.advanceType && opts.advanceType !== "none" && opts.advanceAmount ? `
     <table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;">
       <tr>

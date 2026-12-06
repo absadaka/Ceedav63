@@ -182,3 +182,17 @@ mtime_ms = 1796559036856
 storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:e0b9571e-a75a-4104-92f5-081307545847/7599363d-40a3-4896-9f2d-19956c5a9064/184e26ee-3b2d-42bf-8220-65ae22499512"
 storage_version_token = "1796559418259362"
 content_type = "image/png"
+
+[[outputs]]
+id = "v9lMETmnxdHbG8YKbRmnB"
+uri = "file://generated-artifacts/quotation-email-preview.png"
+type = "image"
+title = "Updated estimation email"
+description = "Sample email showing the larger, non-italic Inspection Summary box."
+logical_id = "dfda2ba1-1a84-4d7e-90b7-d5bf665c73f6"
+content_hash = "sha256:2c9ae9ecdedb388f20c07778004d22f1c7858e6778f26386d8d1c29fc92a2629"
+size = 45617
+mtime_ms = 1796565174268
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:e0b9571e-a75a-4104-92f5-081307545847/dfda2ba1-1a84-4d7e-90b7-d5bf665c73f6/e0a5869f-7458-4515-b6a1-f0a2941a4fb8"
+storage_version_token = "1796565200121343"
+content_type = "image/png"
