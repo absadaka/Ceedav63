@@ -14,6 +14,6 @@ export interface WorkshopSignupInput {
   owner: WorkshopSignupInputOwner;
   shop: WorkshopSignupInputShop;
   locale?: WorkshopSignupInputLocale;
-  plan: string;
+  plan?: string;
   services?: WorkshopSignupService[];
 }

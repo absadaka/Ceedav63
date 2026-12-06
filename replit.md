@@ -248,16 +248,17 @@ pnpm --filter @workspace/db run studio     # Open Drizzle Studio
 ```json
 {
   "owner": { "name": "...", "email": "...", "password": "..." },
-  "shop": { "name": "...", "categories": ["auto_mechanical", "ev_hybrid_specialists"], "phone": "...", "address": "...", "country": "AE", "technicians": 3, "workers": 6 },
+  "shop": { "name": "...", "categories": ["auto_mechanical", "ev_hybrid_specialists"], "phone": "...", "address": "...", "country": "AE", "team_size": "2_5" },
   "locale": { "currency": "AED", "timezone": "Asia/Dubai", "locale": "en" },
-  "services": [{ "name": "...", "type": "labour", "unit_price": "150.00", "duration_min": 45 }],
-  "plan": "professional"
+  "services": [{ "name": "...", "type": "labour", "unit_price": "150.00", "duration_min": 45 }]
 }
 ```
 
 **Returns**: `{ success: true, slug: "shop-name", tenantId: "uuid", userId: "uuid", redirectTo: "/dashboard" }`
 
-**Operations**: validates categories → hashes password → transactionally creates tenant, category relationships, owner and catalog items → sends verification after commit. Legacy single `shop.type` values remain accepted for older clients. Plan keys come from `plan_catalog`, not a hard-coded list.
+**Operations**: validates categories and optional team-size range → selects an active paid catalog plan for the trial (preferring unlimited, never a hard-coded key) → hashes password → transactionally creates tenant, category relationships, owner, signup metadata and catalog items → sends verification after commit. Legacy single `shop.type` and optional `plan` remain accepted for older clients.
+
+**Signup and trial access**: Seven steps: Account, Shop type, Business, Team size, Locale, Services, Launch. Team-size choices are `independent`, `2_5`, `6_10`, `11_20`, `20_plus`; the range is saved in signup audit metadata, not converted into exact headcounts. Launch keeps logo editing and Terms but shows no subscription choices or prices. New workshops receive seven days; existing trial deadlines are untouched. After expiry, reads stay available while writes require paid activation (Billing/Support remain usable). `GET /billing/access` exposes only access status to every authenticated workshop role. The tenant-only popup reuses the public pricing component; owners choose a plan through Billing, staff ask their owner.
 
 ### Workshop category context
 

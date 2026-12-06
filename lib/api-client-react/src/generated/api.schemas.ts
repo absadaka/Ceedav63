@@ -629,9 +629,25 @@ export type WorkshopSignupInputOwner = {
   password: string;
 };
 
+/**
+ * Selected team-size range, saved as signup metadata without inventing an exact headcount
+ */
+export type WorkshopSignupInputShopTeamSize = typeof WorkshopSignupInputShopTeamSize[keyof typeof WorkshopSignupInputShopTeamSize];
+
+
+export const WorkshopSignupInputShopTeamSize = {
+  independent: 'independent',
+  '2_5': '2_5',
+  '6_10': '6_10',
+  '11_20': '11_20',
+  '20_plus': '20_plus',
+} as const;
+
 export type WorkshopSignupInputShop = {
   /** @minLength 1 */
   name: string;
+  /** Selected team-size range, saved as signup metadata without inventing an exact headcount */
+  team_size?: WorkshopSignupInputShopTeamSize;
   /**
      * @minItems 1
      * @maxItems 9
@@ -677,7 +693,7 @@ export interface WorkshopSignupInput {
   owner: WorkshopSignupInputOwner;
   shop: WorkshopSignupInputShop;
   locale?: WorkshopSignupInputLocale;
-  plan: string;
+  plan?: string;
   services?: WorkshopSignupService[];
 }
 
@@ -734,6 +750,13 @@ export interface DeliveryFeedbackAlerts {
   unread: number;
   alerts: DeliveryFeedbackAlert[];
 }
+
+export type GetWorkshopBillingAccess200 = {
+  status: string;
+  /** @nullable */
+  trial_ends_at: string | null;
+  view_only: boolean;
+};
 
 export type GetCustomerSatisfactionParams = {
 /**

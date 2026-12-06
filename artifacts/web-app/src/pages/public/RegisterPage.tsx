@@ -1,5 +1,4 @@
 import { useState, useRef, useCallback, useMemo, useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { authService } from "@/lib/auth";
 import {
@@ -20,9 +19,9 @@ import { WORKSHOP_CATEGORIES, type ShopCategoryKey } from "@workspace/api-zod/wo
 
 /* ─── Constants ─────────────────────────────────────────────────────────── */
 
-const TOTAL_STEPS = 6;
+const TOTAL_STEPS = 7;
 
-const STEP_LABELS = ["Account", "Shop type", "Business", "Locale", "Services", "Launch"];
+const STEP_LABELS = ["Account", "Shop type", "Business", "Team size", "Locale", "Services", "Launch"];
 
 const CATEGORY_ICONS = {
   general_auto_repair: Building2, auto_mechanical: Wrench, bodywork_painting: Car,
@@ -78,16 +77,6 @@ const LOCALES = [
   { code: "ar",    label: "Arabic" },
   { code: "en-ar", label: "English + Arabic" },
 ];
-
-type ApiPlan = {
-  plan_key: string;
-  name: string;
-  monthly_price: number | null;
-  annual_price: number | null;
-  description: string;
-  features: string[];
-  badge: string | null;
-};
 
 type ServiceRow = {
   key: string; name: string;
@@ -413,7 +402,7 @@ function Step1Account({
       <form id="step1-form" onSubmit={handleSubmit} className="space-y-4">
         <StepHeader
           title="Create your account"
-          desc="Start your 14-day free trial. No credit card required."
+          desc="Start your 7-day free trial. No credit card required."
         />
 
         <button
@@ -544,15 +533,13 @@ function Step2ShopType({
 function Step3Business({
   onNext, onBack,
   shopName, setShopName, phone, setPhone, address, setAddress,
-  country, setCountry, technicians, setTechnicians, workers, setWorkers,
+  country, setCountry,
 }: {
   onNext: () => void; onBack: () => void;
   shopName: string; setShopName: (v: string) => void;
   phone: string; setPhone: (v: string) => void;
   address: string; setAddress: (v: string) => void;
   country: string; setCountry: (v: string) => void;
-  technicians: number; setTechnicians: (v: number) => void;
-  workers: number; setWorkers: (v: number) => void;
 }) {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -601,32 +588,64 @@ function Step3Business({
           {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
         </NativeSelect>
 
-        <div className="grid grid-cols-2 gap-3">
-          <WizardField id="signup-technicians" label="Technicians">
-            <Input
-              id="signup-technicians"
-              type="number" min={1} max={500} value={technicians}
-              onChange={(e) => setTechnicians(Math.max(1, parseInt(e.target.value) || 1))}
-              className="h-12 rounded-xl border-gray-200 text-base"
-            />
-          </WizardField>
-          <WizardField id="signup-staff" label="Total staff">
-            <Input
-              id="signup-staff"
-              type="number" min={1} max={1000} value={workers}
-              onChange={(e) => setWorkers(Math.max(1, parseInt(e.target.value) || 1))}
-              className="h-12 rounded-xl border-gray-200 text-base"
-            />
-          </WizardField>
+      </form>
+    </>
+  );
+}
+
+/* ─── Step 4 — Team size ────────────────────────────────────────────────── */
+
+const TEAM_SIZES = [
+  { value: "independent", label: "I'm an independent" },
+  { value: "2_5", label: "2–5 people" },
+  { value: "6_10", label: "6–10 people" },
+  { value: "11_20", label: "11–20 people" },
+  { value: "20_plus", label: "20+ people" },
+] as const;
+type TeamSize = typeof TEAM_SIZES[number]["value"];
+
+function Step4TeamSize({
+  onNext, onBack, teamSize, setTeamSize,
+}: {
+  onNext: () => void; onBack: () => void;
+  teamSize: TeamSize | ""; setTeamSize: (v: TeamSize) => void;
+}) {
+  return (
+    <>
+      <WizardTopBar step={4} onBack={onBack} submitFormId="step4-form" disabled={!teamSize} disabledHint="Choose your team size" />
+      <form id="step4-form" onSubmit={(e) => {
+        e.preventDefault();
+        if (!teamSize) { toast.error("Please choose your team size"); return; }
+        onNext();
+      }}>
+        <StepHeader title="What's your team size?" desc="This will help us set up your calendar correctly" />
+        <div role="radiogroup" aria-label="Team size" className="space-y-3">
+          {TEAM_SIZES.map((t) => {
+            const active = teamSize === t.value;
+            return (
+              <button
+                key={t.value} type="button" role="radio" aria-checked={active}
+                onClick={() => setTeamSize(t.value)}
+                data-testid={`option-team-size-${t.value}`}
+                className={cn(
+                  "w-full h-14 px-4 rounded-xl border text-left text-sm font-semibold transition-all flex items-center justify-between",
+                  active ? "border-primary bg-primary/5 text-primary ring-1 ring-primary" : "border-gray-200 bg-white text-gray-900 hover:bg-gray-50",
+                )}
+              >
+                {t.label}
+                {active && <CheckCircle2 className="w-4 h-4 text-primary" aria-hidden="true" />}
+              </button>
+            );
+          })}
         </div>
       </form>
     </>
   );
 }
 
-/* ─── Step 4 — Locale ───────────────────────────────────────────────────── */
+/* ─── Step 5 — Locale ───────────────────────────────────────────────────── */
 
-function Step4Locale({
+function Step5Locale({
   onNext, onBack,
   currency, setCurrency, timezone, setTimezone, locale, setLocale,
 }: {
@@ -637,8 +656,8 @@ function Step4Locale({
 }) {
   return (
     <>
-      <WizardTopBar step={4} onBack={onBack} submitFormId="step4-form" />
-      <form id="step4-form" onSubmit={(e) => { e.preventDefault(); onNext(); }} className="space-y-4">
+      <WizardTopBar step={4} onBack={onBack} submitFormId="step5-form" />
+      <form id="step5-form" onSubmit={(e) => { e.preventDefault(); onNext(); }} className="space-y-4">
         <StepHeader
           title="Language & region"
           desc="Set currency, timezone, and document language for your shop."
@@ -682,9 +701,9 @@ function Step4Locale({
   );
 }
 
-/* ─── Step 5 — Services ─────────────────────────────────────────────────── */
+/* ─── Step 6 — Services ─────────────────────────────────────────────────── */
 
-function Step5Services({
+function Step6Services({
   onNext, onBack, services, setServices, currency,
 }: {
   onNext: () => void; onBack: () => void;
@@ -709,8 +728,8 @@ function Step5Services({
 
   return (
     <>
-      <WizardTopBar step={5} onBack={onBack} submitFormId="step5-form" />
-      <form id="step5-form" onSubmit={handleSubmit}>
+      <WizardTopBar step={5} onBack={onBack} submitFormId="step6-form" />
+      <form id="step6-form" onSubmit={handleSubmit}>
         <StepHeader
           title="Your services"
           desc="Pre-loaded for your shop type. Toggle, adjust prices, and add custom services."
@@ -783,17 +802,15 @@ function Step5Services({
   );
 }
 
-/* ─── Step 6 — Launch ───────────────────────────────────────────────────── */
+/* ─── Step 7 — Launch ───────────────────────────────────────────────────── */
 
-function Step6Launch({
-  onBack, onSubmit, plan, setPlan, logoPreview, setLogoFile, setLogoPreview, loading, shopName, plans, created, launchError,
+function Step7Launch({
+  onBack, onSubmit, logoPreview, setLogoFile, setLogoPreview, loading, shopName, created, launchError,
 }: {
   onBack: () => void; onSubmit: () => void;
-  plan: string; setPlan: (v: string) => void;
   logoPreview: string; setLogoFile: (f: File | null) => void;
   setLogoPreview: (v: string) => void;
   loading: boolean; shopName: string;
-  plans: ApiPlan[];
   created: boolean;
   launchError: string;
 }) {
@@ -802,12 +819,12 @@ function Step6Launch({
   return (
     <>
       <WizardTopBar
-        step={6} onBack={onBack} submitFormId="step6-form"
+        step={6} onBack={onBack} submitFormId="step7-form"
         submitLabel={created ? "Finish setup" : "Launch workshop"} loading={loading} disabled={!agreed}
         disabledHint="Accept the Terms below to launch"
       />
-      <form id="step6-form" onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>
-        <StepHeader title="Branding & plan" desc="Add your logo and choose a plan to launch your workshop." />
+      <form id="step7-form" onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>
+        <StepHeader title="Branding & launch" desc="Add your logo and launch your workshop." />
         {launchError && (
           <div role="alert" className="mb-5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
             {created && <p className="font-medium mb-1">Your workshop has been created. No need to sign up again.</p>}
@@ -826,55 +843,9 @@ function Step6Launch({
           />
         </div>
 
-        {/* Plan */}
-        <p id="signup-plan-label" className="text-sm font-medium text-gray-700 block mb-3">Choose your plan</p>
-        <div role="group" aria-labelledby="signup-plan-label" className="space-y-2.5 mb-5">
-          {plans.map((p) => {
-            const priceLabel = p.monthly_price !== null ? "Free trial" : "Custom";
-            const priceNote  = p.monthly_price !== null ? `then $${p.monthly_price}/mo` : "contact sales";
-            return (
-              <button key={p.plan_key} type="button" disabled={created || loading} onClick={() => setPlan(p.plan_key)} aria-pressed={plan === p.plan_key}
-                className={cn(
-                  "w-full text-left p-4 rounded-xl border-2 transition-all",
-                  plan === p.plan_key ? "border-primary bg-primary/5" : "border-gray-200 bg-white hover:bg-gray-50",
-                )}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="text-sm font-semibold text-gray-800">{p.name}</span>
-                      {p.badge && (
-                        <span className="text-[10px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">{p.badge}</span>
-                      )}
-                    </div>
-                    <p className="text-xs text-gray-400 mb-1.5">{p.description}</p>
-                    <div className="flex flex-wrap gap-x-3 gap-y-0.5">
-                      {p.features.map((f) => (
-                        <span key={f} className="text-[11px] text-gray-500 flex items-center gap-0.5">
-                          <CheckCircle2 className="w-2.5 h-2.5 text-primary shrink-0" /> {f}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-xs font-bold text-gray-800">{priceLabel}</p>
-                    <p className="text-[10px] text-gray-400">{priceNote}</p>
-                    <div className={cn(
-                      "w-4 h-4 rounded-full border-2 mt-2 ml-auto flex items-center justify-center transition-all",
-                      plan === p.plan_key ? "border-primary bg-primary" : "border-gray-300",
-                    )}>
-                      {plan === p.plan_key && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                    </div>
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="bg-gray-50 border border-gray-100 rounded-xl px-4 py-3 text-sm text-gray-400 flex items-center gap-2">
-          <CheckCircle2 className="w-3.5 h-3.5 text-primary shrink-0" />
-          14-day free trial on all plans. No credit card required.
+        <div className="bg-gray-50 border border-gray-100 rounded-xl px-4 py-3 text-sm text-gray-500 flex items-start gap-2" data-testid="text-trial-terms">
+          <CheckCircle2 className="w-3.5 h-3.5 text-primary shrink-0 mt-1" />
+          <span>Your 7-day free trial starts today. No credit card required. After the trial, your workshop stays view-only until you choose a paid Starter or Professional plan.</span>
         </div>
 
         {/* Terms consent — required to submit. The text ticks the box; only "Terms" opens the page. */}
@@ -942,7 +913,7 @@ function SuccessScreen({ slug, shopName }: { slug: string; shopName: string }) {
       </div>
 
       <h1 className="text-3xl font-bold text-gray-900 mb-3">
-        Congratulations! 🎉
+        Congratulations!
       </h1>
       <p className="text-xl font-semibold text-gray-800 mb-2">Your business is set up!</p>
       <p className="text-gray-400 mb-2">
@@ -983,7 +954,7 @@ export default function RegisterPage() {
     });
   }, []);
 
-  const STEP_NAMES = ["account", "shop_type", "business", "locale", "services", "launch"];
+  const STEP_NAMES = ["account", "shop_type", "business", "team_size", "locale", "services", "launch"];
   const trackStepCompleted = (completedStep: number) =>
     trackEvent("signup_step_completed", {
       step: completedStep,
@@ -1010,8 +981,7 @@ export default function RegisterPage() {
   const [phone, setPhone]             = useState("");
   const [address, setAddress]         = useState("");
   const [country, setCountry]         = useState("AE");
-  const [technicians, setTechnicians] = useState(2);
-  const [workers, setWorkers]         = useState(4);
+  const [teamSize, setTeamSize]       = useState<TeamSize | "">("");
 
   const [currency, setCurrency]   = useState("AED");
   const [timezone, setTimezone]   = useState("Asia/Dubai");
@@ -1019,14 +989,6 @@ export default function RegisterPage() {
 
   const [services, setServices] = useState<ServiceRow[]>([]);
 
-  const { data: plansData } = useQuery<{ plans: ApiPlan[] }>({
-    queryKey: ["public-plans"],
-    queryFn: () => fetch("/api/plans").then((r) => r.json()),
-    staleTime: 300_000,
-  });
-  const plans = plansData?.plans ?? [];
-
-  const [plan, setPlan]               = useState("");
   const [logoFile, setLogoFile]       = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState("");
   const [submitting, setSubmitting]   = useState(false);
@@ -1034,23 +996,11 @@ export default function RegisterPage() {
   const [launchError, setLaunchError] = useState("");
   const submitLock = useRef(false);
 
-  useEffect(() => {
-    if (plans.length > 0 && !plan) {
-      const badge = plans.find((p) => p.badge);
-      setPlan((badge ?? plans[0]).plan_key);
-    }
-  }, [plans, plan]);
-
   const handleShopTypeNext = useCallback(() => {
     setServices(makeServices(shopType));
     trackEvent("signup_step_completed", { step: 2, step_name: "shop_type", shop_type: shopType });
     setStep(3);
   }, [shopType]);
-
-  const selectPlan = useCallback((key: string) => {
-    setPlan(key);
-    trackEvent("plan_selected", { plan_key: key, context: "signup_wizard" });
-  }, []);
 
   const handleSubmit = async () => {
     if (submitLock.current) return;
@@ -1062,14 +1012,13 @@ export default function RegisterPage() {
       if (!data) {
         const payload = {
           owner: { name, email, password },
-          shop: { name: shopName, categories: shopType, phone, address, country, technicians, workers },
+          shop: { name: shopName, categories: shopType, phone, address, country, team_size: teamSize },
           locale: { currency, timezone, locale },
           services: services.filter((s) => s.enabled).map((s) => ({
             name: s.name, type: s.type,
             unit_price: parseFloat(s.unit_price).toFixed(2),
             duration_min: s.duration_min, sku: s.sku,
           })),
-          plan,
         };
 
         const res = await fetch("/api/onboarding", {
@@ -1087,7 +1036,7 @@ export default function RegisterPage() {
         /* Conversion! Identify the new user and record the launch */
         identifyUser(email, { name, tenant_slug: data.slug, role: "owner" });
         trackEvent("workshop_launched", {
-          plan_key: plan,
+          team_size: teamSize,
           shop_type: shopType,
           country,
           tenant_slug: data.slug,
@@ -1147,33 +1096,36 @@ export default function RegisterPage() {
             phone={phone} setPhone={setPhone}
             address={address} setAddress={setAddress}
             country={country} setCountry={setCountry}
-            technicians={technicians} setTechnicians={setTechnicians}
-            workers={workers} setWorkers={setWorkers}
           />
         )}
         {step === 4 && (
-          <Step4Locale
-            onNext={() => { trackStepCompleted(4); setStep(5); }} onBack={() => setStep(3)}
+          <Step4TeamSize
+            onNext={() => { trackEvent("signup_step_completed", { step: 4, step_name: "team_size", team_size: teamSize }); setStep(5); }}
+            onBack={() => setStep(3)}
+            teamSize={teamSize} setTeamSize={setTeamSize}
+          />
+        )}
+        {step === 5 && (
+          <Step5Locale
+            onNext={() => { trackStepCompleted(5); setStep(6); }} onBack={() => setStep(4)}
             currency={currency} setCurrency={setCurrency}
             timezone={timezone} setTimezone={setTimezone}
             locale={locale} setLocale={setLocale}
           />
         )}
-        {step === 5 && (
-          <Step5Services
-            onNext={() => { trackStepCompleted(5); setStep(6); }} onBack={() => setStep(4)}
+        {step === 6 && (
+          <Step6Services
+            onNext={() => { trackStepCompleted(6); setStep(7); }} onBack={() => setStep(5)}
             services={services} setServices={setServices}
             currency={currency}
           />
         )}
-        <div hidden={step !== 6}>
-          <Step6Launch
-            onBack={() => createdShop ? toast.info("Your workshop is created. Finish setup here to continue.") : setStep(5)} onSubmit={handleSubmit}
-            plan={plan} setPlan={selectPlan}
+        <div hidden={step !== 7}>
+          <Step7Launch
+            onBack={() => createdShop ? toast.info("Your workshop is created. Finish setup here to continue.") : setStep(6)} onSubmit={handleSubmit}
             logoPreview={logoPreview}
             setLogoFile={setLogoFile} setLogoPreview={setLogoPreview}
             loading={submitting} shopName={shopName}
-            plans={plans}
             created={!!createdShop} launchError={launchError}
           />
         </div>

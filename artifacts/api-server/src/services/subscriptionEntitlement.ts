@@ -55,7 +55,7 @@ export async function syncSubscriptionEntitlement(stripe: any, subscriptionId: s
     stripe_subscription_status: status,
     stripe_cancel_at_period_end: Boolean(subscription.cancel_at_period_end),
     stripe_current_period_end: periodEnd ? new Date(periodEnd * 1000) : null,
-    status: status === "active" ? "active" : status === "trialing" ? "trial" : status === "canceled" ? "cancelled" : "past_due",
+    status: paid ? "active" : tenant.trial_ends_at || status === "trialing" ? "trial" : status === "canceled" ? "cancelled" : "past_due",
     ...(paid ? { trial_ends_at: null } : {}),
     updated_at: new Date(),
   }).where(eq(tenantsTable.id, tenant.id));

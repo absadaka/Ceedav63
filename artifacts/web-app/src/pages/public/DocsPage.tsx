@@ -349,7 +349,7 @@ export default function DocsPage() {
                     Click <strong>Create your shop</strong> on the homepage.
                   </li>
                   <li>
-                    Enter your shop name, country and contact email. A 14-day free trial starts
+                    Enter your shop name, country and contact email. A 7-day free trial starts
                     automatically — no credit card required.
                   </li>
                   <li>
@@ -710,9 +710,9 @@ export default function DocsPage() {
               <Section id="faq" title="FAQ" eyebrow="Common questions">
                 <SubHeading id="faq-trial" title="How does the trial work?" />
                 <p>
-                  Every plan includes a 14-day free trial with full access to all features.
-                  No credit card is required to start. At the end of the trial, you choose a
-                  plan or your account is paused (your data is kept for 30 days).
+                  Every plan includes a 7-day free trial with full access to all features.
+                  No credit card is required to start. After the trial your workshop stays view-only until you choose a
+                  paid plan. Your data stays available to view.
                 </p>
 
                 <SubHeading id="faq-data" title="Where is my data stored?" />

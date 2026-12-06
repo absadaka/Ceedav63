@@ -12,12 +12,24 @@ describe("trialExpired", () => {
     expect(trialExpired({ status: "trial", trial_ends_at: ended, stripe_subscription_status: "incomplete" }, now)).toBe(true);
   });
 
-  it("keeps running trials, paid workshops and open subscriptions unlocked", () => {
+  it("keeps running trials and activated workshops unlocked", () => {
     expect(trialExpired({ status: "trial", trial_ends_at: running, stripe_subscription_status: null }, now)).toBe(false);
-    expect(trialExpired({ status: "trial", trial_ends_at: ended, stripe_subscription_status: "active" }, now)).toBe(false);
-    expect(trialExpired({ status: "trial", trial_ends_at: ended, stripe_subscription_status: "trialing" }, now)).toBe(false);
     expect(trialExpired({ status: "active", trial_ends_at: ended, stripe_subscription_status: null }, now)).toBe(false);
     expect(trialExpired({ status: "trial", trial_ends_at: null, stripe_subscription_status: null }, now)).toBe(false);
+  });
+
+  it.each(["active", "trialing", "past_due", "canceled", "incomplete"])("does not treat Stripe %s alone as paid activation", stripe_subscription_status => {
+    expect(trialExpired({ status: "trial", trial_ends_at: ended, stripe_subscription_status }, now)).toBe(true);
+  });
+
+  it.each(["trial", "past_due", "cancelled"])("does not bypass an ended unpaid trial via %s status", status => {
+    expect(trialExpired({ status, trial_ends_at: ended, stripe_subscription_status: null }, now)).toBe(true);
+  });
+
+  it("locks exactly at the deadline, not before it", () => {
+    const tenant = { status: "trial", trial_ends_at: now, stripe_subscription_status: null };
+    expect(trialExpired(tenant, new Date(now.getTime() - 1))).toBe(false);
+    expect(trialExpired(tenant, now)).toBe(true);
   });
 });
 

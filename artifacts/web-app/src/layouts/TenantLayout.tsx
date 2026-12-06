@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { SupportDialog } from "@/components/SupportDialog";
-import { TrialExpiredBanner } from "@/components/TrialExpiredNotice";
+import TrialExpiredDialog, { TrialExpiredBanner } from "@/components/TrialExpiredNotice";
 import { LifeBuoy } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
@@ -573,6 +573,7 @@ export default function TenantLayout({
           onSearchOpen={() => setCmdOpen(true)}
         />
         <TrialExpiredBanner />
+        <TrialExpiredDialog />
         <main className={cn("flex-1 overflow-y-auto", expressTheme && "express-theme")}>
           <WorkshopCategoryProvider slug={tenantSlug ?? user?.tenantSlug}>
             <div className="max-w-[1440px] mx-auto p-6">{children}</div>

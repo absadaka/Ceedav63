@@ -69,6 +69,7 @@ import type {
   GetRestrictedJobDetails200,
   GetRestrictedJobDetailsParams,
   GetWorkshopAccountSecurity200,
+  GetWorkshopBillingAccess200,
   GetWorkshopCategoriesParams,
   HealthStatus,
   JobCheckInInput,
@@ -141,6 +142,83 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getGetWorkshopBillingAccessUrl = () => {
+
+
+
+
+  return `/api/billing/access`
+}
+
+/**
+ * @summary Read trial access for the current workshop, available to every authenticated member
+ */
+export const getWorkshopBillingAccess = async ( options?: Parameters<typeof customFetch>[1]): Promise<GetWorkshopBillingAccess200> => {
+
+  return customFetch<GetWorkshopBillingAccess200>(getGetWorkshopBillingAccessUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetWorkshopBillingAccessQueryKey = () => {
+    return [
+    `/api/billing/access`
+    ] as const;
+    }
+
+
+export const getGetWorkshopBillingAccessQueryOptions = <TData = Awaited<ReturnType<typeof getWorkshopBillingAccess>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getWorkshopBillingAccess>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetWorkshopBillingAccessQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getWorkshopBillingAccess>>> = ({ signal }) => getWorkshopBillingAccess({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getWorkshopBillingAccess>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetWorkshopBillingAccessQueryResult = NonNullable<Awaited<ReturnType<typeof getWorkshopBillingAccess>>>
+export type GetWorkshopBillingAccessQueryError = ErrorType<void>
+
+
+/**
+ * @summary Read trial access for the current workshop, available to every authenticated member
+ */
+
+export function useGetWorkshopBillingAccess<TData = Awaited<ReturnType<typeof getWorkshopBillingAccess>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getWorkshopBillingAccess>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetWorkshopBillingAccessQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetCustomerSatisfactionUrl = (params?: GetCustomerSatisfactionParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -682,7 +760,7 @@ export const getRegisterWorkshopUrl = () => {
 }
 
 /**
- * @summary Create one workshop and owner atomically
+ * @summary Create a workshop and owner atomically with a seven-day trial and no plan selection required
  */
 export const registerWorkshop = async (workshopSignupInput: WorkshopSignupInput, options?: Parameters<typeof customFetch>[1]): Promise<WorkshopSignupResult> => {
 
@@ -748,7 +826,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RegisterWorkshopMutationVariables = {data: BodyType<WorkshopSignupInput>}
 
     /**
- * @summary Create one workshop and owner atomically
+ * @summary Create a workshop and owner atomically with a seven-day trial and no plan selection required
  */
 export const useRegisterWorkshop = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerWorkshop>>, TError,RegisterWorkshopMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}

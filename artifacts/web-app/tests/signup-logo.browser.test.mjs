@@ -26,10 +26,7 @@ test("signup edits a large logo and retries its authenticated upload without ano
           byteLength: init.body instanceof Blob ? init.body.size : 0 });
         let result = {};
         let status = 200;
-        if (url.pathname === "/api/plans") result = { plans: [{
-          plan_key: "fixture", name: "Fixture plan", monthly_price: "19", badge: "Recommended", features: [],
-        }] };
-        else if (url.pathname === "/api/auth/check-email") result = { exists: false, available: true };
+        if (url.pathname === "/api/auth/check-email") result = { exists: false, available: true };
         else if (url.pathname === "/api/onboarding") {
           result = { success: true, slug: "logo-fixture", redirectTo: "/dashboard?tenant=logo-fixture" };
           status = 201;
@@ -61,20 +58,23 @@ test("signup edits a large logo and retries its authenticated upload without ano
     await page.type("#signup-business", "Logo workshop");
     await page.click('button[form="step3-form"]');
     await page.waitForSelector("#step4-form");
+    await page.click('[data-testid="option-team-size-2_5"]');
     await page.click('button[form="step4-form"]');
     await page.waitForSelector("#step5-form");
     await page.click('button[form="step5-form"]');
-    await page.waitForFunction(() => !document.querySelector("#step6-form").parentElement.hidden);
+    await page.waitForSelector("#step6-form");
+    await page.click('button[form="step6-form"]');
+    await page.waitForFunction(() => !document.querySelector("#step7-form").parentElement.hidden);
     for (const invalid of ["type", "size", "corrupt"]) {
       await page.evaluate(kind => {
         const file = kind === "type" ? new File(["not an image"], "logo.txt", { type: "text/plain" })
           : kind === "size" ? new File([new Uint8Array(2 * 1024 * 1024 + 1)], "large.png", { type: "image/png" })
           : new File(["broken image"], "broken.png", { type: "image/png" });
         const dt = new DataTransfer(); dt.items.add(file);
-        const input = document.querySelector('#step6-form input[type="file"]');
+        const input = document.querySelector('#step7-form input[type="file"]');
         input.files = dt.files; input.dispatchEvent(new Event("change", { bubbles: true }));
       }, invalid);
-      await page.waitForFunction(kind => document.querySelector("#step6-form").innerText.includes(
+      await page.waitForFunction(kind => document.querySelector("#step7-form").innerText.includes(
         kind === "type" ? "Unsupported file type" : kind === "size" ? "Maximum size is 2 MB" : "could not be read",
       ), {}, invalid);
       assert.equal(await page.$('[role="dialog"]'), null);
@@ -98,7 +98,7 @@ test("signup edits a large logo and retries its authenticated upload without ano
       const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
       window.__originalLogo = new File([blob], "wide-logo.png", { type: "image/png" });
       const dt = new DataTransfer(); dt.items.add(window.__originalLogo);
-      const input = document.querySelector('#step6-form input[type="file"]');
+      const input = document.querySelector('#step7-form input[type="file"]');
       input.files = dt.files; input.dispatchEvent(new Event("change", { bubbles: true }));
       return blob.size;
     });
@@ -113,11 +113,11 @@ test("signup edits a large logo and retries its authenticated upload without ano
     await button("Save logo");
     await page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
     await page.waitForFunction(() => {
-      const img = document.querySelector('#step6-form img[alt$=" logo"]');
+      const img = document.querySelector('#step7-form img[alt$=" logo"]');
       return img?.complete && img.naturalWidth > 0;
     });
     const previewInfo = await page.evaluate(() => {
-      const img = document.querySelector('#step6-form img[alt$=" logo"]');
+      const img = document.querySelector('#step7-form img[alt$=" logo"]');
       const canvas = document.createElement("canvas"); canvas.width = canvas.height = 512;
       const ctx = canvas.getContext("2d"); ctx.drawImage(img, 0, 0);
       return { width: img.naturalWidth, height: img.naturalHeight,
@@ -135,7 +135,7 @@ test("signup edits a large logo and retries its authenticated upload without ano
     });
     await button("Cancel");
     await page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
-    assert.equal(await page.$eval('#step6-form img[alt$=" logo"]', img => img.src), previewInfo.src);
+    assert.equal(await page.$eval('#step7-form img[alt$=" logo"]', img => img.src), previewInfo.src);
     await button("Edit");
     await page.waitForSelector('[role="dialog"]');
     assert.equal(await page.$eval('[role="dialog"] input[type="range"]', el => el.value), "1");
@@ -150,30 +150,32 @@ test("signup edits a large logo and retries its authenticated upload without ano
     // Back/forward retains the original so Edit remains available.
     await page.evaluate(() => [...document.querySelectorAll('button[aria-label="Go back to previous step"]')]
       .find(el => el.getClientRects().length).click());
-    await page.waitForSelector("#step5-form");
-    await page.click('button[form="step5-form"]');
-    await page.waitForFunction(() => !document.querySelector("#step6-form").parentElement.hidden);
-    await page.click('#step6-form button[aria-label="Edit workshop logo"]');
+    await page.waitForSelector("#step6-form");
+    await page.click('button[form="step6-form"]');
+    await page.waitForFunction(() => !document.querySelector("#step7-form").parentElement.hidden);
+    await page.click('#step7-form button[aria-label="Edit workshop logo"]');
     await page.waitForSelector('[role="dialog"]'); await button("Cancel");
     await page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
     await button("Remove");
-    assert.equal(await page.$('#step6-form img[alt$=" logo"]'), null);
+    assert.equal(await page.$('#step7-form img[alt$=" logo"]'), null);
     await page.evaluate(() => {
       const dt = new DataTransfer(); dt.items.add(window.__originalLogo);
-      const input = document.querySelector('#step6-form input[type="file"]');
+      const input = document.querySelector('#step7-form input[type="file"]');
       input.files = dt.files; input.dispatchEvent(new Event("change", { bubbles: true }));
     });
     await page.waitForSelector('[role="dialog"]');
     await button("Save logo");
     await page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
     await page.click('#accept-terms');
-    await page.click('button[form="step6-form"]');
+    await page.click('button[form="step7-form"]');
     await page.waitForFunction(() => document.body.innerText.includes("Your workshop has been created."));
     assert.equal(await page.evaluate(() => window.__calls.filter(c => c.path === "/api/onboarding").length), 1);
     const request = await page.evaluate(() => window.__calls.find(c => c.path === "/api/onboarding"));
     assert.equal("logo_base64" in request.body, false);
+    assert.equal(request.body.shop.team_size, "2_5");
+    assert.equal("plan" in request.body, false);
     assert(JSON.stringify(request.body).length < 102400);
-    await page.click('button[form="step6-form"]');
+    await page.click('button[form="step7-form"]');
     await page.waitForFunction(() => document.body.innerText.includes("Your business is set up!"));
     const calls = await page.evaluate(() => window.__calls);
     assert.equal(calls.filter(c => c.path === "/api/onboarding").length, 1);

@@ -4,27 +4,35 @@ import request from "supertest";
 
 const fake = vi.hoisted(() => {
   type Row = Record<string, any>;
-  type State = { tenants: Row[]; users: Row[]; catalog: Row[]; categories: Row[] };
+  type State = { tenants: Row[]; users: Row[]; catalog: Row[]; categories: Row[]; audit: Row[] };
   const tables = {
     tenants: { key: "tenants", id: "id", slug: "slug" },
     users: { key: "users", id: "id", email: "email" },
     catalog: { key: "catalog" },
     categories: { key: "categories" },
-    plans: { key: "plans", plan_key: "plan_key" },
+    audit: { key: "audit" },
+    plans: { key: "plans", plan_key: "plan_key", is_active: "is_active" },
   };
   const state = {
-    saved: { tenants: [], users: [], catalog: [], categories: [] } as State,
+    saved: { tenants: [], users: [], catalog: [], categories: [], audit: [] } as State,
     fail: "" as string,
     committed: false,
     nextId: 0,
     tail: Promise.resolve(),
     emailGate: null as null | { remaining: number; ready: Promise<void>; release: () => void },
-    plans: [{ plan_key: "professional" }, { plan_key: "custom-plan" }],
+    plans: [
+      { plan_key: "professional", is_active: true, monthly_price: "49", monthly_job_limit: null as number | null, sort_order: 1 },
+      { plan_key: "custom-plan", is_active: true, monthly_price: "19", monthly_job_limit: 30 as number | null, sort_order: 0 },
+    ],
   };
   function selectFrom(getState: () => State) {
     return () => ({
       from: (table: { key: string }) => ({
         where: (predicate: { column: string; value: unknown }) => ({
+          then: (resolve: any, reject: any) => Promise.resolve(
+            (table.key === "plans" ? state.plans : getState()[table.key as keyof State])
+              .filter((row: Row) => row[predicate.column] === predicate.value),
+          ).then(resolve, reject),
           limit: async () => {
             const rows = table.key === "plans"
               ? state.plans
@@ -101,6 +109,7 @@ vi.mock("@workspace/db", () => ({
   catalogItemsTable: fake.tables.catalog,
   planCatalogTable: fake.tables.plans,
   tenantShopCategoriesTable: fake.tables.categories,
+  auditLogsTable: fake.tables.audit,
 }));
 vi.mock("drizzle-orm", () => ({
   eq: (column: string, value: unknown) => ({ column, value }),
@@ -141,6 +150,7 @@ beforeEach(() => {
     users: [{ id: "existing-owner", tenant_id: "existing-shop", email: "existing@example.test" }],
     catalog: [{ id: "existing-service", tenant_id: "existing-shop", name: "Untouched" }],
     categories: [{ tenant_id: "existing-shop", category_key: "mobile_mechanics" }],
+    audit: [],
   };
   original = structuredClone(fake.state.saved);
   fake.state.fail = "";
@@ -148,6 +158,10 @@ beforeEach(() => {
   fake.state.nextId = 0;
   fake.state.tail = Promise.resolve();
   fake.state.emailGate = null;
+  fake.state.plans = [
+    { plan_key: "professional", is_active: true, monthly_price: "49", monthly_job_limit: null, sort_order: 1 },
+    { plan_key: "custom-plan", is_active: true, monthly_price: "19", monthly_job_limit: 30, sort_order: 0 },
+  ];
   fake.notify.mockImplementation(async () => {
     expect(fake.state.committed).toBe(true);
     expect(fake.state.saved.tenants).toHaveLength(2);
@@ -156,6 +170,56 @@ beforeEach(() => {
 });
 
 describe("POST /api/onboarding atomic creation", () => {
+  it.each(["independent", "2_5", "6_10", "11_20", "20_plus"])("saves %s without prices, invented headcounts or changes to existing trials", async team_size => {
+    fake.state.saved.tenants[0].trial_ends_at = new Date("2027-01-01T00:00:00Z");
+    const existing = structuredClone(fake.state.saved.tenants[0]);
+    const body: Record<string, any> = payload();
+    delete body.plan;
+    body.shop.team_size = team_size;
+    const before = Date.now();
+    const response = await signup(body);
+    expect(response.status).toBe(201);
+    const tenant = fake.state.saved.tenants[1];
+    expect(tenant.plan).toBe("professional");
+    expect(tenant.trial_ends_at.getTime()).toBeGreaterThanOrEqual(before + 7 * 86400000);
+    expect(tenant.trial_ends_at.getTime()).toBeLessThanOrEqual(Date.now() + 7 * 86400000);
+    expect(fake.state.saved.audit[0]).toMatchObject({
+      tenant_id: tenant.id, user_id: response.body.userId, action: "workshop.signup", meta: { team_size },
+    });
+    expect(fake.state.saved.tenants[0]).toEqual(existing);
+    expect(fake.state.saved.audit[0].meta).not.toHaveProperty("workers");
+  });
+
+  it("selects a catalog capability, not a hard-coded plan key", async () => {
+    fake.state.plans[0].plan_key = "full-workshop-access";
+    const body: Record<string, any> = payload();
+    delete body.plan;
+    expect((await signup(body)).status).toBe(201);
+    expect(fake.state.saved.tenants[1].plan).toBe("full-workshop-access");
+  });
+
+  it("fails explicitly when no active trial plan is available", async () => {
+    fake.state.plans.forEach(plan => { plan.is_active = false; });
+    const body: Record<string, any> = payload();
+    delete body.plan;
+    expect((await signup(body)).status).toBe(503);
+    expect(fake.state.saved).toEqual(original);
+  });
+
+  it.each(["", "100", "2-5", 4, null])("rejects an invalid team size %s without any writes", async team_size => {
+    const body = payload();
+    expect((await signup({ ...body, shop: { ...body.shop, team_size } })).status).toBe(400);
+    expect(fake.transaction).not.toHaveBeenCalled();
+  });
+
+  it("rolls back signup if saving the team-size selection fails", async () => {
+    fake.state.fail = "audit";
+    const body = payload();
+    expect((await signup({ ...body, shop: { ...body.shop, team_size: "2_5" } })).status).toBe(500);
+    expect(fake.state.saved).toEqual(original);
+    expect(fake.notify).not.toHaveBeenCalled();
+  });
+
   it.each([
     { categories: ["auto_mechanical"] },
     { categories: ["general_auto_repair", "ev_hybrid_specialists", "mobile_mechanics"] },
