@@ -48,10 +48,12 @@ async function fixturePage(browser, state) {
       } else if (url.pathname === "/api/settings/catalog") {
         result = { items: state.catalog ?? [] };
       } else if (url.pathname === `/api/jobs/${JOB}/parts` && init?.method === "POST") {
+        if (window.__partFailure) return new Response(JSON.stringify({ error: "Save temporarily unavailable" }), { status: 503, headers: { "Content-Type": "application/json" } });
         const body = JSON.parse(init.body);
         window.__partRequests = [...(window.__partRequests ?? []), body];
         const part = { ...body, id: `part-${window.__partRequests.length}`, total: String(Number(body.qty) * Number(body.unit_price)) };
         state.parts = [...(state.parts ?? []), part];
+        window.__slowItemDetail = state.slowItemDetailAfterSave;
         result = { part };
       } else if (url.pathname === `/api/jobs/${JOB}/inspection/override` && init?.method === "POST") {
         window.__inspectionOverrideRequests = [...(window.__inspectionOverrideRequests ?? []), JSON.parse(init.body)];
@@ -93,7 +95,7 @@ async function fixturePage(browser, state) {
           report: { id: "22222222-2222-4222-8222-222222222222", revision: 1, version: 1, status: "submitted", context, body } };
       } else if (url.pathname === `/api/jobs/${JOB}`) {
         // Hold background refresh to reproduce the original 50-second detail delay.
-        if (window.__slowEstimationDetail) await new Promise(resolve => setTimeout(resolve, 50_000));
+        if (window.__slowEstimationDetail || window.__slowItemDetail) await new Promise(resolve => setTimeout(resolve, 50_000));
         result = {
         job: { ...job, technician_stage: ["on_hold", "qc"].includes(job.status) ? "on_hold" : job.status },
         inspectionSummary: state.inspectionSummary, inspection_status: job.status === "qc" ? "submitted" : state.inspectionWorkflow === "in_progress" ? "running" : "not_started",
@@ -163,6 +165,40 @@ test("technician can write inspection findings with AI, edit them and submit the
     await page.waitForFunction(() => window.__submittedInspection?.findings.includes("Check disc condition"));
     assert.equal(await page.evaluate(() => window.__submittedInspection.estimated_hours), 1.5);
     assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("saved service appears immediately despite a slow detail refresh; failed saves keep the form", { timeout: 45_000 }, async () => {
+  const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium", headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const { page, errors } = await fixturePage(browser, {
+      jobStatus: "on_hold", technician: "technician", bay: "Bay 1", inspectionWorkflow: "manual", sessionRole: "admin", slowItemDetailAfterSave: true,
+    });
+    await page.goto(`http://localhost:80/jobs/${JOB}?tenant=demo-workshop`, { waitUntil: "networkidle0" });
+    await (await page.waitForSelector("xpath/.//*[@role='tab' and normalize-space(.)='Inspection']")).click();
+    await (await page.waitForSelector("xpath/.//button[.//p[normalize-space(.)='Add Service']]")).click();
+    await page.type('[data-testid="input-service-description"]', "Custom brake service");
+    await page.keyboard.press("Escape");
+    await page.type("#item-service-price", "100");
+    await page.evaluate(() => { window.__partFailure = true; });
+    await (await page.waitForSelector("xpath/.//button[normalize-space(.)='Add service']")).click();
+    await page.waitForFunction(() => document.body.innerText.includes("Failed to add service"));
+    assert.equal(await page.$eval('[data-testid="input-service-description"]', el => el.value), "Custom brake service");
+    assert.equal(await page.$('[data-testid="inspection-items-table"]'), null, "No unsaved row is shown on a failed save");
+    await page.evaluate(() => { window.__partFailure = false; });
+    await page.waitForFunction(() => !document.querySelector('[data-sonner-toast]'), { timeout: 10_000 });
+    const start = Date.now();
+    await (await page.waitForSelector("xpath/.//button[normalize-space(.)='Add service']")).click();
+    await page.waitForFunction(() => document.querySelector('[data-testid="inspection-items-table"]')?.innerText.includes("Custom brake service"), { timeout: 8_000 });
+    assert.ok(Date.now() - start < 8_000, "Confirmed row does not wait for the 50-second background request");
+    assert.equal(await page.$('[data-testid="add-service-form"]'), null);
+    assert.equal(await page.evaluate(() => window.__partRequests.length), 1);
+    assert.deepEqual(errors, []);
+    if (process.env.INSPECTION_SCREENSHOT_DIR) {
+      const { mkdir } = await import("node:fs/promises");
+      await mkdir(process.env.INSPECTION_SCREENSHOT_DIR, { recursive: true });
+      await (await page.waitForSelector('[data-testid="inspection-items-table"]')).screenshot({ path: `${process.env.INSPECTION_SCREENSHOT_DIR}/service-saved-immediately.png` });
+    }
   } finally { await browser.close(); }
 });
 
