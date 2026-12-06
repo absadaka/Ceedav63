@@ -23,6 +23,7 @@ async function fixturePage(browser, state) {
     state.inspectionSummary = sessionStorage.getItem("fixture_inspection_summary") ?? state.inspectionSummary ?? null;
     window.__acceptInspection = () => { state.inspectionWorkflow = "in_progress"; };
     window.__submitInspection = () => { job.status = "qc"; state.inspectionWorkflow = "submitted"; };
+    window.__approveQuotation = () => { state.quotation.status = "approved"; };
     window.__startTechnicianWork = () => {
       job.status = "in_progress";
       sessionStorage.setItem("fixture_work_started", new Date().toISOString());
@@ -447,6 +448,29 @@ test("Force Start Work asks an admin for a reason, preserves errors and starts t
     await advisor.page.waitForFunction(() => document.body.innerText.includes("Waiting for the technician to start."));
     assert.equal(await advisor.page.$("xpath/.//button[normalize-space(.)='Force Start Work']"), null);
     assert.deepEqual(advisor.errors, []); await advisor.page.close();
+  } finally { await browser.close(); }
+});
+
+test("customer approval replaces inspection progress with Assign to Start without a reload", { timeout: 60_000 }, async () => {
+  const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium",
+    headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const { page, errors } = await fixturePage(browser, {
+      jobStatus: "qc", technician: "technician", bay: "Bay 1", quotation: { ref: "QT-FIXTURE", status: "sent" },
+    });
+    await page.goto(`http://localhost:80/jobs/${JOB}?tenant=demo-workshop`, { waitUntil: "networkidle0" });
+    await page.waitForSelector('[aria-label="Inspection progress"]');
+    await page.evaluate(() => window.__approveQuotation());
+    const assign = await page.waitForSelector("xpath/.//button[normalize-space(.)='Assign to Start']", { timeout: 25000 });
+    assert.equal(await page.$('[aria-label="Inspection progress"]'), null);
+    assert.match(await text(page), /The customer has approved the estimation/);
+    await assign.click();
+    await page.waitForSelector("xpath/.//button[contains(., 'Awaiting Start')]");
+    assert.match(await text(page), /Waiting for Technician to Start/);
+    assert.equal(await page.$('[aria-label="Inspection progress"]'), null);
+    assert.equal(await page.$('[data-testid="running-work-timer"]'), null);
+    assert.deepEqual(errors, []);
+    await page.close();
   } finally { await browser.close(); }
 });
 

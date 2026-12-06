@@ -14,6 +14,7 @@ description: User-specified rules for booking intake, sending to technician, aut
 - Admin button Checked-in → Inspection is "Send to Technician"; "Start Inspection" is reserved for the technician's timer button.
 - Checked-in → Inspection requires both technician and bay (UI disabled + server 409 "Assign a technician and bay first.").
 - After client approval, replace the estimation send/review action with "Assign to Start". Sending is a handoff, not a work-stage change: only the technician's start should start the normal work flow and its timer. Highlight the running timer on the Job Card and refresh the admin view when the technician starts.
+  The "Next required action" panel must also remove the technician inspection progress tracker after approval and focus on Assign to Start, then waiting for technician start.
   **Why:** the user specified approval → send to technician → technician starts, with an obvious live timer, rather than the manager's approval action starting time.
 - Handoffs must apply to the current approval and uninterrupted Estimation stage. Re-approval or a new Estimation cycle requires a fresh handoff; retrying an unchanged handoff must not duplicate it.
   **Why:** a previous handoff must not authorize a revised scope or a new inspection cycle.
