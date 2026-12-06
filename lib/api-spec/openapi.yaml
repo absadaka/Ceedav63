@@ -827,6 +827,42 @@ paths:
           content:
             application/json:
               schema: { type: array, items: { $ref: "#/components/schemas/DocumentMessageLog" } }
+  /jobs/{id}/parts:
+    post:
+      operationId: addJobItem
+      description: |
+        Add a service or part. Send a new Idempotency-Key for each intentional
+        addition and reuse it with the same body after a lost response.
+        Keys are tenant-scoped and retained until the tenant is deleted.
+        Replays return the original 201 response without changing approval or audit history.
+        Item, quotation revision, syncable invoices and receipt commit atomically.
+        Omitting the header preserves legacy non-idempotent behavior.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: tenant, in: query, required: true, schema: { type: string } }
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema: { type: string, minLength: 16, maxLength: 128, pattern: "^[A-Za-z0-9_-]+$" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/JobItemInput" }
+      responses:
+        "201":
+          description: Original committed item, including on replay
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [part]
+                properties:
+                  part: { type: object, additionalProperties: true }
+        "400": { description: Invalid input or submission key }
+        "403": { description: Action unavailable to this role }
+        "404": { description: Job outside tenant access }
+        "409": { description: "Key reused with different details, or inspection not ready" }
   /jobs/{id}:
     get:
       operationId: getRestrictedJobDetails
@@ -1147,6 +1183,18 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    JobItemInput:
+      type: object
+      required: [description]
+      properties:
+        description: { type: string, minLength: 1 }
+        catalog_item_id: { type: [string, "null"], format: uuid }
+        part_number: { type: [string, "null"] }
+        qty:
+          oneOf: [{ type: number }, { type: string }]
+        unit_price:
+          oneOf: [{ type: number }, { type: string }]
+        added_by: { type: [string, "null"], format: uuid }
     CustomerExperienceResponse:
       type: object
       required: [jobId, jobRef, jobType, rating, feedback, submittedAt]

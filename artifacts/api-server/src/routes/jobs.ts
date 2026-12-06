@@ -38,6 +38,7 @@ import { ensureInspectionQuotation } from "../services/jobQuotation.js";
 import { invalidTenantReference } from "../lib/tenantReferences.js";
 import jobInspectionOverride from "./jobInspectionOverride.js";
 import { requireManualInspection, inspectionWorkflow } from "../lib/inspectionWorkflow.js";
+import { submissionKey, withJobItemSubmission } from "../lib/jobItemSubmission.js";
 
 const router = Router();
 router.use(jobInspectionOverride);
@@ -1429,6 +1430,7 @@ router.post("/:id/parts", async (req, res) => {
     const tenant = await resolveTenant(slug);
     if (!tenant) return res.status(404).json({ error: "Tenant not found" });
 
+    const key = submissionKey(req.headers["idempotency-key"]);
     const { description, part_number, qty, unit_price, added_by } = req.body as Record<string, string>;
     if (!description) return res.status(400).json({ error: "description is required" });
     const catalogId = req.body.catalog_item_id;
@@ -1446,7 +1448,9 @@ router.post("/:id/parts", async (req, res) => {
     }
     const total    = (qtyNum * priceNum).toFixed(2);
 
-    const { part, hasSyncableInvoices } = await withJobQuoteRevision(req.params.id, tenant.id, (req as AuthRequest).user?.id, async (db, { job, quote }) => {
+    const { part } = await withJobItemSubmission(tenant.id, key,
+      [req.params.id, description, part_number ?? null, qtyNum, priceNum, catalogId ?? null, added_by ?? null],
+      tx => withJobQuoteRevision(req.params.id, tenant.id, (req as AuthRequest).user?.id, async (db, { job, quote }) => {
     await requireManualInspection(db, job);
     if (catalogId != null) {
       const [catalogItem] = await db.select({ id: catalogItemsTable.id }).from(catalogItemsTable)
@@ -1494,17 +1498,19 @@ router.post("/:id/parts", async (req, res) => {
 
     }
 
-    return { part, hasSyncableInvoices };
-    }, { additionOnly: true });
     if (hasSyncableInvoices) {
       const { syncDraftInvoicesForJob } = await import("./invoices.js");
-      await syncDraftInvoicesForJob(req.params.id, tenant.id).catch(e => req.log.error({ err: e }, "Could not sync invoice after adding item"));
+      // Commit invoice lines with the item and retry receipt. A failure rolls
+      // back all three, so a retry can never acknowledge a partially saved item.
+      await syncDraftInvoicesForJob(req.params.id, tenant.id, db);
     }
+    return { part };
+    }, { additionOnly: true, tx }));
 
     return res.status(201).json({ part });
   } catch (err) {
     if (err instanceof QuotationRevisionError) return res.status(err.status).json({ error: err.message });
-    console.error("POST /jobs/:id/parts", err);
+    req.log.error({ err }, "POST /jobs/:id/parts failed");
     return res.status(500).json({ error: "Internal server error" });
   }
 });

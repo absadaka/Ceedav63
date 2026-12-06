@@ -7,7 +7,7 @@ import "./technician/technician-portal.css";
 import { Link, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowLeft, Search, ClipboardList, Wrench, CheckCircle2, PackageCheck, Eye, MapPin, CalendarDays, Info, Play, History, User } from "lucide-react";
+import { ArrowLeft, Search, ClipboardList, Wrench, CheckCircle2, Eye, MapPin, CalendarDays, Info, Play, History, User } from "lucide-react";
 import { getTenantSlug } from "@/lib/tenant";
 import { getSession } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
@@ -17,9 +17,9 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 
 const API=import.meta.env.BASE_URL.replace(/\/$/,"");
-async function request(path:string,tenant:string,body?:unknown) {
+async function request(path:string,tenant:string,body?:unknown,method="POST") {
   const response=await fetch(`${API}/api/${path}${path.includes("?")?"&":"?"}tenant=${encodeURIComponent(tenant)}`,
-    body===undefined?undefined:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    body===undefined?undefined:{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   const data=await response.json();
   if(!response.ok) throw new Error(data.error||"The request failed.");
   return data;
@@ -36,8 +36,7 @@ function statusPill(job:any):[string,Tone] {
   const s=job.status;
   if(s==="delivered")return["Delivered","slate"];
   if(s==="cancelled")return["Cancelled","slate"];
-  if(s==="invoiced"||s==="paid")return["Ready for Delivery","violet"];
-  if(s==="completed")return["Work Done","green"];
+  if(["completed","invoiced","paid"].includes(s))return["Work Done","green"];
   if(job.type==="express_job")return s==="waiting"?["Checked-in","blue"]:["Inspection","blue"];
   if(job.technician_stage==="in_progress"||s==="in_progress")return["In Progress","amber"];
   return["Inspection","blue"];
@@ -76,7 +75,7 @@ function JobBoard({tenant,expressJobs=false}:{tenant:string;expressJobs?:boolean
   const [search,setSearch]=useState(""),[view,setView]=useState<"active"|"history">("active"),[page,setPage]=useState(1);
   const result=useQuery({queryKey:["technician-jobs",getSession()?.email,getSession()?.tenantId,tenant,expressJobs,view,page,search],
     queryFn:()=>request(`jobs?view=${view}&page=${page}&limit=50&search=${encodeURIComponent(search)}${view==="active"?`&type=${expressJobs?"express_job":"service_job"}`:""}`,tenant),refetchInterval:15000});
-  // Supplementary: work personally completed (same history endpoint), used only for Work Done / Ready for Delivery columns.
+  // Supplementary: personally completed work, without a delivery workflow for technicians.
   const done=useQuery({queryKey:["technician-jobs",getSession()?.email,getSession()?.tenantId,tenant,expressJobs,"history",1,search],
     queryFn:()=>request(`jobs?view=history&page=1&limit=50&search=${encodeURIComponent(search)}`,tenant),refetchInterval:15000,enabled:view==="active"});
   const rows:any[]=result.data?.data||[];
@@ -98,17 +97,16 @@ function JobBoard({tenant,expressJobs=false}:{tenant:string;expressJobs?:boolean
       <span className="inline-flex items-center gap-2 rounded-lg border border-[color:var(--tp-line)] bg-white px-3 py-2 text-[13px] font-medium" data-testid="text-date-range"><CalendarDays className="h-4 w-4"/>All dates</span>
     </div>
     {(["active","history"] as const).map(v=><TabsContent key={v} value={v} className="mt-0 space-y-5">
-    <p className="text-[13px] text-[color:var(--tp-muted)]">{view==="history"?"All Job Cards and Express work you completed, including older and delivered jobs.":"Only jobs currently assigned to you are shown. Work Done and Ready for Delivery list work you personally completed."}</p>
+    <p className="text-[13px] text-[color:var(--tp-muted)]">{view==="history"?"All Job Cards and Express work you completed, including older and delivered jobs.":"Only jobs currently assigned to you are shown. Work Done lists work you personally completed."}</p>
     <div className="relative max-w-xl"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[color:var(--tp-muted)]"/>
       <Input aria-label="Search job cards" data-testid="input-search" className="h-11 bg-white pl-9" placeholder="Search reference, customer, vehicle or issue…" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/></div>
     {result.error&&<LoadState query={result}/>}
-    {view==="active"&&done.error&&<div role="alert" className="tp-banner" data-tone="amber" data-testid="alert-completed-columns"><Info className="h-4 w-4 mt-0.5 shrink-0"/><div className="flex-1"><p>Work Done and Ready for Delivery could not be refreshed{done.data?" — showing the last loaded results":""}. {(done.error as Error).message}</p>
+    {view==="active"&&done.error&&<div role="alert" className="tp-banner" data-tone="amber" data-testid="alert-completed-columns"><Info className="h-4 w-4 mt-0.5 shrink-0"/><div className="flex-1"><p>Work Done could not be refreshed{done.data?" — showing the last loaded results":""}. {(done.error as Error).message}</p>
       <Button className="mt-2" size="sm" variant="outline" disabled={done.isFetching} onClick={()=>done.refetch()} data-testid="button-retry-completed">Retry</Button></div></div>}
     {view==="active"?<div className="tp-board-scroll"><div className="tp-board">
       {stages.map(([stage,label,tone,Icon])=><Column key={stage} label={label} tone={tone} icon={Icon} tenant={tenant} loading={result.isLoading} testId={`column-${stage}`}
         jobs={rows.filter((j:any)=>(expressJobs?j.status:j.technician_stage)===stage)}/>)}
-      <Column label="Work Done" tone="green" icon={CheckCircle2} tenant={tenant} note={doneNote} loading={done.isLoading} failed={!!done.error&&!done.data} testId="column-work-done" jobs={doneRows.filter(j=>j.status==="completed")}/>
-      <Column label="Ready for Delivery" tone="violet" icon={PackageCheck} tenant={tenant} note={doneNote} loading={done.isLoading} failed={!!done.error&&!done.data} testId="column-ready" jobs={doneRows.filter(j=>["invoiced","paid"].includes(j.status))}/>
+      <Column label="Work Done" tone="green" icon={CheckCircle2} tenant={tenant} note={doneNote} loading={done.isLoading} failed={!!done.error&&!done.data} testId="column-work-done" jobs={doneRows.filter(j=>["completed","invoiced","paid"].includes(j.status))}/>
     </div></div>
     :result.isLoading?<LoadState query={result}/>
     :rows.length>0&&<div className="tp-table-wrap"><table className="tp-table" data-testid="table-history">
@@ -133,29 +131,40 @@ function JobBoard({tenant,expressJobs=false}:{tenant:string;expressJobs?:boolean
 
 function JobView({tenant,id}:{tenant:string;id:string}) {
   const qc=useQueryClient();
-  const [tab,setTab]=useState<"details"|"parts"|"findings"|"time"|"notes">("details");
   const [workNote,setWorkNote]=useState("");
   const [description,setDescription]=useState(""),[qty,setQty]=useState("1"),[selected,setSelected]=useState("");
   const [returnOpen,setReturnOpen]=useState(false),[reason,setReason]=useState("");
-  const [completeOpen,setCompleteOpen]=useState(false),[submitOpen,setSubmitOpen]=useState(false),[findings,setFindings]=useState(""),[estHours,setEstHours]=useState("");
+  const [completeOpen,setCompleteOpen]=useState(false),[submitOpen,setSubmitOpen]=useState(false),[findings,setFindings]=useState<string|null>(null),[estHours,setEstHours]=useState("");
   const result=useQuery({queryKey:["technician-job",getSession()?.email,getSession()?.tenantId,tenant,id],queryFn:()=>request(`jobs/${id}`,tenant),refetchInterval:15000});
   const catalog=useQuery({queryKey:["technician-catalog",tenant],queryFn:()=>request("settings/catalog",tenant)});
   const mutation=useMutation({mutationFn:({action,body}:{action:string;body:unknown})=>request(`jobs/${id}/${action}`,tenant,body),
-    onSuccess:(_data,variables)=>{qc.invalidateQueries({queryKey:["technician-job"]});qc.invalidateQueries({queryKey:["technician-jobs"]});qc.invalidateQueries({queryKey:["job-report"]});setDescription("");setSelected("");setQty("1");setReturnOpen(false);setReason("");setCompleteOpen(false);setSubmitOpen(false);setFindings("");setEstHours("");setWorkNote("");
+    onSuccess:(_data,variables)=>{qc.invalidateQueries({queryKey:["technician-job"]});qc.invalidateQueries({queryKey:["technician-jobs"]});qc.invalidateQueries({queryKey:["job-report"]});setDescription("");setSelected("");setQty("1");setReturnOpen(false);setReason("");setCompleteOpen(false);setSubmitOpen(false);if(variables.action==="inspection/submit")setFindings(null);setEstHours("");setWorkNote("");
       toast.success((variables.body as any)?.status==="completed"?"Work completed."
         :variables.action==="inspection/start"?"Inspection started. The timer is running."
         :variables.action==="inspection/submit"?"Findings submitted to the Admin and Owner for the quotation.":"Saved");},
     onError:(error:Error)=>{toast.error(error.message);qc.invalidateQueries({queryKey:["technician-job"]});}});
+  const saveSummary=useMutation({
+    mutationFn:(summary:string)=>request(`jobs/${id}/inspection-summary`,tenant,{summary},"PUT"),
+    onSuccess:({summary})=>{
+      qc.setQueryData(["technician-job",getSession()?.email,getSession()?.tenantId,tenant,id],(previous:any)=>previous?{...previous,inspectionSummary:summary}:previous);
+      setFindings(null);
+      qc.invalidateQueries({queryKey:["technician-job"]});
+      qc.invalidateQueries({queryKey:["job",id]});
+      qc.invalidateQueries({queryKey:["quotation"]});
+      toast.success("Inspection note saved to the Job Card and quotation Notes.");
+    },
+    onError:(error:Error)=>toast.error(error.message),
+  });
   const data=result.data,job=data?.job;
   if(result.error||!job)return <section className="tech-portal space-y-4"><Link href={`/jobs?tenant=${encodeURIComponent(tenant)}`} className="tp-link inline-flex items-center gap-1.5 text-sm"><ArrowLeft className="h-4 w-4"/>Back to Job Cards</Link>
     {result.isLoading?<div className="space-y-3"><div className="tp-skel h-10 w-64"/><div className="tp-skel h-40"/><div className="tp-skel h-56"/></div>:<LoadState query={result}/>}</section>;
   const inspection=job.technician_stage==="on_hold",locked=!!data.inspection_locked,finished=job.technician_stage==="completed",readOnly=!!data.read_only;
   const inspectionStatus=data.inspection_status as "not_started"|"running"|"submitted"|null;
   const expressJob=job.type==="express_job";
-  const canEdit=inspection&&!locked&&!readOnly&&(expressJob?data.check_in_complete:inspectionStatus!=="not_started"), back=expressJob?"express-jobs":job.type==="quick_repair"?"express-jobs/history":"jobs";
+  const canEdit=inspection&&!locked&&!readOnly&&(expressJob?data.check_in_complete:inspectionStatus==="running"), back=expressJob?"express-jobs":job.type==="quick_repair"?"express-jobs/history":"jobs";
+  const findingsText=findings??data.inspectionSummary??"";
   const stageLabel=expressJob ? job.status === "delivered" ? "Delivered" : ["completed","invoiced","paid"].includes(job.status) ? "Work Done" : "Checked-in" : finished?"Work Completed":inspectionStatus==="submitted"?"Findings submitted":inspection?"Inspection":"Work Started";
   const stageTone:Tone=stageLabel==="Work Started"?"amber":["Work Done","Work Completed"].includes(stageLabel)?"green":stageLabel==="Delivered"?"slate":"blue";
-  const tabs:[typeof tab,string][]=[["details","Details"],["parts",`Services & Parts (${data.parts.length})`],["findings","Findings"],["time","Time Logs"],["notes",expressJob?"Work notes":"Notes & Reports"]];
   const partsList=<>{data.parts.length===0&&<p className="text-sm text-[color:var(--tp-muted)]">No services or parts added.</p>}
     {data.parts.map((part:any)=><div key={part.id} className="flex justify-between gap-3 border-b border-[color:var(--tp-line)] py-2.5 text-[13.5px] last:border-0" data-testid={`row-part-${part.id}`}><span className="flex items-center gap-2"><Wrench className="h-4 w-4 shrink-0 text-[color:var(--tp-muted)]"/>{part.description}{part.part_number&&` · ${part.part_number}`}</span><span className="tp-mono whitespace-nowrap">Qty {part.qty}</span></div>)}</>;
   return <section className="tech-portal space-y-5 max-w-6xl">
@@ -176,7 +185,7 @@ function JobView({tenant,id}:{tenant:string;id:string}) {
       </article>
       <div className="tp-panel flex flex-col gap-2.5 justify-center">
         {!expressJob&&inspection&&!readOnly&&!locked&&inspectionStatus==="not_started"&&<Button className="h-11" data-testid="button-start-inspection" disabled={mutation.isPending} onClick={()=>mutation.mutate({action:"inspection/start",body:{expected_status:job.status}})}><Play className="h-4 w-4"/>Start Inspection</Button>}
-        {inspection&&!readOnly&&!locked&&inspectionStatus==="running"&&!expressJob&&<Button className="h-11" data-testid="button-submit-findings" disabled={mutation.isPending} onClick={()=>{setFindings(current=>current||data.inspectionSummary||"");setSubmitOpen(true);}}>Stop &amp; submit findings</Button>}
+        {inspection&&!readOnly&&!locked&&inspectionStatus==="running"&&!expressJob&&<Button className="h-11" data-testid="button-submit-findings" disabled={mutation.isPending||saveSummary.isPending} onClick={()=>setSubmitOpen(true)}>Stop &amp; submit findings</Button>}
         {expressJob&&["waiting","on_hold"].includes(job.status)&&!readOnly&&<Button className="h-11" data-testid="button-complete-express" disabled={!data.check_in_complete||!data.parts.length||mutation.isPending} onClick={()=>mutation.mutate({action:"status",body:{status:"completed",expected_status:job.status}})}>Complete Job</Button>}
         {!expressJob&&inspection&&!readOnly&&(locked||inspectionStatus!=="not_started"&&inspectionStatus!=="running")&&<Button className="h-11" data-testid="button-start-work" disabled={!data.can_start||mutation.isPending} onClick={()=>mutation.mutate({action:"status",body:{status:"in_progress",expected_status:job.status}})}><Play className="h-4 w-4"/>Start the Work</Button>}
         {!inspection&&!finished&&!readOnly&&<>
@@ -197,62 +206,63 @@ function JobView({tenant,id}:{tenant:string;id:string}) {
     {inspectionStatus==="submitted"&&!locked&&<p role="status" className="tp-banner" data-tone="blue"><Info className="h-4 w-4 mt-0.5 shrink-0"/>Findings submitted. The Admin or Owner is preparing the quotation; work can start after the customer approves it.</p>}
     {expressJob&&!data.check_in_complete&&!readOnly&&<p className="tp-banner" data-tone="amber"><Info className="h-4 w-4 mt-0.5 shrink-0"/>Ask an Admin or Owner to complete vehicle check-in before recording work.</p>}
 
-    <Tabs value={tab} onValueChange={v=>setTab(v as typeof tab)}>
-    <TabsList aria-label="Job sections" className="tp-subtabs h-auto w-full justify-start rounded-none bg-transparent p-0 text-inherit">
-      {tabs.map(([k,l])=><TabsTrigger key={k} value={k} className="tp-subtab rounded-none shadow-none data-[state=active]:shadow-none" data-testid={`tab-${k}`}>{l}</TabsTrigger>)}
-    </TabsList>
-    {tabs.map(([k])=><TabsContent key={k} value={k} className="mt-4">
-      {k==="details"&&<div className="grid gap-4 lg:grid-cols-2">
-        <JobWorkTimer logs={data.timeLogs}/>
-        <article className="tp-panel"><h2 className="mb-2 font-bold">{expressJob ? "Work — services and parts" : "Inspection — services and parts"} ({data.parts.length})</h2>{partsList}
-          {canEdit&&<button className="tp-link mt-3 text-sm" onClick={()=>setTab("parts")} data-testid="button-go-add-part">Add service / part</button>}</article>
-      </div>}
-      {k==="parts"&&<article className="tp-panel space-y-4"><h2 className="font-bold">{expressJob ? "Work — services and parts" : "Inspection — services and parts"}</h2>
-        {partsList}
-        {canEdit&&<form onSubmit={e=>{e.preventDefault();mutation.mutate({action:"parts",body:{description,qty:Number(qty),...(selected?{catalog_item_id:selected}:{})}});}} className="grid gap-3 rounded-lg bg-[color:var(--tp-paper)] p-4 sm:grid-cols-[1fr_1fr_120px_auto] sm:items-end">
-          <label className="block text-sm font-medium">Choose a service or part
-            <select data-testid="select-catalog" className="mt-1 block h-10 w-full rounded-md border bg-white px-2" value={selected} onChange={e=>{setSelected(e.target.value);setDescription((catalog.data?.items||[]).find((i:any)=>i.id===e.target.value)?.name||"");}}>
-              <option value="">Custom service or part</option>{(catalog.data?.items||[]).map((item:any)=><option key={item.id} value={item.id}>{item.type==="part"?"Part":"Service"} · {item.name}</option>)}
-            </select></label>
-          <Input className="h-10 bg-white" data-testid="input-part-description" aria-label="Service or part description" placeholder="Service or part description" required maxLength={500} value={description} disabled={!!selected} onChange={e=>setDescription(e.target.value)}/>
-          <Input className="h-10 bg-white" data-testid="input-part-qty" aria-label="Quantity" type="number" min="0.01" max="99999" step="0.01" required value={qty} onChange={e=>setQty(e.target.value)}/>
-          <Button className="h-10" data-testid="button-add-part" disabled={mutation.isPending||!description.trim()}>Add service / part</Button>
-        </form>}
-      </article>}
-      {k==="findings"&&<div className="space-y-4">
-        <article className="tp-panel space-y-2" data-testid="panel-inspection-summary"><h2 className="font-bold">Inspection findings</h2>
-          {data.inspectionSummary?<p className="whitespace-pre-wrap text-[13.5px]">{data.inspectionSummary}</p>:<p className="tp-empty">No inspection findings recorded yet.{canEdit&&!expressJob&&" They are written when you stop and submit the inspection."}</p>}</article>
-        <article className="tp-panel space-y-2"><h2 className="font-bold">Technician notes</h2>
-          {(data.techNotes||[]).length===0?<p className="text-sm text-[color:var(--tp-muted)]">No technician notes recorded.</p>
-            :(data.techNotes||[]).map((entry:any)=><p key={entry.id} className="text-sm whitespace-pre-wrap border-b border-[color:var(--tp-line)] pb-2 last:border-0">{entry.note}</p>)}</article>
-      </div>}
-      {k==="time"&&<JobWorkTimer logs={data.timeLogs}/>}
-      {k==="notes"&&<div className="space-y-4">
-        {expressJob && <article className="tp-panel space-y-3">
-          <h2 className="font-bold">Work notes</h2>
-          {(data.techNotes||[]).length===0&&<p className="text-sm text-[color:var(--tp-muted)]">No work notes yet.</p>}
-          {(data.techNotes||[]).map((entry:any)=><p key={entry.id} className="text-sm whitespace-pre-wrap border-b border-[color:var(--tp-line)] pb-2">{entry.note}</p>)}
-          {canEdit && <>
-            <Textarea className="bg-white" data-testid="input-work-note" aria-label="Express work note" placeholder="Add an optional note about the work…" value={workNote} onChange={e=>setWorkNote(e.target.value)} maxLength={5000}/>
-            <Button variant="outline" data-testid="button-save-note" disabled={!workNote.trim()||mutation.isPending} onClick={()=>mutation.mutate({action:"notes",body:{note:workNote.trim()}})}>Save Note</Button>
-          </>}
-        </article>}
-        {!expressJob&&<article className="tp-panel space-y-3"><h2 className="font-bold">Work reports</h2>
-          <p className="text-sm text-[color:var(--tp-muted)]">Shared with Admin and Owner and included on the customer invoice.</p>
-          {(data.reportNotes||[]).length===0&&<p className="tp-empty">No work reports yet.{(finished||readOnly)&&" Open the Job Completion Report to view the submitted report."}</p>}
-          {(data.reportNotes||[]).map((n:any)=><div key={n.id} className="border-b border-[color:var(--tp-line)] py-2 last:border-0"><p className="whitespace-pre-wrap">{n.note}</p><p className="text-xs text-[color:var(--tp-muted)]">{n.created_by_name} · {new Date(n.created_at).toLocaleString()}</p></div>)}
-        </article>}
-      </div>}
-    </TabsContent>)}
-    </Tabs>
+    <article className="tp-panel space-y-4" data-testid="panel-timers">
+      <h2 className="font-bold">Timers</h2>
+      <JobWorkTimer logs={data.timeLogs} variant="timers" includeInspection={!expressJob}/>
+    </article>
+    <article className="tp-panel space-y-4" data-testid="panel-services-parts">
+      <h2 className="font-bold">Services &amp; Parts ({data.parts.length})</h2>
+      {partsList}
+      {canEdit&&<form onSubmit={e=>{e.preventDefault();mutation.mutate({action:"parts",body:{description,qty:Number(qty),...(selected?{catalog_item_id:selected}:{})}});}} className="grid gap-3 rounded-lg bg-[color:var(--tp-paper)] p-4 sm:grid-cols-[1fr_1fr_120px_auto] sm:items-end">
+        <label className="block text-sm font-medium">Choose a service or part
+          <select data-testid="select-catalog" className="mt-1 block h-10 w-full rounded-md border bg-white px-2" value={selected} onChange={e=>{setSelected(e.target.value);setDescription((catalog.data?.items||[]).find((i:any)=>i.id===e.target.value)?.name||"");}}>
+            <option value="">Custom service or part</option>{(catalog.data?.items||[]).map((item:any)=><option key={item.id} value={item.id}>{item.type==="part"?"Part":"Service"} · {item.name}</option>)}
+          </select></label>
+        <Input className="h-10 bg-white" data-testid="input-part-description" aria-label="Service or part description" placeholder="Service or part description" required maxLength={500} value={description} disabled={!!selected} onChange={e=>setDescription(e.target.value)}/>
+        <Input className="h-10 bg-white" data-testid="input-part-qty" aria-label="Quantity" type="number" min="0.01" max="99999" step="0.01" required value={qty} onChange={e=>setQty(e.target.value)}/>
+        <Button className="h-10" data-testid="button-add-part" disabled={mutation.isPending||!description.trim()}>Add service / part</Button>
+      </form>}
+    </article>
+    <article className="tp-panel space-y-4" data-testid="panel-findings">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">Findings</h2>
+        {canEdit&&!expressJob&&<InspectionAiWriter jobId={id} tenant={tenant} text={findingsText} onChange={setFindings} disabled={mutation.isPending||saveSummary.isPending}/>}
+      </div>
+      {!expressJob&&canEdit?<div className="space-y-3">
+        <Textarea aria-label="Inspection summary" data-testid="input-inline-findings" rows={4} maxLength={5000} value={findingsText}
+          disabled={mutation.isPending||saveSummary.isPending} onChange={e=>setFindings(e.target.value)} placeholder="Write findings or use Write with AI…"/>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground">Review before saving. Saved findings appear in Job Card notes and quotation Notes.</p>
+          <Button variant="outline" data-testid="button-save-inspection-note" disabled={mutation.isPending||saveSummary.isPending||!findingsText.trim()||findingsText.trim()===(data.inspectionSummary??"").trim()}
+            onClick={()=>saveSummary.mutate(findingsText.trim())}>{saveSummary.isPending?"Saving…":"Save inspection note"}</Button>
+        </div>
+      </div>:data.inspectionSummary?<p className="whitespace-pre-wrap text-[13.5px]">{data.inspectionSummary}</p>
+        :<p className="text-sm text-[color:var(--tp-muted)]">{expressJob?"Record findings in the work notes below.":"No inspection findings recorded yet."}</p>}
+      <div className="space-y-2"><h3 className="text-sm font-semibold">{expressJob?"Work notes":"Technician notes"}</h3>
+        {(data.techNotes||[]).length===0?<p className="text-sm text-[color:var(--tp-muted)]">No technician notes recorded.</p>
+          :(data.techNotes||[]).map((entry:any)=><p key={entry.id} className="text-sm whitespace-pre-wrap border-b border-[color:var(--tp-line)] pb-2 last:border-0">{entry.note}</p>)}
+      </div>
+      {expressJob&&canEdit&&<>
+        <Textarea className="bg-white" data-testid="input-work-note" aria-label="Express work note" placeholder="Add an optional note about the work…" value={workNote} onChange={e=>setWorkNote(e.target.value)} maxLength={5000}/>
+        <Button variant="outline" data-testid="button-save-note" disabled={!workNote.trim()||mutation.isPending} onClick={()=>mutation.mutate({action:"notes",body:{note:workNote.trim()}})}>Save Note</Button>
+      </>}
+    </article>
+    <article className="tp-panel space-y-4" data-testid="panel-time-logs">
+      <h2 className="font-bold">Time Logs</h2>
+      <JobWorkTimer logs={data.timeLogs} variant="logs"/>
+    </article>
+    {!expressJob&&<article className="tp-panel space-y-3"><h2 className="font-bold">Work reports</h2>
+      <p className="text-sm text-[color:var(--tp-muted)]">Shared with Admin and Owner and included on the customer invoice.</p>
+      {(data.reportNotes||[]).length===0&&<p className="tp-empty">No work reports yet.{(finished||readOnly)&&" Open the Job Completion Report to view the submitted report."}</p>}
+      {(data.reportNotes||[]).map((n:any)=><div key={n.id} className="border-b border-[color:var(--tp-line)] py-2 last:border-0"><p className="whitespace-pre-wrap">{n.note}</p><p className="text-xs text-[color:var(--tp-muted)]">{n.created_by_name} · {new Date(n.created_at).toLocaleString()}</p></div>)}
+    </article>}
 
     <Dialog open={submitOpen} onOpenChange={setSubmitOpen}><DialogContent className="w-[calc(100%-2rem)] max-h-[90dvh] overflow-y-auto rounded-lg"><DialogHeader><DialogTitle>Stop inspection and submit findings?</DialogTitle><DialogDescription>The timer stops and your findings, services and parts go to the Admin and Owner to prepare the customer quotation.</DialogDescription></DialogHeader>
       {data.parts.length===0?<p role="alert" className="rounded-lg border p-3 text-sm">Add at least one service or part the vehicle needs before submitting.</p>
         :<p className="text-sm">{data.parts.length} service{data.parts.length===1?"":"s"} / part{data.parts.length===1?"":"s"} will be included.</p>}
       <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm font-medium">Inspection findings</span>
-        <InspectionAiWriter jobId={id} tenant={tenant} text={findings} onChange={setFindings} disabled={mutation.isPending} />
+        <InspectionAiWriter jobId={id} tenant={tenant} text={findingsText} onChange={setFindings} disabled={mutation.isPending} />
       </div>
-      <Textarea aria-label="Inspection findings" data-testid="input-findings" placeholder="Summarise what you found…" value={findings} onChange={e=>setFindings(e.target.value)} maxLength={5000}/>
+      <Textarea aria-label="Inspection findings" data-testid="input-findings" placeholder="Summarise what you found…" value={findingsText} onChange={e=>setFindings(e.target.value)} maxLength={5000}/>
       <p className="text-xs text-muted-foreground">Review this text before submitting. It will be saved to Job Card notes and quotation Notes.</p>
       <label className="block text-sm font-medium">Estimated time to complete the job (hours)
         <Input aria-label="Estimated time to complete the job in hours" data-testid="input-estimated-hours" className="mt-1" type="number" inputMode="decimal" min="0.25" max="999" step="0.25" placeholder="e.g. 2.5" value={estHours} onChange={e=>setEstHours(e.target.value)}/>
@@ -260,7 +270,7 @@ function JobView({tenant,id}:{tenant:string;id:string}) {
       </label>
       {(()=>{const h=Number(estHours),hoursOk=estHours.trim()!==""&&h>=0.25&&h<=999&&Number.isInteger(h*4);return <>
         {estHours.trim()!==""&&!hoursOk&&<p role="alert" className="text-sm text-red-600">Enter hours from 0.25 to 999 in quarter-hour steps.</p>}
-        <Button data-testid="button-confirm-submit" disabled={!findings.trim()||!hoursOk||data.parts.length===0||mutation.isPending} onClick={()=>mutation.mutate({action:"inspection/submit",body:{findings,estimated_hours:h,expected_status:job.status}})}>Stop timer &amp; submit</Button></>;})()}
+        <Button data-testid="button-confirm-submit" disabled={!findingsText.trim()||!hoursOk||data.parts.length===0||mutation.isPending} onClick={()=>mutation.mutate({action:"inspection/submit",body:{findings:findingsText,estimated_hours:h,expected_status:job.status}})}>Stop timer &amp; submit</Button></>;})()}
     </DialogContent></Dialog>
     <Dialog open={returnOpen} onOpenChange={setReturnOpen}><DialogContent className="w-[calc(100%-2rem)] max-h-[90dvh] overflow-y-auto rounded-lg"><DialogHeader><DialogTitle>Return to Inspection?</DialogTitle><DialogDescription>Your name and reason will be recorded. An approved inspection remains locked for technicians.</DialogDescription></DialogHeader>
       <Textarea aria-label="Reason for returning to Inspection" data-testid="input-return-reason" placeholder="Reason for returning…" value={reason} onChange={e=>setReason(e.target.value)}/>

@@ -94,8 +94,8 @@ export async function record(tx: Tx, tenantId: string, jobIds: string[], before:
 /** Locks match the work-start guard: job first, then quotation. */
 export async function withJobQuoteRevision<T>(jobId: string, tenantId: string, actor: string | undefined, mutate: (tx: Tx, context: {
   job: typeof jobsTable.$inferSelect; quote: Quote | null;
-}) => Promise<T>, options: { additionOnly?: boolean } = {}): Promise<T> {
-  return db.transaction(async tx => {
+}) => Promise<T>, options: { additionOnly?: boolean; tx?: Tx } = {}): Promise<T> {
+  const run = async (tx: Tx) => {
     const [job] = await tx.select().from(jobsTable).where(and(eq(jobsTable.id, jobId), eq(jobsTable.tenant_id, tenantId))).for("update");
     if (!job) throw new QuotationRevisionError("Job not found", 404);
     if (!job.quotation_id) return mutate(tx, { job, quote: null });
@@ -138,7 +138,8 @@ export async function withJobQuoteRevision<T>(jobId: string, tenantId: string, a
     const quoteChanges = itemChanges(before.lines, after.lines);
     await record(tx, tenantId, [jobId], before, quoteChanges.length ? quoteChanges : changes, actor);
     return result;
-  });
+  };
+  return options.tx ? run(options.tx) : db.transaction(run);
 }
 /** Includes quotation-editor add/edit/delete and explicit sync operations. */
 export async function withQuoteRevision<T>(quotationId: string, tenantId: string, actor: string | undefined, mutate: (tx: Tx) => Promise<T>): Promise<T> {

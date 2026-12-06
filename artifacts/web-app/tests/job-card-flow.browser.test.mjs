@@ -156,7 +156,7 @@ test("technician can write inspection findings with AI, edit them and submit the
     });
     await page.goto(`http://localhost:80/jobs/${JOB}?tenant=demo-workshop`, { waitUntil: "networkidle0" });
     await (await page.waitForSelector("xpath/.//button[normalize-space(.)='Stop & submit findings']")).click();
-    await page.click('[data-testid="button-inspection-ai"]');
+    await page.click('[role="dialog"] [data-testid="button-inspection-ai"]');
     await page.waitForFunction(() => document.querySelector('[aria-label="Inspection findings"]')?.value.includes("replacement is recommended"));
     await page.type('[aria-label="Inspection findings"]', " Check disc condition during repair.");
     await page.type('[data-testid="input-estimated-hours"]', "1.5");

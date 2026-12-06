@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import express from "express";
 import request from "supertest";
 import { eq } from "drizzle-orm";
-import { db, pool, tenantsTable, usersTable, jobsTable, catalogItemsTable } from "@workspace/db";
+import { db, pool, tenantsTable, usersTable, jobsTable, jobNotesTable, catalogItemsTable } from "@workspace/db";
 import { databaseConnectionConfig } from "../../../../lib/db/src/connectionConfig.js";
 import router from "../routes/index.js";
 
@@ -66,8 +66,33 @@ try {
   report.body.tasks = report.body.tasks.map((row: any) => ({ ...row, status: "completed" }));
   report.body.parts = report.body.parts.map((row: any) => ({ ...row, status: "installed" }));
   report = (await call("put", `/job-reports/${report.id}`, true).send({ revision: report.revision, body: report.body }).expect(200)).body.report;
-  report = (await call("post", `/job-reports/${report.id}/action`, true).send({ revision: report.revision, action: "submit" }).expect(200)).body.report;
+  // This legacy report fixture still needs signed intake before work can complete.
+  // Keep the gate covered rather than bypassing it to exercise source synchronization.
+  const beforeSubmit = (await call("get", `/job-reports/${report.id}`, true).expect(200)).body.report;
+  await call("post", `/job-reports/${report.id}/action`, true)
+    .send({ revision: report.revision, action: "submit" })
+    .expect(409)
+    .expect({ error: "Complete vehicle check-in before completing this Express job." });
+  assert.deepEqual((await call("get", `/job-reports/${report.id}`, true).expect(200)).body.report, beforeSubmit,
+    "Rejected submission must not change report content, status or revision");
+  const [uncompleted] = await db.select().from(jobsTable).where(eq(jobsTable.id, job.id));
+  assert.equal(uncompleted.status, "on_hold", "Missing intake must not complete work");
+  await db.insert(jobNotesTable).values({
+    tenant_id: tenantId, job_id: job.id, type: "check_in", created_by: owner.id,
+    note: JSON.stringify({
+      version: 1, recordedAt: new Date().toISOString(),
+      signature: { mode: "typed", name: "Fictional fixture customer" }, termsAccepted: true,
+    }),
+  });
+  report = (await call("post", `/job-reports/${report.id}/action`, true).send({ revision: report.revision, action: "submit" }).expect(res => {
+    assert.equal(res.status, 200, `Report submission response: ${JSON.stringify(res.body)}`);
+  })).body.report;
+  assert.equal(report.status, "submitted");
+  assert.deepEqual(report.body, beforeSubmit.body, "Submission preserves completed work and imported identities");
+  const [completed] = await db.select().from(jobsTable).where(eq(jobsTable.id, job.id));
+  assert.equal(completed.status, "completed");
   report = (await call("post", `/job-reports/${report.id}/action`).send({ revision: report.revision, action: "approve" }).expect(200)).body.report;
+  assert.equal(report.status, "approved");
   const approved = structuredClone(report);
   const later = await add(service);
   env = (await call("get", root).expect(200)).body;
@@ -79,11 +104,24 @@ try {
     revision: report.revision, action: "amend", reason: "Include new inspection work",
   }).expect(200)).body.report;
   assert.equal(report.version, 2);
+  assert.equal(report.status, "draft");
   assert.ok(report.body.tasks.some((row: any) => row.source_id === later.id));
   const { rows: [snapshot] } = await pool.query("SELECT snapshot FROM job_report_history WHERE tenant_id=$1 AND report_id=$2 AND action='approve'", [tenantId, report.id]);
-  assert.equal(snapshot.snapshot.body.tasks.length, approved.body.tasks.length);
-  console.log("PASS Express services/parts sync into existing reports, preserve edits, reject stale saves, avoid duplicates, and retain approved snapshots through amendment.");
+  assert.deepEqual(snapshot.snapshot.body, approved.body, "Amendment must not rewrite the approved snapshot");
+  assert.equal(snapshot.snapshot.version, approved.version);
+  assert.equal(snapshot.snapshot.status, "approved");
+  console.log("PASS Express report sync: imported service/part identities, preserved edits, stale-save rejection, signed check-in gate, completed work, and immutable approval through amendment.");
 } finally {
-  await db.delete(tenantsTable).where(eq(tenantsTable.id, tenantId));
-  await pool.end();
+  try {
+    await pool.query("DELETE FROM job_reports WHERE tenant_id=$1", [tenantId]);
+    await db.delete(tenantsTable).where(eq(tenantsTable.id, tenantId));
+    const { rows: [remaining] } = await pool.query(
+      `SELECT EXISTS(SELECT 1 FROM tenants WHERE id=$1)
+        OR EXISTS(SELECT 1 FROM jobs WHERE tenant_id=$1)
+        OR EXISTS(SELECT 1 FROM job_reports WHERE tenant_id=$1)
+        OR EXISTS(SELECT 1 FROM job_notes WHERE tenant_id=$1) AS present`, [tenantId]);
+    assert.equal(remaining.present, false, "Fictional fixture data must be cleaned up");
+  } finally {
+    await pool.end();
+  }
 }
