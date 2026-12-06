@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { JobWorkTimer } from "./JobWorkTimer";
+import { InspectionAiWriter } from "./InspectionSummary";
 import { CompletionReportDialog } from "./completion-report/CompletionReportDialog";
 import { Link, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -87,7 +88,7 @@ function JobView({tenant,id}:{tenant:string;id:string}) {
     </p>}
     <div className="flex flex-wrap gap-3">
       {!expressJob&&inspection&&!readOnly&&!locked&&inspectionStatus==="not_started"&&<Button disabled={mutation.isPending} onClick={()=>mutation.mutate({action:"inspection/start",body:{expected_status:job.status}})}>Start Inspection</Button>}
-      {inspection&&!readOnly&&!locked&&inspectionStatus==="running"&&!expressJob&&<Button disabled={mutation.isPending} onClick={()=>setSubmitOpen(true)}>Stop &amp; submit findings</Button>}
+      {inspection&&!readOnly&&!locked&&inspectionStatus==="running"&&!expressJob&&<Button disabled={mutation.isPending} onClick={()=>{setFindings(current=>current||data.inspectionSummary||"");setSubmitOpen(true);}}>Stop &amp; submit findings</Button>}
       {expressJob&&["waiting","on_hold"].includes(job.status)&&!readOnly&&<Button disabled={!data.check_in_complete||!data.parts.length||mutation.isPending} onClick={()=>mutation.mutate({action:"status",body:{status:"completed",expected_status:job.status}})}>Complete Job</Button>}
       {!expressJob&&inspection&&!readOnly&&(locked||inspectionStatus!=="not_started"&&inspectionStatus!=="running")&&<Button disabled={!data.can_start||mutation.isPending} onClick={()=>mutation.mutate({action:"status",body:{status:"in_progress",expected_status:job.status}})}>Start the Work</Button>}
       {!inspection&&!finished&&!readOnly&&<>
@@ -130,7 +131,11 @@ function JobView({tenant,id}:{tenant:string;id:string}) {
     <Dialog open={submitOpen} onOpenChange={setSubmitOpen}><DialogContent className="w-[calc(100%-2rem)] max-h-[90dvh] overflow-y-auto rounded-lg"><DialogHeader><DialogTitle>Stop inspection and submit findings?</DialogTitle><DialogDescription>The timer stops and your findings, services and parts go to the Admin and Owner to prepare the customer quotation.</DialogDescription></DialogHeader>
       {data.parts.length===0?<p role="alert" className="rounded-lg border p-3 text-sm">Add at least one service or part the vehicle needs before submitting.</p>
         :<p className="text-sm">{data.parts.length} service{data.parts.length===1?"":"s"} / part{data.parts.length===1?"":"s"} will be included.</p>}
+      <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm font-medium">Inspection findings</span>
+        <InspectionAiWriter jobId={id} tenant={tenant} text={findings} onChange={setFindings} disabled={mutation.isPending} />
+      </div>
       <Textarea aria-label="Inspection findings" placeholder="Summarise what you found…" value={findings} onChange={e=>setFindings(e.target.value)} maxLength={5000}/>
+      <p className="text-xs text-muted-foreground">Review this text before submitting. It will be saved to Job Card notes and quotation Notes.</p>
       <label className="block text-sm font-medium">Estimated time to complete the job (hours)
         <Input aria-label="Estimated time to complete the job in hours" data-testid="input-estimated-hours" className="mt-1" type="number" inputMode="decimal" min="0.25" max="999" step="0.25" placeholder="e.g. 2.5" value={estHours} onChange={e=>setEstHours(e.target.value)}/>
         <span className="block text-xs font-normal text-muted-foreground mt-1">In quarter hours, e.g. 0.5 = 30 minutes.</span>

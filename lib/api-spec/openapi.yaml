@@ -868,6 +868,53 @@ paths:
         "401": { description: Sign in required }
         "404": { description: Job not found }
         "409": { description: Lower mileage needs an explicit reasoned override or readings have changed }
+  /jobs/{jobId}/inspection-summary:
+    put:
+      operationId: saveInspectionSummary
+      description: Saves a reviewed inspection summary in Job Card notes and the linked draft quotation. Restricted to the assigned inspecting technician or an Owner/Admin performing manual inspection or draft estimation.
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: tenant, in: query, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InspectionSummaryInput" }
+      responses:
+        "200":
+          description: Reviewed summary saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InspectionSummaryResult" }
+        "400": { description: Invalid summary }
+        "403": { description: Not permitted or not assigned }
+        "404": { description: Job not found }
+        "409": { description: Inspection or quotation is locked }
+  /jobs/{jobId}/inspection-summary/ai:
+    post:
+      operationId: draftInspectionSummary
+      description: Drafts an editable inspection summary from recorded findings and proposed items without saving or submitting it.
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: tenant, in: query, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InspectionDraftInput" }
+      responses:
+        "200":
+          description: Unsaved AI draft for review
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InspectionSummaryResult" }
+        "400": { description: Invalid input or insufficient inspection facts }
+        "403": { description: Not permitted or not assigned }
+        "404": { description: Job not found }
+        "409": { description: Inspection or quotation is locked }
+        "429": { description: Too many requests }
+        "502": { description: AI service failed }
+        "503": { description: AI service is not configured }
   /jobs/{id}/inspection/override:
     post:
       operationId: overrideJobInspection
@@ -1368,6 +1415,22 @@ components:
         expected_mileage_in: { type: ["string", "null"] }
         expected_mileage_out: { type: ["string", "null"] }
         expected_vehicle_mileage: { type: ["string", "null"] }
+    InspectionSummaryInput:
+      type: object
+      additionalProperties: false
+      required: [summary]
+      properties:
+        summary: { type: string, minLength: 1, maxLength: 5000 }
+    InspectionDraftInput:
+      type: object
+      additionalProperties: false
+      properties:
+        findings: { type: string, maxLength: 5000 }
+    InspectionSummaryResult:
+      type: object
+      required: [summary]
+      properties:
+        summary: { type: string }
     InspectionOverrideInput:
       type: object
       required: [confirmed, reason]

@@ -20,6 +20,7 @@ async function fixturePage(browser, state) {
       client_name: "Fictional Customer", technician_id: state.technician ?? null, bay: state.bay ?? null, vin: "VIN", mileage_in: "100" };
     if (sessionStorage.getItem("fixture_work_started")) job.status = "in_progress";
     if (sessionStorage.getItem("fixture_inspection_manual")) state.inspectionWorkflow = "manual";
+    state.inspectionSummary = sessionStorage.getItem("fixture_inspection_summary") ?? state.inspectionSummary ?? null;
     window.__acceptInspection = () => { state.inspectionWorkflow = "in_progress"; };
     window.__submitInspection = () => { job.status = "qc"; state.inspectionWorkflow = "submitted"; };
     window.__startTechnicianWork = () => {
@@ -29,7 +30,22 @@ async function fixturePage(browser, state) {
     window.fetch = async (input, init) => {
       const url = new URL(typeof input === "string" ? input : input.url, location.origin);
       let result = { data: [], rows: [], items: [], total: 0, unread: 0 };
-      if (url.pathname === "/api/settings/catalog") {
+      if (url.pathname === `/api/jobs/${JOB}/inspection-summary/ai`) {
+        window.__inspectionAiRequests = [...(window.__inspectionAiRequests ?? []), JSON.parse(init.body)];
+        if (window.__inspectionAiFailure) return new Response(JSON.stringify({ error: "AI temporarily unavailable" }), { status: 503, headers: { "Content-Type": "application/json" } });
+        result = { summary: "Inspection indicates worn front brake pads; replacement is recommended." };
+      } else if (url.pathname === `/api/jobs/${JOB}/inspection-summary` && init?.method === "PUT") {
+        const { summary } = JSON.parse(init.body);
+        window.__savedInspectionSummary = summary;
+        state.inspectionSummary = summary;
+        sessionStorage.setItem("fixture_inspection_summary", summary);
+        result = { summary };
+      } else if (url.pathname === `/api/jobs/${JOB}/inspection/submit` && init?.method === "POST") {
+        window.__submittedInspection = JSON.parse(init.body);
+        state.inspectionSummary = window.__submittedInspection.findings;
+        window.__submitInspection();
+        result = { job };
+      } else if (url.pathname === "/api/settings/catalog") {
         result = { items: state.catalog ?? [] };
       } else if (url.pathname === `/api/jobs/${JOB}/parts` && init?.method === "POST") {
         const body = JSON.parse(init.body);
@@ -79,7 +95,10 @@ async function fixturePage(browser, state) {
         // Hold background refresh to reproduce the original 50-second detail delay.
         if (window.__slowEstimationDetail) await new Promise(resolve => setTimeout(resolve, 50_000));
         result = {
-        job, parts: state.parts ?? [], photos: [], statusHistory: [], assignments: [], inspectionWorkflow: state.inspectionWorkflow ?? (job.status === "qc" ? "submitted" : "awaiting_acceptance"),
+        job: { ...job, technician_stage: ["on_hold", "qc"].includes(job.status) ? "on_hold" : job.status },
+        inspectionSummary: state.inspectionSummary, inspection_status: job.status === "qc" ? "submitted" : state.inspectionWorkflow === "in_progress" ? "running" : "not_started",
+        read_only: false, inspection_locked: false,
+        parts: state.parts ?? [], photos: [], statusHistory: [], assignments: [], inspectionWorkflow: state.inspectionWorkflow ?? (job.status === "qc" ? "submitted" : "awaiting_acceptance"),
         timeLogs: sessionStorage.getItem("fixture_work_started") ? [{ id: "work-log", started_at: sessionStorage.getItem("fixture_work_started"), ended_at: null, notes: "Work started — automatic time log" }] : [],
         workDispatch: sessionStorage.getItem("fixture_dispatched") ? { sent_at: "2026-12-03T00:00:00Z" } : null, totalMinutes: 0,
         quotation: state.quotation ?? null, invoices: [], techNotes: state.jobStatus === "on_hold" ? [{ id: "finding", note: "Inspect brakes", type: "note" }] : [],
@@ -92,6 +111,60 @@ async function fixturePage(browser, state) {
   return { page, errors };
 }
 const text = page => page.evaluate(() => document.body.innerText);
+
+test("admin inspection AI draft is editable, saved explicitly and retained after reload", { timeout: 45_000 }, async () => {
+  const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium", headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const { page, errors } = await fixturePage(browser, {
+      jobStatus: "on_hold", technician: "technician", bay: "Bay 1", inspectionWorkflow: "manual", sessionRole: "admin",
+      parts: [{ id: "pads", description: "Front brake pads", qty: "1", unit_price: "100", line_total: "100" }],
+    });
+    page.on("dialog", dialog => dialog.accept());
+    await page.goto(`http://localhost:80/jobs/${JOB}?tenant=demo-workshop`, { waitUntil: "networkidle0" });
+    await (await page.waitForSelector("xpath/.//*[@role='tab' and normalize-space(.)='Inspection']")).click();
+    await page.click('[data-testid="button-inspection-ai"]');
+    await page.waitForFunction(() => document.querySelector('[aria-label="Inspection summary"]')?.value.includes("replacement is recommended"));
+    assert.equal(await page.evaluate(() => window.__savedInspectionSummary), undefined);
+    await page.type('[aria-label="Inspection summary"]', " Customer requested review.");
+    await page.evaluate(() => { window.__inspectionAiFailure = true; });
+    await page.click('[data-testid="button-inspection-ai"]');
+    await page.waitForFunction(() => document.body.innerText.includes("AI temporarily unavailable"));
+    assert.match(await page.$eval('[aria-label="Inspection summary"]', el => el.value), /Customer requested review/);
+    await (await page.waitForSelector("xpath/.//button[normalize-space(.)='Save inspection note']")).click();
+    await page.waitForFunction(() => window.__savedInspectionSummary?.includes("Customer requested review"));
+    const saved = await page.evaluate(() => window.__savedInspectionSummary);
+    await page.reload({ waitUntil: "networkidle0" });
+    await (await page.waitForSelector("xpath/.//*[@role='tab' and normalize-space(.)='Inspection']")).click();
+    assert.equal(await page.$eval('[aria-label="Inspection summary"]', el => el.value), saved);
+    if (process.env.INSPECTION_SCREENSHOT_DIR) {
+      const { mkdir } = await import("node:fs/promises");
+      await mkdir(process.env.INSPECTION_SCREENSHOT_DIR, { recursive: true });
+      await (await page.waitForSelector('[data-testid="inspection-summary"]')).screenshot({ path: `${process.env.INSPECTION_SCREENSHOT_DIR}/admin-ai-note.png` });
+    }
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("technician can write inspection findings with AI, edit them and submit the reviewed text", { timeout: 45_000 }, async () => {
+  const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium", headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const { page, errors } = await fixturePage(browser, {
+      jobStatus: "on_hold", technician: "technician", bay: "Bay 1", inspectionWorkflow: "in_progress", sessionRole: "technician",
+      parts: [{ id: "pads", description: "Front brake pads", qty: "1" }],
+    });
+    await page.goto(`http://localhost:80/jobs/${JOB}?tenant=demo-workshop`, { waitUntil: "networkidle0" });
+    await (await page.waitForSelector("xpath/.//button[normalize-space(.)='Stop & submit findings']")).click();
+    await page.click('[data-testid="button-inspection-ai"]');
+    await page.waitForFunction(() => document.querySelector('[aria-label="Inspection findings"]')?.value.includes("replacement is recommended"));
+    await page.type('[aria-label="Inspection findings"]', " Check disc condition during repair.");
+    await page.type('[data-testid="input-estimated-hours"]', "1.5");
+    if (process.env.INSPECTION_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.INSPECTION_SCREENSHOT_DIR}/technician-ai-note.png`, fullPage: true });
+    await (await page.waitForSelector("xpath/.//button[normalize-space(.)='Stop timer & submit']")).click();
+    await page.waitForFunction(() => window.__submittedInspection?.findings.includes("Check disc condition"));
+    assert.equal(await page.evaluate(() => window.__submittedInspection.estimated_hours), 1.5);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
 
 test("admin inspection parts dropdown searches active parts and consumables and saves catalog or custom items", { timeout: 45_000 }, async () => {
   const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium", headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });

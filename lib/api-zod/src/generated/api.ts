@@ -1185,6 +1185,54 @@ export const UpdateJobDetailsBody = zod.object({
 export const UpdateJobDetailsResponse = zod.unknown()
 
 
+/**
+ * Saves a reviewed inspection summary in Job Card notes and the linked draft quotation. Restricted to the assigned inspecting technician or an Owner/Admin performing manual inspection or draft estimation.
+ */
+export const SaveInspectionSummaryParams = zod.object({
+  "jobId": zod.uuid()
+})
+
+export const SaveInspectionSummaryQueryParams = zod.object({
+  "tenant": zod.coerce.string().optional()
+})
+
+export const saveInspectionSummaryBodySummaryMax = 5000;
+
+
+
+export const SaveInspectionSummaryBody = zod.object({
+  "summary": zod.string().min(1).max(saveInspectionSummaryBodySummaryMax)
+})
+
+export const SaveInspectionSummaryResponse = zod.object({
+  "summary": zod.string()
+})
+
+
+/**
+ * Drafts an editable inspection summary from recorded findings and proposed items without saving or submitting it.
+ */
+export const DraftInspectionSummaryParams = zod.object({
+  "jobId": zod.uuid()
+})
+
+export const DraftInspectionSummaryQueryParams = zod.object({
+  "tenant": zod.coerce.string().optional()
+})
+
+export const draftInspectionSummaryBodyFindingsMax = 5000;
+
+
+
+export const DraftInspectionSummaryBody = zod.object({
+  "findings": zod.string().max(draftInspectionSummaryBodyFindingsMax).optional()
+})
+
+export const DraftInspectionSummaryResponse = zod.object({
+  "summary": zod.string()
+})
+
+
 export const OverrideJobInspectionParams = zod.object({
   "id": zod.uuid()
 })

@@ -398,6 +398,23 @@ export interface JobDetailsUpdate {
   expected_vehicle_mileage?: string | null;
 }
 
+export interface InspectionSummaryInput {
+  /**
+     * @minLength 1
+     * @maxLength 5000
+     */
+  summary: string;
+}
+
+export interface InspectionDraftInput {
+  /** @maxLength 5000 */
+  findings?: string;
+}
+
+export interface InspectionSummaryResult {
+  summary: string;
+}
+
 export interface InspectionOverrideInput {
   confirmed: true;
   /**
@@ -1102,6 +1119,14 @@ export type GetRestrictedJobDetails200 = {
 
 export type UpdateJobDetailsParams = {
 tenant: string;
+};
+
+export type SaveInspectionSummaryParams = {
+tenant?: string;
+};
+
+export type DraftInspectionSummaryParams = {
+tenant?: string;
 };
 
 export type OverrideJobInspectionParams = {

@@ -1,6 +1,7 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import { db, catalogItemsTable, jobPartsTable, jobsTable, quotationsTable, quoteLineItemsTable, tenantSettingsTable } from "@workspace/db";
 import { itemChanges, record, recalculate, snapshot as revisionSnapshot } from "./quotationRevision.js";
+import { latestInspectionSummary, quotationInspectionNotes } from "./inspectionSummary.js";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Part = typeof jobPartsTable.$inferSelect;
@@ -54,6 +55,7 @@ export async function ensureInspectionQuotation(tx: Tx, tenantId: string, jobId:
   const [job] = await tx.select().from(jobsTable)
     .where(and(eq(jobsTable.id, jobId), eq(jobsTable.tenant_id, tenantId))).for("update");
   if (!job) throw Object.assign(new Error("Job not found"), { status: 404 });
+  const inspectionSummary = await latestInspectionSummary(tx, job);
   const parts = await tx.select().from(jobPartsTable)
     .where(and(eq(jobPartsTable.job_id, jobId), eq(jobPartsTable.tenant_id, tenantId)))
     .orderBy(asc(jobPartsTable.sort_order), asc(jobPartsTable.created_at), asc(jobPartsTable.id));
@@ -73,7 +75,7 @@ export async function ensureInspectionQuotation(tx: Tx, tenantId: string, jobId:
     [quote] = await tx.insert(quotationsTable).values({
       tenant_id: tenantId, seq, ref: `QT-${new Date().getFullYear()}-${String(seq).padStart(4, "0")}`,
       client_id: job.client_id ?? undefined, vehicle_id: job.vehicle_id ?? undefined, advisor_id: job.advisor_id ?? undefined,
-      tax_rate: settings?.pct ?? "5.00", status: "draft", notes: null,
+      tax_rate: settings?.pct ?? "5.00", status: "draft", notes: inspectionSummary ? quotationInspectionNotes(null, inspectionSummary) : null,
     }).returning();
     if (parts.length) await tx.insert(quoteLineItemsTable).values(parts.map((part, index) => quotationLine(part, catalog, quote.id, index)));
     await recalculate(tx, quote);

@@ -56,6 +56,7 @@ import type {
   DocumentMessageLog,
   DocumentSendInput,
   DocumentSendResult,
+  DraftInspectionSummaryParams,
   FeedbackAlertReadInput,
   FeedbackAlertSettings,
   GetCheckInMediaParams,
@@ -72,7 +73,10 @@ import type {
   GetWorkshopBillingAccess200,
   GetWorkshopCategoriesParams,
   HealthStatus,
+  InspectionDraftInput,
   InspectionOverrideInput,
+  InspectionSummaryInput,
+  InspectionSummaryResult,
   JobCheckInInput,
   JobComebackInput,
   JobDetailsUpdate,
@@ -100,6 +104,7 @@ import type {
   SaveCompletionReport200,
   SaveCompletionReportBody,
   SaveCompletionReportParams,
+  SaveInspectionSummaryParams,
   ShareCompletionReport200,
   ShareCompletionReportBody,
   ShareCompletionReportParams,
@@ -4245,6 +4250,196 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getUpdateJobDetailsMutationOptions(options));
+    }
+
+export const getSaveInspectionSummaryUrl = (jobId: string,
+    params?: SaveInspectionSummaryParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/jobs/${jobId}/inspection-summary?${stringifiedParams}` : `/api/jobs/${jobId}/inspection-summary`
+}
+
+/**
+ * Saves a reviewed inspection summary in Job Card notes and the linked draft quotation. Restricted to the assigned inspecting technician or an Owner/Admin performing manual inspection or draft estimation.
+ */
+export const saveInspectionSummary = async (jobId: string,
+    inspectionSummaryInput: InspectionSummaryInput,
+    params?: SaveInspectionSummaryParams, options?: Parameters<typeof customFetch>[1]): Promise<InspectionSummaryResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<InspectionSummaryResult>(getSaveInspectionSummaryUrl(jobId,params),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(inspectionSummaryInput)
+  }
+);}
+
+
+
+
+
+export const getSaveInspectionSummaryMutationKey = () => ['saveInspectionSummary'] as const;
+
+export const getSaveInspectionSummaryMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveInspectionSummary>>, TError,SaveInspectionSummaryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveInspectionSummary>>, TError,SaveInspectionSummaryMutationVariables, TContext> => {
+
+const mutationKey = getSaveInspectionSummaryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveInspectionSummary>>, SaveInspectionSummaryMutationVariables> = (props) => {
+          const {jobId,data,params} = props ?? {};
+
+          return  saveInspectionSummary(jobId,data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveInspectionSummaryMutationResult = NonNullable<Awaited<ReturnType<typeof saveInspectionSummary>>>
+    export type SaveInspectionSummaryMutationBody = BodyType<InspectionSummaryInput>
+    export type SaveInspectionSummaryMutationError = ErrorType<void>
+    export type SaveInspectionSummaryMutationVariables = {jobId: string;data: BodyType<InspectionSummaryInput>;params?: SaveInspectionSummaryParams}
+
+    export const useSaveInspectionSummary = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveInspectionSummary>>, TError,SaveInspectionSummaryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof saveInspectionSummary>>,
+        TError,
+        SaveInspectionSummaryMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveInspectionSummaryMutationOptions(options));
+    }
+
+export const getDraftInspectionSummaryUrl = (jobId: string,
+    params?: DraftInspectionSummaryParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/jobs/${jobId}/inspection-summary/ai?${stringifiedParams}` : `/api/jobs/${jobId}/inspection-summary/ai`
+}
+
+/**
+ * Drafts an editable inspection summary from recorded findings and proposed items without saving or submitting it.
+ */
+export const draftInspectionSummary = async (jobId: string,
+    inspectionDraftInput: InspectionDraftInput,
+    params?: DraftInspectionSummaryParams, options?: Parameters<typeof customFetch>[1]): Promise<InspectionSummaryResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<InspectionSummaryResult>(getDraftInspectionSummaryUrl(jobId,params),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(inspectionDraftInput)
+  }
+);}
+
+
+
+
+
+export const getDraftInspectionSummaryMutationKey = () => ['draftInspectionSummary'] as const;
+
+export const getDraftInspectionSummaryMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof draftInspectionSummary>>, TError,DraftInspectionSummaryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof draftInspectionSummary>>, TError,DraftInspectionSummaryMutationVariables, TContext> => {
+
+const mutationKey = getDraftInspectionSummaryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof draftInspectionSummary>>, DraftInspectionSummaryMutationVariables> = (props) => {
+          const {jobId,data,params} = props ?? {};
+
+          return  draftInspectionSummary(jobId,data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DraftInspectionSummaryMutationResult = NonNullable<Awaited<ReturnType<typeof draftInspectionSummary>>>
+    export type DraftInspectionSummaryMutationBody = BodyType<InspectionDraftInput>
+    export type DraftInspectionSummaryMutationError = ErrorType<void>
+    export type DraftInspectionSummaryMutationVariables = {jobId: string;data: BodyType<InspectionDraftInput>;params?: DraftInspectionSummaryParams}
+
+    export const useDraftInspectionSummary = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof draftInspectionSummary>>, TError,DraftInspectionSummaryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof draftInspectionSummary>>,
+        TError,
+        DraftInspectionSummaryMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDraftInspectionSummaryMutationOptions(options));
     }
 
 export const getOverrideJobInspectionUrl = (id: string,
