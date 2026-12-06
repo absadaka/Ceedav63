@@ -15,3 +15,4 @@ export * from "./pricingContent";
 export * from "./monthlyJobUsage";
 export * from "./workshopCategories";
 export * from "./jobItemSubmissions";
+export * from "./verificationEmailDeliveries";

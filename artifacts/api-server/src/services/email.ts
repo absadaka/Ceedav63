@@ -4,6 +4,7 @@ import { escapeReportHtml } from "./completionReportEmail.js";
 import { db, tenantSettingsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import crypto from "crypto";
+import { logger } from "../lib/logger.js";
 
 // Fail closed: quote action links are a public, state-changing surface —
 // never sign them with an operational secret (like RESEND_API_KEY) as fallback.
@@ -90,13 +91,13 @@ function getResend(): Resend | null {
   return _resend;
 }
 
-interface TenantEmailConfig {
+export interface TenantEmailConfig {
   fromName?: string;
   replyTo?: string;
 }
 
-async function getTenantEmailConfig(tenantId: string): Promise<TenantEmailConfig> {
-  const [settings] = await db
+export async function getTenantEmailConfig(tenantId: string, connection: Pick<typeof db, "select"> = db): Promise<TenantEmailConfig> {
+  const [settings] = await connection
     .select({
       email_from_name: tenantSettingsTable.email_from_name,
       email_reply_to: tenantSettingsTable.email_reply_to,
@@ -129,11 +130,16 @@ interface SendEmailParams {
   tenantId: string;
   shopName: string;
   idempotencyKey?: string;
+  /** Account-token emails must not log provider messages, addresses or links. */
+  sensitive?: boolean;
+  deliveryTimeoutMs?: number;
+  /** Supply a config read on the caller's transaction to avoid nested pool use. */
+  tenantEmailConfig?: TenantEmailConfig;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function sendEmail({ to, subject, html, tenantId, shopName, idempotencyKey, attachments }: SendEmailParams) {
+export async function sendEmail({ to, subject, html, tenantId, shopName, idempotencyKey, attachments, sensitive, deliveryTimeoutMs, tenantEmailConfig }: SendEmailParams) {
   if (!outboundMessagingEnabled()) {
     return { success: false, reason: "outgoing_email_disabled_in_testing" };
   }
@@ -144,17 +150,24 @@ export async function sendEmail({ to, subject, html, tenantId, shopName, idempot
   }
 
   // getTenantEmailConfig requires a valid UUID — guard against platform-user nulls
-  let config: TenantEmailConfig = {};
-  if (UUID_RE.test(tenantId)) {
+  let config: TenantEmailConfig = tenantEmailConfig ?? {};
+  if (!tenantEmailConfig && UUID_RE.test(tenantId)) {
     try {
       config = await getTenantEmailConfig(tenantId);
     } catch (e: any) {
-      console.warn("[email] getTenantEmailConfig failed, using defaults:", e.message);
+      if (sensitive) logger.warn("Account email configuration lookup failed; using defaults");
+      else console.warn("[email] getTenantEmailConfig failed, using defaults:", e.message);
     }
   }
   const from = buildFrom(shopName, config);
 
   try {
+    // The SDK forwards request options to fetch. Abort the HTTP call rather
+    // than racing a still-running send against a timeout and releasing locks.
+    const requestOptions = idempotencyKey || deliveryTimeoutMs ? {
+      idempotencyKey,
+      ...(deliveryTimeoutMs ? { signal: AbortSignal.timeout(deliveryTimeoutMs) } : {}),
+    } : undefined;
     const result = await resend.emails.send({
       from,
       to,
@@ -162,17 +175,20 @@ export async function sendEmail({ to, subject, html, tenantId, shopName, idempot
       html,
       replyTo: config.replyTo || undefined,
       attachments,
-    }, idempotencyKey ? { idempotencyKey } : undefined);
+    }, requestOptions);
 
     if (result.error) {
-      console.error("[email] Resend error:", result.error);
+      if (sensitive) logger.warn("Account email was not accepted by the provider");
+      else console.error("[email] Resend error:", result.error);
       return { success: false, reason: result.error.message };
     }
 
-    console.log(`[email] Sent to ${to}: "${subject}"`);
+    if (sensitive) logger.info("Account email accepted by provider");
+    else console.log(`[email] Sent to ${to}: "${subject}"`);
     return { success: true, id: result.data?.id };
   } catch (err: any) {
-    console.error("[email] Send failed:", err.message);
+    if (sensitive) logger.warn("Account email delivery failed");
+    else console.error("[email] Send failed:", err.message);
     return { success: false, reason: err.message };
   }
 }

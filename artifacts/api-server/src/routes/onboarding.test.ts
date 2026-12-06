@@ -4,17 +4,18 @@ import request from "supertest";
 
 const fake = vi.hoisted(() => {
   type Row = Record<string, any>;
-  type State = { tenants: Row[]; users: Row[]; catalog: Row[]; categories: Row[]; audit: Row[] };
+  type State = { tenants: Row[]; users: Row[]; catalog: Row[]; categories: Row[]; audit: Row[]; deliveries: Row[] };
   const tables = {
     tenants: { key: "tenants", id: "id", slug: "slug" },
     users: { key: "users", id: "id", email: "email" },
     catalog: { key: "catalog" },
     categories: { key: "categories" },
     audit: { key: "audit" },
+    deliveries: { key: "deliveries" },
     plans: { key: "plans", plan_key: "plan_key", is_active: "is_active" },
   };
   const state = {
-    saved: { tenants: [], users: [], catalog: [], categories: [], audit: [] } as State,
+    saved: { tenants: [], users: [], catalog: [], categories: [], audit: [], deliveries: [] } as State,
     fail: "" as string,
     committed: false,
     nextId: 0,
@@ -98,6 +99,7 @@ const fake = vi.hoisted(() => {
     tables, state, transaction, outsideInsert,
     select: selectFrom(() => state.saved),
     notify: vi.fn(),
+    kick: vi.fn(),
     warn: vi.fn(),
   };
 });
@@ -115,7 +117,10 @@ vi.mock("drizzle-orm", () => ({
   eq: (column: string, value: unknown) => ({ column, value }),
   sql: vi.fn(),
 }));
-vi.mock("./auth.js", () => ({ sendEmailVerification: fake.notify }));
+vi.mock("../services/verificationEmails.js", () => ({
+  queueVerificationEmail: fake.notify,
+  kickVerificationEmailDelivery: fake.kick,
+}));
 vi.mock("../middleware/rateLimit.js", () => ({
   onboardingLimiter: (_req: unknown, _res: unknown, next: () => void) => next(),
 }));
@@ -151,6 +156,7 @@ beforeEach(() => {
     catalog: [{ id: "existing-service", tenant_id: "existing-shop", name: "Untouched" }],
     categories: [{ tenant_id: "existing-shop", category_key: "mobile_mechanics" }],
     audit: [],
+    deliveries: [],
   };
   original = structuredClone(fake.state.saved);
   fake.state.fail = "";
@@ -162,7 +168,11 @@ beforeEach(() => {
     { plan_key: "professional", is_active: true, monthly_price: "49", monthly_job_limit: null, sort_order: 1 },
     { plan_key: "custom-plan", is_active: true, monthly_price: "19", monthly_job_limit: 30, sort_order: 0 },
   ];
-  fake.notify.mockImplementation(async () => {
+  fake.notify.mockImplementation(async (tx, userId) => {
+    expect(fake.state.committed).toBe(false);
+    await tx.insert(fake.tables.deliveries).values({ user_id: userId });
+  });
+  fake.kick.mockImplementation(() => {
     expect(fake.state.committed).toBe(true);
     expect(fake.state.saved.tenants).toHaveLength(2);
     expect(fake.state.saved.users).toHaveLength(2);
@@ -250,7 +260,7 @@ describe("POST /api/onboarding atomic creation", () => {
     expect(fake.notify).not.toHaveBeenCalled();
   });
 
-  it("commits tenant, owner and catalog before sending verification", async () => {
+  it("commits tenant, owner, catalog and delivery intent before starting delivery", async () => {
     const response = await signup();
     expect(response.status).toBe(201);
     expect(response.body).toEqual({
@@ -267,21 +277,23 @@ describe("POST /api/onboarding atomic creation", () => {
     expect(owner.password_hash).toMatch(/^[a-f0-9]{32}:[a-f0-9]{128}$/);
     expect(fake.state.saved.catalog[1]).toMatchObject({ tenant_id: tenant.id, created_by: owner.id });
     expect(fake.notify).toHaveBeenCalledExactlyOnceWith(
-      owner.id, owner.email, owner.name, tenant.id, tenant.name, tenant.slug,
+      expect.any(Object), owner.id, owner.email, owner.name, tenant.id, tenant.name, tenant.slug,
     );
+    expect(fake.kick).toHaveBeenCalledExactlyOnceWith(owner.id);
+    expect(fake.state.saved.deliveries).toHaveLength(1);
     expect(fake.outsideInsert).not.toHaveBeenCalled();
     expect(fake.state.saved.tenants[0]).toEqual(original.tenants[0]);
     expect(fake.state.saved.users[0]).toEqual(original.users[0]);
     expect(fake.state.saved.catalog[0]).toEqual(original.catalog[0]);
   });
 
-  it.each(["tenants", "users", "catalog", "commit"])(
+  it.each(["tenants", "users", "catalog", "deliveries", "commit"])(
     "rolls back on %s failure, leaves existing records untouched, and allows retry",
     async (failure) => {
       fake.state.fail = failure;
       expect((await signup()).status).toBe(500);
       expect(fake.state.saved).toEqual(original);
-      expect(fake.notify).not.toHaveBeenCalled();
+      expect(fake.kick).not.toHaveBeenCalled();
       expect(fake.outsideInsert).not.toHaveBeenCalled();
       fake.state.fail = "";
       expect((await signup()).status).toBe(201);
@@ -343,11 +355,10 @@ describe("POST /api/onboarding atomic creation", () => {
     expect(fake.notify).toHaveBeenCalledOnce();
   });
 
-  it("does not undo successful signup when the email provider fails", async () => {
-    fake.notify.mockRejectedValueOnce(new Error("Provider unavailable"));
-    expect((await signup()).status).toBe(201);
-    expect(fake.state.saved.tenants).toHaveLength(2);
-    expect(fake.state.saved.users).toHaveLength(2);
-    expect(fake.warn).toHaveBeenCalledOnce();
+  it("rolls back signup when verification cannot be queued", async () => {
+    fake.notify.mockRejectedValueOnce(new Error("Queue unavailable"));
+    expect((await signup()).status).toBe(500);
+    expect(fake.state.saved).toEqual(original);
+    expect(fake.kick).not.toHaveBeenCalled();
   });
 });

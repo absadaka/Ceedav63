@@ -2,7 +2,7 @@ import { Router } from "express";
 import { scryptSync, randomBytes } from "crypto";
 import { db, tenantsTable, usersTable, catalogItemsTable, planCatalogTable, tenantShopCategoriesTable, auditLogsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
-import { sendEmailVerification } from "./auth.js";
+import { queueVerificationEmail, kickVerificationEmailDelivery } from "../services/verificationEmails.js";
 import { onboardingLimiter } from "../middleware/rateLimit.js";
 import { isUniqueViolation } from "../lib/seqInsert.js";
 import { parseSignupCategories } from "../services/workshopCategories.js";
@@ -216,6 +216,7 @@ router.post("/onboarding", onboardingLimiter, async (req, res) => {
         await tx.insert(catalogItemsTable).values(catalogValues);
       }
 
+      await queueVerificationEmail(tx, user.id, user.email, user.name, tenant.id, tenant.name, tenant.slug);
       return { tenant, user };
     });
   } catch (err) {
@@ -236,8 +237,7 @@ router.post("/onboarding", onboardingLimiter, async (req, res) => {
   const { tenant, user } = created;
 
   // External notifications must only start after the transaction commits.
-  sendEmailVerification(user.id, user.email, user.name, tenant.id, tenant.name, tenant.slug)
-    .catch(() => req.log.warn("Failed to send onboarding verification email"));
+  kickVerificationEmailDelivery(user.id);
 
   return res.status(201).json({
     success: true,
