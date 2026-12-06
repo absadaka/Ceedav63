@@ -20,7 +20,7 @@
  *   - Description-only edit                       → 200, no price recalc, invoice sync called
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import request from "supertest";
 import express from "express";
 import cookieParser from "cookie-parser";
@@ -31,6 +31,10 @@ import cookieParser from "cookie-parser";
 
 /** FIFO: each db.select() call pops from the front */
 const selectQueue: unknown[][] = [];
+
+type RevisionMutator = Parameters<typeof import("../services/quotationRevision.js").withJobQuoteRevision>[3];
+type RevisionContext = Parameters<RevisionMutator>[1];
+let revisionContext: RevisionContext;
 
 /** Rows returned by db.update(jobPartsTable)…returning() */
 let updatePartReturn: unknown[] = [];
@@ -98,16 +102,24 @@ vi.mock("../services/quotationRevision.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../services/quotationRevision.js")>();
   return {
     ...actual,
-    withJobQuoteRevision: vi.fn(async (_job: string, _tenant: string, _actor: unknown, mutate: (database: unknown) => Promise<unknown>) => {
+    withJobQuoteRevision: vi.fn(async (_job: string, _tenant: string, _actor: unknown, mutate: RevisionMutator) => {
       const { db } = await import("@workspace/db");
-      return mutate(db);
+      // The real boundary supplies the locked job and quotation. The callback
+      // also re-reads the job for the inspection guard before fetching the part.
+      // Keep that read separate from the inline arithmetic fixture responses.
+      selectQueue.unshift([revisionContext.job]);
+      return mutate(db as Parameters<RevisionMutator>[0], revisionContext);
     }),
   };
 });
 
 vi.mock("@workspace/db", () => {
   const db = {
-    select: vi.fn(() => makeChain(selectQueue.shift() ?? [])),
+    select: vi.fn(() => {
+      const rows = selectQueue.shift();
+      if (!rows) throw new Error("Unexpected select: missing PATCH fixture response");
+      return makeChain(rows);
+    }),
 
     /**
      * update() captures the .set() payload so the spies can assert exact values.
@@ -229,6 +241,7 @@ vi.mock("./invoices.js", () => {
    ────────────────────────────────────────────────────────────────────────── */
 const { tenantMiddleware } = await import("../middleware/requireTenant.js");
 const { default: jobsRouter } = await import("./jobs.js");
+const { withJobQuoteRevision } = await import("../services/quotationRevision.js");
 
 const app = express();
 app.use(express.json());
@@ -284,6 +297,10 @@ function queueDraftQuoteScenario(opts: {
     quotationStatus = "draft",
   } = opts;
 
+  revisionContext.job.quotation_id = quotationId;
+  revisionContext.quote = {
+    id: quotationId, discount, tax_rate: taxRate, status: quotationStatus,
+  } as RevisionContext["quote"];
   selectQueue.push([fakePart()]);           // existing part (line_total pre-calc)
   selectQueue.push([{ quotation_id: quotationId }]);   // job.quotation_id
   selectQueue.push([{
@@ -302,11 +319,21 @@ function queueDraftQuoteScenario(opts: {
 }
 
 beforeEach(() => {
+  revisionContext = {
+    job: { id: JOB_ID, tenant_id: "tenant-abc", type: "service_job", status: "qc", quotation_id: null },
+    quote: null,
+  } as RevisionContext;
   selectQueue.length = 0;
   updatePartReturn   = [];
   updateQuotationSpy.mockReset();
   updateLineItemSpy.mockReset();
   invoiceSyncSpy.mockReset().mockResolvedValue(undefined);
+  vi.mocked(withJobQuoteRevision).mockClear();
+});
+
+afterEach(() => {
+  // A missing/extra callback query must fail rather than silently skipping sync.
+  expect(selectQueue).toEqual([]);
 });
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -531,6 +558,30 @@ describe("PATCH /jobs/:id/parts/:partId — valid edits", () => {
     expect(invoiceSyncSpy).toHaveBeenCalledOnce();
   });
 
+  it("rounds fractional prices after the line discount, then applies header discount and tax", async () => {
+    // 3.33 × 19.99 − 1.11 = 65.4567 → 65.46.
+    // (65.46 − 5.12) × 7.5% = 4.5255 → 4.53; total = 64.87.
+    const updated = fakePart({ qty: "3.33", unit_price: "19.99", line_total: "66.57" });
+    queueDraftQuoteScenario({
+      updatedPart: updated,
+      lineDiscount: "1.11",
+      lineTotalAfterUpdate: "65.46",
+      discount: "5.12",
+      taxRate: "7.5",
+    });
+
+    const res = await patchPart({ qty: 3.33, unit_price: 19.99 });
+
+    expect(res.status).toBe(200);
+    expect(updateLineItemSpy).toHaveBeenCalledExactlyOnceWith({
+      qty: "3.33", unit_price: "19.99", line_total: "65.46",
+    });
+    expect(updateQuotationSpy).toHaveBeenCalledExactlyOnceWith({
+      subtotal: "65.46", tax_amount: "4.53", total: "64.87", updated_at: expect.any(Date),
+    });
+    expect(invoiceSyncSpy).toHaveBeenCalledExactlyOnceWith(JOB_ID, "tenant-abc");
+  });
+
   it("recalculates a 'sent' quotation (mutable before customer approval)", async () => {
     // sent = still mutable, same recalc path as draft
     const updated = fakePart({ qty: "2.00", unit_price: "60.00", line_total: "120.00" });
@@ -559,8 +610,13 @@ describe("PATCH /jobs/:id/parts/:partId — valid edits", () => {
   });
 
   it("delegates approval invalidation to the revision boundary, separate from inline arithmetic", async () => {
-    // Approved = customer signed off; quote is frozen. Only the job part is updated.
+    // Isolate the inline callback: the real boundary owns permission checks,
+    // approval invalidation and the final synchronization of approved quotes.
     const updated = fakePart({ qty: "2.00", unit_price: "80.00", line_total: "160.00" });
+    revisionContext.job.quotation_id = "quote-approved";
+    revisionContext.quote = {
+      id: "quote-approved", discount: "0", tax_rate: "5", status: "approved",
+    } as RevisionContext["quote"];
     selectQueue.push([fakePart()]);
     selectQueue.push([{ quotation_id: "quote-approved" }]);
     selectQueue.push([{ id: "quote-approved", discount: "0", tax_rate: "5", status: "approved" }]);
@@ -569,6 +625,9 @@ describe("PATCH /jobs/:id/parts/:partId — valid edits", () => {
     const res = await patchPart({ qty: 2, unit_price: 80 });
 
     expect(res.status).toBe(200);
+    expect(withJobQuoteRevision).toHaveBeenCalledExactlyOnceWith(
+      JOB_ID, "tenant-abc", "user-xyz", expect.any(Function),
+    );
     expect(updateLineItemSpy).not.toHaveBeenCalled();
     expect(updateQuotationSpy).not.toHaveBeenCalled();
     // Invoice sync must still run (draft invoices will mirror job parts instead)
@@ -578,6 +637,10 @@ describe("PATCH /jobs/:id/parts/:partId — valid edits", () => {
 
   it("does NOT mutate a rejected quotation — invoice sync still fires", async () => {
     const updated = fakePart({ qty: "1.00", unit_price: "20.00", line_total: "20.00" });
+    revisionContext.job.quotation_id = "quote-rejected";
+    revisionContext.quote = {
+      id: "quote-rejected", discount: "0", tax_rate: "5", status: "rejected",
+    } as RevisionContext["quote"];
     selectQueue.push([fakePart()]);
     selectQueue.push([{ quotation_id: "quote-rejected" }]);
     selectQueue.push([{ id: "quote-rejected", discount: "0", tax_rate: "5", status: "rejected" }]);
@@ -586,8 +649,9 @@ describe("PATCH /jobs/:id/parts/:partId — valid edits", () => {
     const res = await patchPart({ qty: 1, unit_price: 20 });
 
     expect(res.status).toBe(200);
-    const { withJobQuoteRevision } = await import("../services/quotationRevision.js");
-    expect(withJobQuoteRevision).toHaveBeenCalled();
+    expect(withJobQuoteRevision).toHaveBeenCalledExactlyOnceWith(
+      JOB_ID, "tenant-abc", "user-xyz", expect.any(Function),
+    );
     expect(updateLineItemSpy).not.toHaveBeenCalled();
     expect(updateQuotationSpy).not.toHaveBeenCalled();
     expect(invoiceSyncSpy).toHaveBeenCalledOnce();
