@@ -1210,7 +1210,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
 
   const { data, isLoading, error: loadError, isFetching: jobFetching, refetch: retryLoad } = useQuery<DetailData>({
     queryKey: ["job", id, TENANT],
-    queryFn: ({ signal }) => fetchJobDetail<DetailData>(`${API}/api/jobs/${id}?tenant=${TENANT}`, signal),
+    queryFn: ({ signal }) => fetchJobDetail(`${API}/api/jobs/${id}?tenant=${TENANT}`, signal),
     retry: retryJobDetail,
     retryDelay: attempt => Math.min(750 * 2 ** attempt, 3_000),
     staleTime: 10_000,

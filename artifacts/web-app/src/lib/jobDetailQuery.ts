@@ -1,3 +1,6 @@
+import type { DetailData } from "./jobDetailTypes";
+import { jobDetailResponseSchema } from "./jobDetailSchema";
+
 export class JobDetailLoadError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -5,7 +8,7 @@ export class JobDetailLoadError extends Error {
   }
 }
 
-export async function fetchJobDetail<T>(url: string, signal?: AbortSignal): Promise<T> {
+export async function fetchJobDetail(url: string, signal?: AbortSignal): Promise<DetailData> {
   const response = await fetch(url, { signal, cache: "no-store" });
   if (!response.ok) {
     const message = response.status === 404 ? "This job could not be found."
@@ -20,11 +23,12 @@ export async function fetchJobDetail<T>(url: string, signal?: AbortSignal): Prom
   } catch {
     throw new JobDetailLoadError(502, "The server returned an incomplete response. Please try again.");
   }
-  if (!data || typeof data !== "object" || !("job" in data)
-    || !data.job || typeof data.job !== "object" || !("id" in data.job)) {
+  if (!jobDetailResponseSchema.safeParse(data).success) {
     throw new JobDetailLoadError(502, "The server returned incomplete job details. Please try again.");
   }
-  return data as T;
+  // The focused schema checks fields consumed by the page; preserve additional
+  // API fields and legacy check-in records exactly as received.
+  return data as DetailData;
 }
 
 export function retryJobDetail(failureCount: number, error: Error): boolean {
