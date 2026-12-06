@@ -46,3 +46,9 @@ Technician navigation must match the main portal's existing colors, not a separa
 **Why:** The user corrected the redesign: “The color of the navigator should match the main portal, don’t change the colors.”
 
 **How to apply:** Preserve the shared navigation appearance and its light/dark choices when revising Job Cards or Express; do not introduce technician-only sidebar colors.
+
+The technician Job Cards board has an Approved Jobs queue between Inspection and Work Started. It represents currently approved work handed to the technician, not work already started. Notify the assigned technician for new assignments and approved-work handoffs.
+
+**Why:** The user requested an additional approved-jobs column and notifications for both assignment types; existing rules still require the technician to start work explicitly.
+
+**How to apply:** Keep approval and dispatch separate, invalidate old handoffs after re-approval, and scope alerts/read status to the individual technician.

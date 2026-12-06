@@ -100,6 +100,7 @@ import type {
   ProfessionalUpgradeInput,
   PutReservedStorageUploadParams,
   ReadReportEvidenceParams,
+  ReadTechnicianAlert200,
   ReserveReportEvidence200,
   ReserveReportEvidenceBody,
   ReserveReportEvidenceParams,
@@ -116,6 +117,8 @@ import type {
   StorageUploadReservation,
   TeamMemberDetailsInput,
   TeamMemberDetailsResult,
+  TechnicianAlertRead,
+  TechnicianAlerts,
   UpdateFeedbackAlertSettingsParams,
   UpdateJobDetailsParams,
   UpdateJobStage200,
@@ -2912,6 +2915,9 @@ export const getListWorkspaceJobsUrl = (params?: ListWorkspaceJobsParams,) => {
  * Technicians receive assigned active Job Cards and Express jobs, or their
  * own completed-job history. History has no age cutoff and is paginated.
  * All technician responses exclude contact details and financial fields.
+ * Active technician rows include work_dispatched and technician_stage.
+ * technician_stage is approved only for a current approved-work handoff;
+ * it returns to on_hold when approval or the handoff is no longer current.
  * Other roles retain their existing job-list behavior.
  */
 export const listWorkspaceJobs = async (params?: ListWorkspaceJobsParams, options?: Parameters<typeof customFetch>[1]): Promise<ListWorkspaceJobs200> => {
@@ -2976,6 +2982,162 @@ export function useListWorkspaceJobs<TData = Awaited<ReturnType<typeof listWorks
 
 
 
+
+export const getListTechnicianAlertsUrl = () => {
+
+
+
+
+  return `/api/technician-alerts`
+}
+
+/**
+ * Current user's assigned active work only. Alerts contain no contact or financial information.
+ */
+export const listTechnicianAlerts = async ( options?: Parameters<typeof customFetch>[1]): Promise<TechnicianAlerts> => {
+
+  return customFetch<TechnicianAlerts>(getListTechnicianAlertsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListTechnicianAlertsQueryKey = () => {
+    return [
+    `/api/technician-alerts`
+    ] as const;
+    }
+
+
+export const getListTechnicianAlertsQueryOptions = <TData = Awaited<ReturnType<typeof listTechnicianAlerts>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listTechnicianAlerts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListTechnicianAlertsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listTechnicianAlerts>>> = ({ signal }) => listTechnicianAlerts({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listTechnicianAlerts>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListTechnicianAlertsQueryResult = NonNullable<Awaited<ReturnType<typeof listTechnicianAlerts>>>
+export type ListTechnicianAlertsQueryError = ErrorType<void>
+
+
+
+export function useListTechnicianAlerts<TData = Awaited<ReturnType<typeof listTechnicianAlerts>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listTechnicianAlerts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListTechnicianAlertsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReadTechnicianAlertUrl = () => {
+
+
+
+
+  return `/api/technician-alerts/read`
+}
+
+export const readTechnicianAlert = async (technicianAlertRead: TechnicianAlertRead, options?: Parameters<typeof customFetch>[1]): Promise<ReadTechnicianAlert200> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ReadTechnicianAlert200>(getReadTechnicianAlertUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(technicianAlertRead)
+  }
+);}
+
+
+
+
+
+export const getReadTechnicianAlertMutationKey = () => ['readTechnicianAlert'] as const;
+
+export const getReadTechnicianAlertMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readTechnicianAlert>>, TError,ReadTechnicianAlertMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof readTechnicianAlert>>, TError,ReadTechnicianAlertMutationVariables, TContext> => {
+
+const mutationKey = getReadTechnicianAlertMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof readTechnicianAlert>>, ReadTechnicianAlertMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  readTechnicianAlert(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReadTechnicianAlertMutationResult = NonNullable<Awaited<ReturnType<typeof readTechnicianAlert>>>
+    export type ReadTechnicianAlertMutationBody = BodyType<TechnicianAlertRead>
+    export type ReadTechnicianAlertMutationError = ErrorType<void>
+    export type ReadTechnicianAlertMutationVariables = {data: BodyType<TechnicianAlertRead>}
+
+    export const useReadTechnicianAlert = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readTechnicianAlert>>, TError,ReadTechnicianAlertMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof readTechnicianAlert>>,
+        TError,
+        ReadTechnicianAlertMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReadTechnicianAlertMutationOptions(options));
+    }
 
 export const getListAdminBlogPostsUrl = () => {
 

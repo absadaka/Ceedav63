@@ -630,6 +630,9 @@ paths:
         Technicians receive assigned active Job Cards and Express jobs, or their
         own completed-job history. History has no age cutoff and is paginated.
         All technician responses exclude contact details and financial fields.
+        Active technician rows include work_dispatched and technician_stage.
+        technician_stage is approved only for a current approved-work handoff;
+        it returns to on_hold when approval or the handoff is no longer current.
         Other roles retain their existing job-list behavior.
       parameters:
         - { name: tenant, in: query, schema: { type: string } }
@@ -646,6 +649,36 @@ paths:
               schema: { type: object, additionalProperties: true }
         "400": { description: Invalid filters }
         "401": { description: Sign in required }
+  /technician-alerts:
+    get:
+      operationId: listTechnicianAlerts
+      description: Current user's assigned active work only. Alerts contain no contact or financial information.
+      responses:
+        "200":
+          description: Assignment and approved-work alerts with personal read status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TechnicianAlerts" }
+        "403": { description: Technician access required }
+  /technician-alerts/read:
+    post:
+      operationId: readTechnicianAlert
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TechnicianAlertRead" }
+      responses:
+        "200":
+          description: Alert marked read for the authenticated technician
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: { type: boolean }
+        "404": { description: Alert no longer assigned to this technician }
   /admin/blog:
     get:
       operationId: listAdminBlogPosts
@@ -1183,6 +1216,30 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    TechnicianAlert:
+      type: object
+      required: [id, jobId, jobRef, jobType, kind, createdAt, read]
+      properties:
+        id: { type: string }
+        jobId: { type: string, format: uuid }
+        jobRef: { type: string }
+        jobType: { type: string }
+        kind: { type: string, enum: [assigned, approved] }
+        createdAt: { type: string, format: date-time }
+        read: { type: boolean }
+    TechnicianAlerts:
+      type: object
+      required: [alerts, unread]
+      properties:
+        alerts:
+          type: array
+          items: { $ref: "#/components/schemas/TechnicianAlert" }
+        unread: { type: integer, minimum: 0 }
+    TechnicianAlertRead:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 200 }
     JobItemInput:
       type: object
       required: [description]

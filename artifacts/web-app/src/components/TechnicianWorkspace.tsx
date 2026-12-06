@@ -37,6 +37,7 @@ function statusPill(job:any):[string,Tone] {
   if(s==="delivered")return["Delivered","slate"];
   if(s==="cancelled")return["Cancelled","slate"];
   if(["completed","invoiced","paid"].includes(s))return["Work Done","green"];
+  if(job.technician_stage==="approved"||job.work_dispatched)return["Approved","blue"];
   if(job.type==="express_job")return s==="waiting"?["Checked-in","blue"]:["Inspection","blue"];
   if(job.technician_stage==="in_progress"||s==="in_progress")return["In Progress","amber"];
   return["Inspection","blue"];
@@ -80,7 +81,7 @@ function JobBoard({tenant,expressJobs=false}:{tenant:string;expressJobs?:boolean
     queryFn:()=>request(`jobs?view=history&page=1&limit=50&search=${encodeURIComponent(search)}`,tenant),refetchInterval:15000,enabled:view==="active"});
   const rows:any[]=result.data?.data||[];
   const doneRows:any[]=(done.data?.data||[]).filter((j:any)=>expressJobs?j.type==="express_job":j.type==="service_job"||!j.type);
-  const stages:[string,string,Tone,React.ElementType][]=expressJobs?[["waiting","Checked-in","blue",ClipboardList],["on_hold","Inspection","amber",Wrench]]:[["on_hold","Inspection","blue",ClipboardList],["in_progress","Work Started","amber",Wrench]];
+  const stages:[string,string,Tone,React.ElementType][]=expressJobs?[["waiting","Checked-in","blue",ClipboardList],["on_hold","Inspection","amber",Wrench]]:[["on_hold","Inspection","blue",ClipboardList],["approved","Approved Jobs","blue",CheckCircle2],["in_progress","Work Started","amber",Wrench]];
   const pages=result.data?Math.ceil(result.data.total/50):1;
   const doneNote="Completed by you · latest 50";
   return <section className="tech-portal space-y-5">
@@ -103,7 +104,7 @@ function JobBoard({tenant,expressJobs=false}:{tenant:string;expressJobs?:boolean
     {result.error&&<LoadState query={result}/>}
     {view==="active"&&done.error&&<div role="alert" className="tp-banner" data-tone="amber" data-testid="alert-completed-columns"><Info className="h-4 w-4 mt-0.5 shrink-0"/><div className="flex-1"><p>Work Done could not be refreshed{done.data?" — showing the last loaded results":""}. {(done.error as Error).message}</p>
       <Button className="mt-2" size="sm" variant="outline" disabled={done.isFetching} onClick={()=>done.refetch()} data-testid="button-retry-completed">Retry</Button></div></div>}
-    {view==="active"?<div className="tp-board-scroll"><div className="tp-board">
+    {view==="active"?<div className="tp-board-scroll"><div className="tp-board" style={{gridTemplateColumns:`repeat(${expressJobs?3:4}, minmax(250px, 1fr))`}}>
       {stages.map(([stage,label,tone,Icon])=><Column key={stage} label={label} tone={tone} icon={Icon} tenant={tenant} loading={result.isLoading} testId={`column-${stage}`}
         jobs={rows.filter((j:any)=>(expressJobs?j.status:j.technician_stage)===stage)}/>)}
       <Column label="Work Done" tone="green" icon={CheckCircle2} tenant={tenant} note={doneNote} loading={done.isLoading} failed={!!done.error&&!done.data} testId="column-work-done" jobs={doneRows.filter(j=>["completed","invoiced","paid"].includes(j.status))}/>
