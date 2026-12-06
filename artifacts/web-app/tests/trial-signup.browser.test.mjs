@@ -16,9 +16,9 @@ async function capture(page, name) {
 }
 
 const PLANS = { plans: [
-  { plan_key: "starter", name: "Starter", monthly_price: 49, annual_price: 490, description: "For smaller workshops",
-    features: ["100 jobs per month", "Job cards"], badge: null, stripe_currency: "usd", has_monthly_price: true, has_annual_price: true, monthly_job_limit: 100 },
-  { plan_key: "professional", name: "Professional", monthly_price: 99, annual_price: 990, description: "For busy workshops",
+  { plan_key: "starter", name: "Starter", monthly_price: 50, annual_price: 42, description: "For smaller workshops",
+    features: ["Up to 30 jobs per month", "Job cards"], badge: null, stripe_currency: "usd", has_monthly_price: true, has_annual_price: true, monthly_job_limit: 30 },
+  { plan_key: "professional", name: "Professional", monthly_price: 170, annual_price: 160, description: "For busy workshops",
     features: ["Unlimited jobs per month", "Job cards"], badge: "Popular", stripe_currency: "usd", has_monthly_price: true, has_annual_price: true, monthly_job_limit: null },
   { plan_key: "enterprise", name: "Enterprise", monthly_price: null, annual_price: null, description: "Multi-site",
     features: ["Dedicated manager"], badge: null, stripe_currency: "usd", has_monthly_price: false, has_annual_price: false, monthly_job_limit: null },
@@ -138,6 +138,8 @@ test("expired trial popup opens on read, dismisses once per session, and gives o
     assert(await page.$('[data-testid="text-allowance-professional"]'));
     assert(await page.$('[data-testid="button-trial-choose-starter"]'));
     assert(await page.$('[data-testid="button-trial-choose-professional"]'));
+    assert.equal(await page.$eval('[data-testid="text-price-starter"]', el => el.textContent.trim()), "$50");
+    assert.equal(await page.$eval('[data-testid="text-price-professional"]', el => el.textContent.trim()), "$170");
     assert(await page.$('[data-testid="banner-trial-expired"]'));
     await capture(page, "upgrade-desktop");
     await page.setViewport({ width: 390, height: 844 });
