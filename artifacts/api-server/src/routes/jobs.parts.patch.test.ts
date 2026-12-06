@@ -14,6 +14,7 @@
  *   - Valid edit with draft quotation             → 200, quote-line payload exact, totals exact
  *   - Valid edit with sent quotation              → 200, same recalc (still mutable)
  *   - Discount + tax precision case               → 200, subtotal/tax/total match expected math
+ *   - Duplicate descriptions                      → Nth part updates only Nth line, exact totals
  *   - Approval invalidation belongs to the outer revision transaction, tested
  *     by quotationRevision tests and the real-browser/API revision regression.
  *     This suite isolates the legacy inline arithmetic/validation callback.
@@ -43,16 +44,30 @@ let updatePartReturn: unknown[] = [];
  * Called with the EXACT payload passed to .set() when a quotation row is updated.
  * Asserts catch wrong subtotal / tax_amount / total calculations.
  */
-const updateQuotationSpy = vi.fn<[unknown], void>();
+const updateQuotationSpy = vi.fn<(payload: unknown) => void>();
 
 /**
  * Called with the EXACT payload passed to .set() when a quote line item is updated.
  * Asserts catch wrong qty / unit_price / line_total sent to the DB.
  */
-const updateLineItemSpy = vi.fn<[unknown], void>();
+const updateLineItemSpy = vi.fn<(payload: unknown) => void>();
+const updateLineItemWhereSpy = vi.fn<(predicate: unknown) => void>();
+
+type QuoteLine = {
+  id: string;
+  sort_order: number;
+  description: string;
+  qty: string;
+  unit_price: string;
+  discount: string;
+  line_total: string;
+};
+// Duplicate scenarios read back these rows after applying the actual line write,
+// rather than supplying totals that would pass even if the wrong row was updated.
+let storedQuoteLines: QuoteLine[] | null = null;
 
 /** Asserts that invoice sync is fired for every valid edit */
-const invoiceSyncSpy = vi.fn<[string, string], Promise<void>>();
+const invoiceSyncSpy = vi.fn<(jobId: string, tenantId: string) => Promise<void>>();
 
 /* ──────────────────────────────────────────────────────────────────────────
    Table identity tokens — plain objects used by the update spy to
@@ -71,7 +86,7 @@ const T = {
   usersTable:                { _tag: "usersTable" },
   tenantsTable:              { _tag: "tenantsTable" },
   quotationsTable:           { _tag: "quotationsTable" },
-  quoteLineItemsTable:       { _tag: "quoteLineItemsTable" },
+  quoteLineItemsTable:       { _tag: "quoteLineItemsTable", id: "quoteLineItemsTable.id" },
   quoteAdvancePaymentsTable: { _tag: "quoteAdvancePaymentsTable" },
   catalogItemsTable:         { _tag: "catalogItemsTable" },
   bookingsTable:             { _tag: "bookingsTable" },
@@ -98,6 +113,17 @@ function makeChain(result: unknown) {
 
 // Activity bookkeeping is unrelated to part validation and needs the real session table.
 vi.mock("../lib/accountActivity.js", () => ({ recordAccountActivity: vi.fn() }));
+vi.mock("drizzle-orm", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("drizzle-orm")>();
+  return {
+    ...actual,
+    // Keep only the quote-line write predicate inspectable. Other expressions
+    // retain their normal behavior; the FIFO fixtures still own select results.
+    eq: (column: unknown, value: unknown) => column === T.quoteLineItemsTable.id
+      ? { column, value }
+      : actual.eq(column as Parameters<typeof actual.eq>[0], value),
+  };
+});
 vi.mock("../services/quotationRevision.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../services/quotationRevision.js")>();
   return {
@@ -108,7 +134,7 @@ vi.mock("../services/quotationRevision.js", async (importOriginal) => {
       // also re-reads the job for the inspection guard before fetching the part.
       // Keep that read separate from the inline arithmetic fixture responses.
       selectQueue.unshift([revisionContext.job]);
-      return mutate(db as Parameters<RevisionMutator>[0], revisionContext);
+      return mutate(db as unknown as Parameters<RevisionMutator>[0], revisionContext);
     }),
   };
 });
@@ -133,6 +159,7 @@ vi.mock("@workspace/db", () => {
     update: vi.fn((table: unknown) => {
       const tag = (table as Record<string, string>)._tag ?? "unknown";
       let capturedPayload: unknown;
+      let capturedWhere: unknown;
 
       const doResolve = () => {
         if (tag === "jobPartsTable") {
@@ -144,6 +171,16 @@ vi.mock("@workspace/db", () => {
         }
         if (tag === "quoteLineItemsTable") {
           updateLineItemSpy(capturedPayload);
+          updateLineItemWhereSpy(capturedWhere);
+          if (storedQuoteLines) {
+            const predicate = capturedWhere as { column: unknown; value: unknown };
+            if (predicate?.column !== T.quoteLineItemsTable.id) {
+              throw new Error("Expected a quote-line ID predicate");
+            }
+            for (const line of storedQuoteLines) {
+              if (line.id === predicate.value) Object.assign(line, capturedPayload);
+            }
+          }
           return Promise.resolve([]);
         }
         return Promise.resolve([]);
@@ -151,7 +188,8 @@ vi.mock("@workspace/db", () => {
 
       const c: Record<string, unknown> = {};
       c.set = (p: unknown) => { capturedPayload = p; return c; };
-      for (const m of ["where", "limit", "orderBy"]) c[m] = () => c;
+      c.where = (predicate: unknown) => { capturedWhere = predicate; return c; };
+      for (const m of ["limit", "orderBy"]) c[m] = () => c;
       c.returning = () => doResolve();
       c.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
         doResolve().then(resolve, reject);
@@ -327,6 +365,8 @@ beforeEach(() => {
   updatePartReturn   = [];
   updateQuotationSpy.mockReset();
   updateLineItemSpy.mockReset();
+  updateLineItemWhereSpy.mockReset();
+  storedQuoteLines = null;
   invoiceSyncSpy.mockReset().mockResolvedValue(undefined);
   vi.mocked(withJobQuoteRevision).mockClear();
 });
@@ -556,6 +596,71 @@ describe("PATCH /jobs/:id/parts/:partId — valid edits", () => {
       }),
     );
     expect(invoiceSyncSpy).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { position: "first", index: 0, status: "draft", lineTotal: "120.00", subtotal: "470.00", tax: "34.50", total: "494.50" },
+    { position: "middle", index: 1, status: "sent", lineTotal: "114.00", subtotal: "400.00", tax: "29.25", total: "419.25" },
+    { position: "last", index: 2, status: "draft", lineTotal: "108.00", subtotal: "310.00", tax: "22.50", total: "322.50" },
+  ])("updates only the $position duplicate-description line, using its own discount", async ({
+    index, status, lineTotal, subtotal, tax, total,
+  }) => {
+    // Non-contiguous sort orders deliberately differ between parts and lines:
+    // identity is the ordinal among matching descriptions, not sort_order equality.
+    const candidates: QuoteLine[] = [
+      { id: "line-first", sort_order: 2, description: "Oil filter", qty: "1", unit_price: "50.00", discount: "1.00", line_total: "49.00" },
+      { id: "line-middle", sort_order: 6, description: "Oil filter", qty: "2", unit_price: "60.00", discount: "7.00", line_total: "113.00" },
+      { id: "line-last", sort_order: 10, description: "Oil filter", qty: "3", unit_price: "70.00", discount: "13.00", line_total: "197.00" },
+    ];
+    storedQuoteLines = [
+      candidates[0]!,
+      { id: "line-unrelated", sort_order: 4, description: "Labour", qty: "1", unit_price: "40.00", discount: "0", line_total: "40.00" },
+      candidates[1]!,
+      candidates[2]!,
+    ];
+    const before = structuredClone(storedQuoteLines);
+    const target = candidates[index]!;
+    const sameDescParts = [1, 5, 9].map((sort_order, partIndex) =>
+      fakePart({ id: partIndex === index ? PART_ID : `sibling-part-${partIndex}`, sort_order }),
+    );
+    const updated = fakePart({
+      sort_order: sameDescParts[index]!.sort_order,
+      qty: "4.00", unit_price: "30.25", line_total: "121.00",
+    });
+    const quote = { id: "quote-duplicates", discount: "10.00", tax_rate: "7.5", status };
+    revisionContext.job.quotation_id = quote.id;
+    revisionContext.quote = quote as RevisionContext["quote"];
+    selectQueue.push(
+      [sameDescParts[index]!],
+      [{ quotation_id: quote.id }],
+      [quote],
+      candidates,
+      sameDescParts,
+      storedQuoteLines,
+    );
+    updatePartReturn = [updated];
+
+    const res = await patchPart({ qty: 4, unit_price: 30.25 });
+
+    expect(res.status).toBe(200);
+    expect(res.body.part).toEqual(updated);
+    expect(updateLineItemWhereSpy).toHaveBeenCalledExactlyOnceWith({
+      column: T.quoteLineItemsTable.id, value: target.id,
+    });
+    const expectedPayload = { qty: "4", unit_price: "30.25", line_total: lineTotal };
+    expect(updateLineItemSpy).toHaveBeenCalledExactlyOnceWith(expectedPayload);
+    expect(storedQuoteLines).toEqual(before.map(line =>
+      line.id === target.id ? { ...line, ...expectedPayload } : line,
+    ));
+    // Subtotal includes both untouched duplicate siblings and unrelated labour.
+    // Apply the header discount of 10, then 7.5% tax.
+    expect(updateQuotationSpy).toHaveBeenCalledExactlyOnceWith({
+      subtotal, tax_amount: tax, total, updated_at: expect.any(Date),
+    });
+    expect(withJobQuoteRevision).toHaveBeenCalledExactlyOnceWith(
+      JOB_ID, "tenant-abc", "user-xyz", expect.any(Function),
+    );
+    expect(invoiceSyncSpy).toHaveBeenCalledExactlyOnceWith(JOB_ID, "tenant-abc");
   });
 
   it("rounds fractional prices after the line discount, then applies header discount and tax", async () => {
