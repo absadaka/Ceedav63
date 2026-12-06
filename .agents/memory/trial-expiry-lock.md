@@ -13,3 +13,9 @@ After an unpaid trial ends, workshop data stays viewable but changes are blocked
 **Why:** The user explicitly requested view-only access until upgrading to paid Starter or Professional, with the same pricing design as the main website.
 
 **How to apply:** Stripe trialing or a selected price alone is not paid activation. Canceling an unpaid subscription must not remove the original deadline or bypass the lock. Paid access requires authoritative payment verification. Preserve manual active overrides, and recheck current database state before refusing a write so payment on another server can unlock it.
+
+Use current public catalog prices and allowances in pricing screenshots shown for review, even when the surrounding workshop data is synthetic.
+
+**Why:** Arbitrary test prices in an upgrade screenshot were mistaken for changed product pricing.
+
+**How to apply:** Read the current catalog before capturing billing or upgrade examples; keep test-only workshop identities without inventing commercial terms.
