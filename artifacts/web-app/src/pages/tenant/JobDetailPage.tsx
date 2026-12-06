@@ -19,6 +19,9 @@ import { Button }  from "@/components/ui/button";
 import { Badge }   from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fetchJobDetail, JobDetailLoadError, retryJobDetail } from "@/lib/jobDetailQuery";
+import type {
+  DetailData, NoteMedia, Part, Photo, StatusHistoryEntry, TimeLog,
+} from "@/lib/jobDetailTypes";
 import { createJobItemSubmission } from "@/lib/jobItemSubmission";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input }    from "@/components/ui/input";
@@ -109,55 +112,6 @@ function fmtElapsed(ms: number) {
   return `${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`;
 }
 
-/* ─── interfaces ─────────────────────────────────────────────────────────── */
-interface JobDetail {
-  id: string; ref: string; seq: number; type: string | null; status: string; priority: string;
-  bay: string | null; started_at: string | null; completed_at: string | null; qc_at: string | null;
-  mileage_in: string | null; mileage_out: string | null; scheduled_date: string | null;
-  customer_concern: string | null; technician_note: string | null;
-  qc_note: string | null; internal_note: string | null; cancellation_note: string | null;
-  created_at: string; updated_at: string;
-  client_id: string | null; client_name: string | null; client_phone: string | null; client_email: string | null;
-  vehicle_id: string | null; plate_number: string | null; make: string | null; model: string | null;
-  year: string | null; color: string | null; vin: string | null; fuel_type: string | null;
-  advisor_id: string | null; advisor_name: string | null; advisor_phone: string | null;
-  technician_id: string | null; technician_name: string | null;
-  qc_by: string | null; qc_by_name: string | null;
-  quotation_id: string | null; booking_id: string | null;
-}
-interface StatusHistoryEntry {
-  id: string; from_status: string | null; to_status: string;
-  note: string | null; created_at: string; changed_by_name: string | null;
-}
-interface Assignment {
-  id: string; technician_id: string; technician_name: string | null;
-  technician_email: string | null; is_lead: string;
-  notes: string | null; assigned_at: string; released_at: string | null;
-}
-interface TimeLog {
-  id: string; technician_id: string | null; started_at: string;
-  ended_at: string | null; minutes: number | null; notes: string | null;
-}
-interface Part {
-  id: string; sort_order: number; part_number: string | null;
-  description: string; qty: string; unit_price: string; line_total: string; created_at: string;
-}
-interface Photo {
-  id: string; url: string; caption: string | null; photo_type: string; created_at: string;
-}
-interface NoteMedia {
-  url: string;
-  kind: "image" | "video";
-}
-interface TechNote {
-  id: string;
-  note: string;
-  media?: NoteMedia[] | null;
-  created_by: string | null;
-  created_by_name: string | null;
-  created_at: string;
-}
-
 function noteMediaUrl(objectPath: string): string {
   if (!objectPath) return "";
   if (/^https?:\/\//i.test(objectPath)) return objectPath;
@@ -222,24 +176,6 @@ function NoteMediaGallery({ media }: { media?: NoteMedia[] | null }) {
       })}
     </div>
   );
-}
-
-interface DetailData {
-  workDispatch?: { sent_at: string; sent_by: string } | null;
-  checkIn?: unknown;
-  workSummary?: string | null;
-  handover?: { rating: number; feedback: string; recordedAt: string; recordedByName: string | null } | null;
-  deliveryFeedback?: { rating: number; feedback: string; submittedAt: string; handoverAt: string } | null;
-  comebackLinks?: Array<{ direction: string; jobId: string; ref: string; reason: string }>;
-  job: JobDetail;
-  statusHistory: StatusHistoryEntry[];
-  assignments: Assignment[];
-  timeLogs: TimeLog[];
-  totalMinutes: number;
-  parts: Part[];
-  photos: Photo[];
-  quotation: { ref: string; total: string; status: string } | null;
-  techNotes: TechNote[];
 }
 
 /* ─── StatCard ───────────────────────────────────────────────────────────── */
@@ -940,7 +876,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
       setActiveTab("cost");
       return false;
     }
-    if (["service_job", "express_job"].includes(job.type) && (targetStatus === "delivered" || targetStatus === "paid")) {
+    if (["service_job", "express_job"].includes(job.type ?? "") && (targetStatus === "delivered" || targetStatus === "paid")) {
       const invoice = invoices[0];
       if (!invoice || invoice.status !== "paid") {
         toast.error(invoice
@@ -957,7 +893,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
     if (job.status === "new" && targetStatus === "waiting") {
       const missing: string[] = [];
       if (!job.vin) missing.push("VIN");
-      const mileage = job.mileage_in ?? (job as any).vehicle_mileage;
+      const mileage = job.mileage_in ?? job.vehicle_mileage;
       if (!mileage) missing.push("Mileage");
       if (missing.length > 0) {
         toast.error(`Please fill in ${missing.join(" and ")} before checking in`);
@@ -1005,7 +941,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
     },
     mutationFn: async (request: string | { status: string; note: string; confirmed: true; expected_status: string } | { status: "delivered"; expected_status: string; handover: HandoverPayload }) => {
       const targetStatus = typeof request === "string" ? request : request.status;
-      if (job && ["service_job", "express_job"].includes(job.type) && (targetStatus === "delivered" || targetStatus === "paid")) {
+      if (job && ["service_job", "express_job"].includes(job.type ?? "") && (targetStatus === "delivered" || targetStatus === "paid")) {
         const latestInvoice = await checkCurrentInvoice(invoices[0].id);
         if (latestInvoice.status !== "paid") throw new Error("The invoice must be paid before delivering the vehicle.");
       }
@@ -1153,7 +1089,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   });
   const startExpressInvoice = () => {
     if (expressInvoiceMutation.isPending) return;
-    const hasItems = !!data && ((data as any).parts?.length ?? 0) > 0;
+    const hasItems = !!data && (data.parts?.length ?? 0) > 0;
     const draft = expressSummaryDraft.current?.trim() ?? "";
     const savedSummary = data?.workSummary?.trim() ?? "";
     const summary = draft || savedSummary;
@@ -1281,10 +1217,10 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
     refetchInterval: query => query.state.data?.job?.type === "service_job" && query.state.data?.job?.status === "on_hold" ? 3_000 : 15_000,
   });
 
-  const jobStatus = (data as any)?.job?.status;
+  const jobStatus = data?.job?.status;
   const hasCheckIn = !!data?.checkIn;
   // Job Card invoices require an approved report; Express invoices stand alone.
-  const billingReportQ = useJobReport(id ?? "", TENANT, !isExpressJob && !!id && ["completed", "invoiced", "paid"].includes(jobStatus));
+  const billingReportQ = useJobReport(id ?? "", TENANT, !isExpressJob && !!id && ["completed", "invoiced", "paid"].includes(jobStatus ?? ""));
   useEffect(() => {
     if (data?.job.type === "quick_repair") {
       navigate(`/express-jobs/history/${id}?tenant=${encodeURIComponent(TENANT)}`, { replace: true });
@@ -1296,7 +1232,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   }, [moduleType, data?.job.type, id, navigate]);
   useEffect(() => {
     if (!detailsEditOpen) return;
-    mileageBaseline.current = { job: data?.job.mileage_in ?? null, vehicle: (data?.job as any)?.vehicle_mileage ?? null };
+    mileageBaseline.current = { job: data?.job.mileage_in ?? null, vehicle: data?.job?.vehicle_mileage ?? null };
     setMileageOverride(false); setMileageOverrideReason("");
   }, [detailsEditOpen]);
   useEffect(() => {
@@ -1522,10 +1458,10 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   const { job, statusHistory, assignments, timeLogs, totalMinutes, parts, photos, quotation,
           quotationOutOfSync = false, quotationChanges = [],
           inspectionParts = [], inspectionTechNote, inspectionRef,
-          techNotes = [], reportNotes = [], invoices = [] } = data as any;
+          techNotes = [], reportNotes = [], invoices = [] } = data;
   const isInspection = moduleType === "inspection";
   const isInspectionStage = isInspection || job.status === "on_hold" || job.type === "service_job" && job.status === "qc" || isExpressJob && job.status === "waiting" && !!data.checkIn;
-  const waitingForInspection = job.type === "service_job" && job.status === "on_hold" && (data as any).inspectionWorkflow !== "manual";
+  const waitingForInspection = job.type === "service_job" && job.status === "on_hold" && data.inspectionWorkflow !== "manual";
   const canEditInspectionItems = isInspectionStage && !isFinance && !waitingForInspection;
   const isEstimationStage = job.status === "qc";
   const statusSet    = isInspection ? INSPECTION_STATUSES : isExpressJob ? EXPRESS_JOB_STATUSES : JOB_STATUSES;
@@ -1545,7 +1481,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
   };
 
   const needsVin = job.status === "new" && !job.vin;
-  const needsMileage = job.status === "new" && !(job.mileage_in ?? (job as any).vehicle_mileage);
+  const needsMileage = job.status === "new" && !(job.mileage_in ?? job.vehicle_mileage);
   const needsAssignment = job.status === "waiting" && !job.technician_id;
 
   return (
@@ -1622,7 +1558,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
               <div className="text-center min-w-[70px]">
                 <p className="text-[9px] font-bold uppercase tracking-widest text-muted-foreground mb-1">Mileage</p>
                 <p className="text-sm font-semibold text-foreground">
-                  {(() => { const val = job.mileage_in ?? (job as any).vehicle_mileage; if (!val) return "—"; const n = parseInt(String(val).replace(/,/g, "")); return isNaN(n) ? String(val) : `${n.toLocaleString()} ${distanceUnit}`; })()}
+                  {(() => { const val = job.mileage_in ?? job.vehicle_mileage; if (!val) return "—"; const n = parseInt(String(val).replace(/,/g, "")); return isNaN(n) ? String(val) : `${n.toLocaleString()} ${distanceUnit}`; })()}
                 </p>
               </div>
             </div>
@@ -1659,7 +1595,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
               </div>
             </div>
 
-            {!["service_job", "express_job"].includes(job.type) && <>
+            {!["service_job", "express_job"].includes(job.type ?? "") && <>
             <div className="w-px bg-border mx-4 hidden sm:block" />
 
             {/* EST. COMPLETION — static */}
@@ -1738,7 +1674,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
       <DeliveryHandoverDialog
         express={isExpressJob}
         open={handoverOpen}
-        invoicePaid={(invoices as any[])[0]?.status === "paid"}
+        invoicePaid={invoices[0]?.status === "paid"}
         pending={moveStatusMutation.isPending}
         onClose={() => setHandoverOpen(false)}
         onSubmit={handover => moveStatusMutation.mutate({ status: "delivered", expected_status: job.status, handover })}
@@ -1825,7 +1761,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
               qc:            { title: "Prepare Estimation",              desc: "The technician's inspection findings, services and parts are ready. Review them, price the estimate and send the quotation to the customer.",                           btn: "Create Quotation",     icon: <Calculator className="w-4 h-4" /> },
               in_progress:   { title: "Work In Progress",                desc: "Work has started and the work timer is running.",                                                         btn: "Update Work Status",   icon: <Hammer className="w-4 h-4" /> },
               completed:     { title: "Ready for Invoicing",             desc: "Work is complete. Prepare and send the invoice to the customer.",                                             btn: "Mark as Invoiced",     icon: <Send className="w-4 h-4" /> },
-              invoiced:      { title: (invoices as any[])[0]?.status === "paid" ? "Ready for Delivery" : "Awaiting Payment", desc: "Invoice has been sent. Once the customer pays, hand over the vehicle to complete the job.", btn: "Deliver the Vehicle",    icon: <Truck className="w-4 h-4" /> },
+              invoiced:      { title: invoices[0]?.status === "paid" ? "Ready for Delivery" : "Awaiting Payment", desc: "Invoice has been sent. Once the customer pays, hand over the vehicle to complete the job.", btn: "Deliver the Vehicle",    icon: <Truck className="w-4 h-4" /> },
               paid:          { title: "Ready for Delivery",              desc: "Payment has been received. Prepare the vehicle for handover.",                                               btn: "Mark as Delivered",     icon: <Truck className="w-4 h-4" /> },
               delivered:     { title: "Vehicle Delivered",               desc: "The vehicle has been handed over to the customer. The job card is completed.",                                    btn: "",                      icon: <CheckCircle2 className="w-4 h-4" /> },
             };
@@ -1876,9 +1812,9 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                       </span>
                     )}
                   </h2>
-                  {waitingForInspection ? <InspectionWaiting jobId={job.id} accepted={(data as any).inspectionWorkflow === "in_progress"} />
+                  {waitingForInspection ? <InspectionWaiting jobId={job.id} accepted={data.inspectionWorkflow === "in_progress"} />
                     : <p className="text-sm text-muted-foreground leading-relaxed">{job.type === "service_job" && job.status === "on_hold" ? "Manual inspection enabled. Add the services and parts, then move to Estimation." : action.desc}</p>}
-                  {!approvedForWork && job.type === "service_job" && job.status === "qc" && (data as any).inspectionWorkflow === "submitted" && (
+                  {!approvedForWork && job.type === "service_job" && job.status === "qc" && data.inspectionWorkflow === "submitted" && (
                     <div className="mt-4"><InspectionProgress accepted completed /></div>
                   )}
                 </div>
@@ -1950,7 +1886,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                         </button>
                       );
                     })() : job.status === "completed" ? (() => {
-                      const inv = (invoices as any[])[0];
+                      const inv = invoices[0];
                       const rStatus = billingReportQ.data?.report?.status;
                       const reportOk = isExpressJob || (rStatus ? rStatus === "approved"
                         : billingReportQ.isSuccess && (job.type !== "service_job" || reportNotes.length > 0));
@@ -2005,7 +1941,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                         </div>
                       );
                     })() : job.status === "invoiced" ? (() => {
-                      const inv = (invoices as any[])[0];
+                      const inv = invoices[0];
                       const invPaid = !!inv && inv.status === "paid";
                       return (
                         <div className="flex flex-col gap-2 w-full">
@@ -2164,7 +2100,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   size="sm"
                   disabled={!shareChannels.whatsapp && !shareChannels.email || sendInvoiceMutation.isPending}
                   onClick={() => {
-                    const inv = (invoices as any[])[0];
+                    const inv = invoices[0];
                     if (inv) {
                       sendInvoiceMutation.mutate({ invoiceId: inv.id, channels: shareChannels });
                       setShowShareInvoice(false);
@@ -2220,7 +2156,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
 
             {/* ── Work tab ─────────────────────────────────────────────── */}
             <TabsContent value="work" className="space-y-4 mt-0">
-              <CheckInRecord jobId={id!} record={(data as any).checkIn} />
+              <CheckInRecord jobId={id!} record={data.checkIn} />
               {/* Customer concern */}
               <div className="border border-border rounded-lg bg-background p-4 space-y-2">
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide flex items-center gap-1.5">
@@ -2304,7 +2240,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   </Button>
                   )}
                 </div>
-                <div className={cn("grid grid-cols-2 gap-3", ["service_job", "express_job"].includes(job.type) ? "sm:grid-cols-4" : "sm:grid-cols-5")}>
+                <div className={cn("grid grid-cols-2 gap-3", ["service_job", "express_job"].includes(job.type ?? "") ? "sm:grid-cols-4" : "sm:grid-cols-5")}>
                   <div className={cn("border rounded-lg bg-background p-3 space-y-1.5", needsVin && "border-red-300 bg-red-50/50")}>
                     <p className={cn("text-[10px] font-semibold uppercase tracking-wide", needsVin ? "text-red-600" : "text-muted-foreground")}>VIN{needsVin ? " *" : ""}</p>
                     <p className={cn("text-sm font-semibold truncate", job.vin ? "text-foreground" : "text-muted-foreground/50 italic")}>{job.vin || "Not set"}</p>
@@ -2312,14 +2248,14 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   <div className={cn("border rounded-lg bg-background p-3 space-y-1.5", needsMileage && "border-red-300 bg-red-50/50")}>
                     <p className={cn("text-[10px] font-semibold uppercase tracking-wide", needsMileage ? "text-red-600" : "text-muted-foreground")}>Mileage{needsMileage ? " *" : ""}</p>
                     <p data-testid="job-mileage-reading" className={cn("text-sm font-semibold", job.mileage_in ? "text-foreground" : "text-muted-foreground/50 italic")}>
-                      {(() => { const v = job.mileage_in ?? (job as any).vehicle_mileage; if (!v) return "Not set"; const n = parseInt(String(v).replace(/,/g, "")); return isNaN(n) ? String(v) : `${n.toLocaleString()} ${distanceUnit}`; })()}
+                      {(() => { const v = job.mileage_in ?? job.vehicle_mileage; if (!v) return "Not set"; const n = parseInt(String(v).replace(/,/g, "")); return isNaN(n) ? String(v) : `${n.toLocaleString()} ${distanceUnit}`; })()}
                     </p>
                   </div>
                   {job.status !== "new" && <div className="border border-border rounded-lg bg-background p-3 space-y-1.5">
                     <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Bay</p>
                     <p className={cn("text-sm font-semibold", job.bay ? "text-foreground" : "text-muted-foreground/50 italic")}>{job.bay || "Not set"}</p>
                   </div>}
-                  {!["service_job", "express_job"].includes(job.type) && <div className="border border-border rounded-lg bg-background p-3 space-y-1.5">
+                  {!["service_job", "express_job"].includes(job.type ?? "") && <div className="border border-border rounded-lg bg-background p-3 space-y-1.5">
                     <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Est. Completion</p>
                     <p className={cn("text-sm font-semibold", job.scheduled_date ? "text-foreground" : "text-muted-foreground/50 italic")}>
                       {job.scheduled_date ? (() => {
@@ -2555,7 +2491,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
               )}
 
               {job.type === "service_job" && <InspectionSummary key={job.id} jobId={job.id} tenant={TENANT}
-                saved={(data as any).inspectionSummary ?? null} quotationId={job.quotation_id}
+                saved={data.inspectionSummary ?? null} quotationId={job.quotation_id}
                 editable={["owner", "admin"].includes(getSession()?.role ?? "") && canEditInspectionItems &&
                   (!quotation || quotation.status === "draft" && !quotation.approved_at)} />}
               {isExpressJob && !!data.checkIn && (
@@ -2587,7 +2523,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                         </tr>
                       </thead>
                       <tbody>
-                        {inspectionParts.map((p: any) => (
+                        {inspectionParts.map((p) => (
                           <tr key={p.id} className="border-b border-border last:border-0">
                             <td className="px-4 py-2.5 text-sm">{p.description}</td>
                             <td className="px-4 py-2.5 text-xs text-muted-foreground font-mono hidden sm:table-cell">{p.part_number || "—"}</td>
@@ -2649,9 +2585,9 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                     <FileText className="w-3.5 h-3.5" />Job Report
                   </p>
                 </div>
-                {(reportNotes as TechNote[]).length > 0 && (
+                {reportNotes.length > 0 && (
                   <div className="px-4 pt-3 space-y-2">
-                    {(reportNotes as TechNote[]).map((n) => (
+                    {reportNotes.map((n) => (
                       <div key={n.id} className="rounded-md border border-border bg-muted/30 p-3 space-y-1 group/report">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-medium text-foreground">
@@ -2678,7 +2614,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                     ))}
                   </div>
                 )}
-                {(reportNotes as TechNote[]).length === 0 && (
+                {reportNotes.length === 0 && (
                   <div className="px-4 py-6 text-center">
                     <FileText className="w-8 h-8 mx-auto text-muted-foreground/20 mb-2" />
                     <p className="text-sm text-muted-foreground/50 italic">No report entries yet</p>
@@ -2762,7 +2698,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
 
             {/* ── Invoices tab ────────────────────────────────────────── */}
             <TabsContent value="invoices" className="mt-0 space-y-4">
-              {(invoices as any[]).length === 0 ? (
+              {invoices.length === 0 ? (
                 <div className="border border-border rounded-lg bg-background overflow-hidden">
                   <div className="px-4 py-3 border-b border-border bg-muted/30 flex items-center justify-between">
                     <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide flex items-center gap-1.5">
@@ -2785,7 +2721,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   </div>
                 </div>
               ) : (
-                (invoices as any[]).map((inv: any) => {
+                invoices.map((inv) => {
                   const subtotal = parseFloat(inv.subtotal ?? "0");
                   const discount = parseFloat(inv.discount ?? "0");
                   const taxAmount = parseFloat(inv.tax_amount ?? "0");
@@ -2793,8 +2729,8 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   const paid  = parseFloat(inv.paid_amount ?? "0");
                   const balance = total - paid;
                   const taxRate = parseFloat(inv.tax_rate ?? "5");
-                  const lines: any[] = inv.lineItems ?? [];
-                  const pmts: any[] = inv.payments ?? [];
+                  const lines = inv.lineItems ?? [];
+                  const pmts = inv.payments ?? [];
                   const statusColor: Record<string, string> = {
                     draft:   "bg-slate-100 text-slate-700",
                     sent:    "bg-blue-100 text-blue-700",
@@ -2888,7 +2824,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-border">
-                              {lines.map((line: any, idx: number) => (
+                              {lines.map((line, idx) => (
                                 <tr key={line.id} className="hover:bg-muted/10">
                                   <td className="px-4 py-2 text-muted-foreground">{idx + 1}</td>
                                   <td className="px-4 py-2 text-foreground font-medium">{line.description}</td>
@@ -2946,7 +2882,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                             <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">Payments</p>
                           </div>
                           <div className="divide-y divide-border">
-                            {pmts.map((pmt: any) => (
+                            {pmts.map((pmt) => (
                               <div key={pmt.id} className="px-4 py-2 flex items-center justify-between text-xs">
                                 <div className="flex items-center gap-2">
                                   <span className="capitalize text-muted-foreground">{pmt.method?.replace("_", " ")}</span>
@@ -3042,7 +2978,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
           <DialogHeader>
             <DialogTitle>Edit Vehicle & Job Details</DialogTitle>
             <DialogDescription>
-              {["service_job", "express_job"].includes(job.type)
+              {["service_job", "express_job"].includes(job.type ?? "")
                 ? "Update mileage, bay number and technician assignment."
                 : "Update mileage, bay number, estimated completion and technician assignment."}
             </DialogDescription>
@@ -3084,7 +3020,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
               <MileageOverrideFields id="edit-mileage" enabled={mileageOverride} reason={mileageOverrideReason}
                 onEnabledChange={setMileageOverride} onReasonChange={setMileageOverrideReason} />
             )}
-            {!["service_job", "express_job"].includes(job.type) && <div className="space-y-1.5">
+            {!["service_job", "express_job"].includes(job.type ?? "") && <div className="space-y-1.5">
               <Label>Estimated Completion</Label>
               <Select
                 value={detailsForm.estCompletion}
@@ -3149,7 +3085,7 @@ export default function JobDetailPage({ moduleType, backPath = "/jobs", backLabe
                   if (bayTrimmed !== (job.bay ?? "")) jobPatch.bay = bayTrimmed;
                   const techVal = detailsForm.technician === "__none" ? null : detailsForm.technician;
                   if (techVal !== job.technician_id) jobPatch.technician_id = techVal;
-                  if (!["service_job", "express_job"].includes(job.type) && detailsForm.estCompletion !== "__none") {
+                  if (!["service_job", "express_job"].includes(job.type ?? "") && detailsForm.estCompletion !== "__none") {
                     const ms = parseInt(detailsForm.estCompletion, 10);
                     if (!isNaN(ms)) {
                       jobPatch.scheduled_date = new Date(Date.now() + ms).toISOString();
