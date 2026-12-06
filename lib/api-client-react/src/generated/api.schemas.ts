@@ -5,6 +5,38 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type TechnicianAlertKind = typeof TechnicianAlertKind[keyof typeof TechnicianAlertKind];
+
+
+export const TechnicianAlertKind = {
+  assigned: 'assigned',
+  approved: 'approved',
+} as const;
+
+export interface TechnicianAlert {
+  id: string;
+  jobId: string;
+  jobRef: string;
+  jobType: string;
+  kind: TechnicianAlertKind;
+  createdAt: string;
+  read: boolean;
+}
+
+export interface TechnicianAlerts {
+  alerts: TechnicianAlert[];
+  /** @minimum 0 */
+  unread: number;
+}
+
+export interface TechnicianAlertRead {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  id: string;
+}
+
 export interface JobItemInput {
   /** @minLength 1 */
   description: string;
@@ -1120,6 +1152,10 @@ export const ListWorkspaceJobsType = {
 } as const;
 
 export type ListWorkspaceJobs200 = { [key: string]: unknown };
+
+export type ReadTechnicianAlert200 = {
+  ok: boolean;
+};
 
 export type AddJobItemParams = {
 tenant: string;

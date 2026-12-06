@@ -750,6 +750,9 @@ export const ShareCompletionReportResponse = zod.record(zod.string(), zod.unknow
  * Technicians receive assigned active Job Cards and Express jobs, or their
  * own completed-job history. History has no age cutoff and is paginated.
  * All technician responses exclude contact details and financial fields.
+ * Active technician rows include work_dispatched and technician_stage.
+ * technician_stage is approved only for a current approved-work handoff;
+ * it returns to on_hold when approval or the handoff is no longer current.
  * Other roles retain their existing job-list behavior.
  */
 export const listWorkspaceJobsQueryViewDefault = `active`;
@@ -772,6 +775,40 @@ export const ListWorkspaceJobsQueryParams = zod.object({
 })
 
 export const ListWorkspaceJobsResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * Current user's assigned active work only. Alerts contain no contact or financial information.
+ */
+export const listTechnicianAlertsResponseUnreadMin = 0;
+
+
+
+export const ListTechnicianAlertsResponse = zod.object({
+  "alerts": zod.array(zod.object({
+  "id": zod.string(),
+  "jobId": zod.uuid(),
+  "jobRef": zod.string(),
+  "jobType": zod.string(),
+  "kind": zod.enum(['assigned', 'approved']),
+  "createdAt": zod.date(),
+  "read": zod.boolean()
+})),
+  "unread": zod.int().min(listTechnicianAlertsResponseUnreadMin)
+})
+
+
+export const readTechnicianAlertBodyIdMax = 200;
+
+
+
+export const ReadTechnicianAlertBody = zod.object({
+  "id": zod.string().min(1).max(readTechnicianAlertBodyIdMax)
+})
+
+export const ReadTechnicianAlertResponse = zod.object({
+  "ok": zod.boolean()
+})
 
 
 export const ListAdminBlogPostsResponseItem = zod.object({

@@ -23,6 +23,7 @@ async function technicianPage(browser, mobile = false) {
       customer_concern: "Brake inspection", bay: "1", technician_id: "fixture-tech", created_at: new Date().toISOString() };
     const active = [
       base,
+      { ...base, id: "88888888-8888-4888-8888-888888888888", ref: "JC-2026-0043", status: "qc", technician_stage: "approved", work_dispatched: true },
       { ...base, id: "22222222-2222-4222-8222-222222222222", ref: "JC-2026-0041", status: "in_progress", technician_stage: "in_progress", client_name: "Example Customer", make: "Toyota", model: "Camry", bay: "2" },
     ];
     const history = [
@@ -36,6 +37,19 @@ async function technicianPage(browser, mobile = false) {
       const url = new URL(typeof input === "string" ? input : input.url, location.origin);
       let result = { data: [], rows: [], items: [], unread: 0, total: 0 };
       const json = value => new Response(JSON.stringify(value), { headers: { "Content-Type": "application/json" } });
+      if (url.pathname === "/api/technician-alerts/read") {
+        const { id } = JSON.parse(init.body);
+        sessionStorage.setItem(`alert-read:${id}`, "true");
+        return json({ ok: true });
+      }
+      if (url.pathname === "/api/technician-alerts") {
+        const alerts = [
+          { id: "assigned:fixture", jobId: ID, jobRef: base.ref, jobType: "service_job", kind: "assigned", createdAt: "2026-12-06T10:00:00Z" },
+          { id: "approved:fixture", jobId: active[1].id, jobRef: active[1].ref, jobType: "service_job", kind: "approved", createdAt: "2026-12-06T11:00:00Z" },
+          ...(window.__newAssignment ? [{ id: "assigned:new", jobId: EXID, jobRef: express.ref, jobType: "express_job", kind: "assigned", createdAt: "2026-12-06T12:00:00Z" }] : []),
+        ].map(alert => ({ ...alert, read: sessionStorage.getItem(`alert-read:${alert.id}`) === "true" }));
+        return json({ alerts, unread: alerts.filter(a => !a.read).length });
+      }
       if (init?.method === "PUT" && url.pathname.endsWith("/inspection-summary")) {
         const body = JSON.parse(init.body);
         window.__writes.push({ path: url.pathname, method: "PUT", body });
@@ -110,7 +124,9 @@ test("technician board and completed table match the reference without exposing 
     assert.equal(await page.evaluate(() => [...document.querySelectorAll("aside a")].some(el => el.textContent.includes("Express"))), true);
     assert.equal(await page.evaluate(() => /AED|Unit price|technician@example.invalid/.test(document.querySelector("main").innerText)), false);
     assert.equal(await page.$eval('[data-testid="tab-assigned"]', el => getComputedStyle(el).backgroundColor), "rgb(22, 26, 255)");
-    assert.equal(await page.$$eval(".tp-board > section", els => els.length), 3);
+    assert.equal(await page.$$eval(".tp-board > section", els => els.length), 4);
+    assert.equal(await page.$eval('[data-testid="column-approved"]', el => el.textContent.includes("JC-2026-0043")), true);
+    assert.equal(await page.$eval('[data-testid="column-on_hold"]', el => el.textContent.includes("JC-2026-0043")), false);
     assert.equal(await page.$('[data-testid="column-ready"]'), null);
     assert.equal(await page.evaluate(() => /Ready for Delivery|Delivered/.test(document.querySelector("main").innerText)), false);
     assert.equal(await page.$eval("aside", el => getComputedStyle(el).backgroundColor), "rgb(26, 26, 26)");
@@ -130,6 +146,32 @@ test("technician board and completed table match the reference without exposing 
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+test("technician notifications show assignments, save read status and announce new work", { timeout: 60_000 }, async () => {
+  const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium", headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const { page, errors } = await technicianPage(browser);
+    await page.goto("http://localhost:80/jobs?tenant=demo-workshop", { waitUntil: "networkidle0" });
+    await page.waitForSelector('[aria-label="2 unread job notifications"]');
+    await page.click('[data-testid="technician-notifications"]');
+    await page.waitForFunction(() => document.body.innerText.includes("Approved job assigned"));
+    assert.match(await page.$eval('[role="menu"]', el => el.innerText), /New job assigned/);
+    await page.evaluate(() => window.__setTechPhase("approved"));
+    await clickText(page, '[role="menuitem"]', "Approved job assigned");
+    await page.waitForFunction(() => location.pathname.includes("88888888-8888-4888-8888-888888888888"));
+    await page.waitForSelector('[aria-label="1 unread job notifications"]');
+    await page.reload({ waitUntil: "networkidle0" });
+    await page.waitForSelector('[aria-label="1 unread job notifications"]');
+    await page.click('[data-testid="technician-notifications"]');
+    await page.waitForSelector('[role="menuitem"][data-unread="false"]');
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => { window.__newAssignment = true; });
+    await page.waitForSelector('[aria-label="2 unread job notifications"]', { timeout: 20000 });
+    await page.waitForFunction(() => [...document.querySelectorAll("[data-sonner-toast]")].some(el => el.textContent.includes("New job assigned")));
+    await saveScreenshot(page, "assignment-notification");
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 test("technician stacked boxes keep inspection AI, saved findings, approval and work-timer rules", { timeout: 60_000 }, async () => {
   const browser = await puppeteer.launch({ executablePath: "/repl/tools/bin/chromium", headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
   try {

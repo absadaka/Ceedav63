@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 
 import { FeedbackNotifications } from "@/components/delivery/FeedbackNotifications";
+import { TechnicianNotifications } from "@/components/technician/TechnicianNotifications";
 
 function useSidebarTheme() {
   const [dark, setDark] = useState(() =>
@@ -408,8 +409,10 @@ function TopBar({
         </Button>
 
         {/* Notifications */}
-        <FeedbackNotifications tenantSlug={tenantSlug} userId={user?.userId ?? user?.email}
-          manager={user?.role === "owner" || user?.role === "admin"} supportUnread={unread} />
+        {user?.role === "technician"
+          ? <TechnicianNotifications tenant={tenantSlug} userId={user?.userId ?? user?.email} />
+          : <FeedbackNotifications tenantSlug={tenantSlug} userId={user?.userId ?? user?.email}
+            manager={user?.role === "owner" || user?.role === "admin"} supportUnread={unread} />}
 
         <SupportDialog open={supportOpen} onOpenChange={setSupportOpen} />
 

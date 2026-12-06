@@ -18,6 +18,8 @@ import { ensureInspectionQuotation } from "../services/jobQuotation.js";
 import { retryOnSeqConflict } from "../lib/seqInsert.js";
 import { hasManualInspection } from "../lib/inspectionWorkflow.js";
 import { latestInspectionSummary, saveInspectionSummary } from "../services/inspectionSummary.js";
+import { technicianJobSignals } from "../services/technicianJobSignals.js";
+import { ListTechnicianAlertsResponse, ReadTechnicianAlertBody } from "@workspace/api-zod";
 
 const router = Router();
 const idSchema = z.string().uuid();
@@ -51,6 +53,7 @@ function editable(job: any, quote: any) {
   if (!["waiting","on_hold","qc"].includes(job.status) && !(job.type==="quick_repair" && job.status==="new")) fail("Return to Inspection before changing inspection details.");
 }
 const jobsSelect = {
+  quotation_id: jobsTable.quotation_id,
   id:jobsTable.id,ref:jobsTable.ref,type:jobsTable.type,status:jobsTable.status,priority:jobsTable.priority,bay:jobsTable.bay,
   started_at:jobsTable.started_at,completed_at:jobsTable.completed_at,created_at:jobsTable.created_at,scheduled_date:jobsTable.scheduled_date,
   customer_concern:jobsTable.customer_concern,technician_note:jobsTable.technician_note,technician_id:jobsTable.technician_id,
@@ -74,11 +77,70 @@ router.get(["/jobs","/jobs/kanban"], async (req: AuthRequest,res) => {
     .leftJoin(vehiclesTable,and(eq(jobsTable.vehicle_id,vehiclesTable.id),eq(vehiclesTable.tenant_id,tenantId)))
     .where(where).orderBy(desc(jobsTable.completed_at),desc(jobsTable.updated_at),desc(jobsTable.id))
     .limit(input.limit).offset((input.page-1)*input.limit);
-  const data=rows.map(row=>({...selectFields(row,SAFE_JOB_FIELDS),technician_stage:technicianStage(row.status)}));
+  const signals = input.view === "active" ? await technicianJobSignals(tenantId, userId, rows) : new Map();
+  const data=rows.map(row=>({...selectFields(row,SAFE_JOB_FIELDS),
+    work_dispatched: signals.get(row.id)?.work_dispatched ?? false,
+    technician_stage: signals.get(row.id)?.work_dispatched ? "approved" : technicianStage(row.status)}));
   res.json(req.path.endsWith("/kanban") ? {
     on_hold:data.filter(row=>row.technician_stage==="on_hold"),
+    approved:data.filter(row=>row.technician_stage==="approved"),
     in_progress:data.filter(row=>row.technician_stage==="in_progress"),
   } : {data,total:totals.total,page:input.page,limit:input.limit});
+});
+async function currentTechnicianAlerts(tenantId: string, userId: string) {
+  const rows = await db.select({
+    id: jobsTable.id, ref: jobsTable.ref, type: jobsTable.type, status: jobsTable.status,
+    quotation_id: jobsTable.quotation_id, created_at: jobsTable.created_at,
+  }).from(jobsTable).where(and(eq(jobsTable.tenant_id, tenantId), activeTechnicianStage(),
+    assignedTo(tenantId, userId), or(isNull(jobsTable.type), ne(jobsTable.type, "quick_repair"))));
+  const signals = await technicianJobSignals(tenantId, userId, rows);
+  return rows.flatMap(job => {
+    const signal = signals.get(job.id)!;
+    return [
+      { ...signal.assignment_event, kind: "assigned" as const },
+      ...(signal.dispatch_event ? [{ ...signal.dispatch_event, kind: "approved" as const }] : []),
+    ].map(event => ({
+      id: event.id, kind: event.kind, createdAt: event.at.toISOString(),
+      jobId: job.id, jobRef: job.ref, jobType: job.type ?? "service_job",
+    }));
+  }).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
+}
+router.get("/technician-alerts", async (req: AuthRequest, res) => {
+  res.set("Cache-Control", "no-store");
+  const actor = req.user!;
+  const [alerts, read] = await Promise.all([
+    currentTechnicianAlerts(actor.tenantId, actor.id),
+    db.select({ note: jobNotesTable.note }).from(jobNotesTable).where(and(
+      eq(jobNotesTable.tenant_id, actor.tenantId), eq(jobNotesTable.created_by, actor.id),
+      eq(jobNotesTable.type, "technician_alert_read"),
+    )),
+  ]);
+  const seen = new Set(read.map(row => row.note));
+  const data = alerts.map(alert => ({ ...alert, read: seen.has(alert.id) }));
+  res.json(ListTechnicianAlertsResponse.parse({
+    unread: data.filter(a => !a.read).length,
+    alerts: data.sort((a, b) => Number(a.read) - Number(b.read)).slice(0, 100)
+      .map(alert => ({ ...alert, createdAt: new Date(alert.createdAt) })),
+  }));
+});
+router.post("/technician-alerts/read", async (req: AuthRequest, res) => {
+  const input = ReadTechnicianAlertBody.safeParse(req.body);
+  if (!input.success) { res.status(400).json({ error: "Invalid alert." }); return; }
+  const actor = req.user!;
+  const alert = (await currentTechnicianAlerts(actor.tenantId, actor.id)).find(a => a.id === input.data.id);
+  if (!alert) { res.status(404).json({ error: "This alert is no longer assigned to you." }); return; }
+  // Serialize receipts per job and user; retries never add duplicate receipts.
+  await db.transaction(async tx => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`technician-alert:${actor.id}:${alert.id}`}))`);
+    const [existing] = await tx.select({ id: jobNotesTable.id }).from(jobNotesTable).where(and(
+      eq(jobNotesTable.tenant_id, actor.tenantId), eq(jobNotesTable.job_id, alert.jobId),
+      eq(jobNotesTable.created_by, actor.id), eq(jobNotesTable.type, "technician_alert_read"), eq(jobNotesTable.note, alert.id),
+    )).limit(1);
+    if (!existing) await tx.insert(jobNotesTable).values({
+      tenant_id: actor.tenantId, job_id: alert.jobId, created_by: actor.id, type: "technician_alert_read", note: alert.id,
+    });
+  });
+  res.json({ ok: true });
 });
 router.get("/jobs/:id", async (req: AuthRequest,res) => {
   const id=idSchema.parse(req.params.id), tenantId=req.user!.tenantId;
