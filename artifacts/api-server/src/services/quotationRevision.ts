@@ -92,20 +92,25 @@ export async function record(tx: Tx, tenantId: string, jobIds: string[], before:
   });
 }
 /** Locks match the work-start guard: job first, then quotation. */
-export async function withJobQuoteRevision<T>(jobId: string, tenantId: string, actor: string | undefined, mutate: (tx: Tx) => Promise<T>): Promise<T> {
+export async function withJobQuoteRevision<T>(jobId: string, tenantId: string, actor: string | undefined, mutate: (tx: Tx, context: {
+  job: typeof jobsTable.$inferSelect; quote: Quote | null;
+}) => Promise<T>, options: { additionOnly?: boolean } = {}): Promise<T> {
   return db.transaction(async tx => {
     const [job] = await tx.select().from(jobsTable).where(and(eq(jobsTable.id, jobId), eq(jobsTable.tenant_id, tenantId))).for("update");
     if (!job) throw new QuotationRevisionError("Job not found", 404);
-    if (!job.quotation_id) return mutate(tx);
+    if (!job.quotation_id) return mutate(tx, { job, quote: null });
     const [quote] = await tx.select().from(quotationsTable).where(and(eq(quotationsTable.id, job.quotation_id), eq(quotationsTable.tenant_id, tenantId))).for("update");
     if (!quote) throw new QuotationRevisionError("Linked quotation not found", 404);
     await requireApprovedInspectionEditor(tx, quote, tenantId, actor);
     const before = await snapshot(tx, quote);
-    const partsBefore = await tx.select().from(jobPartsTable).where(and(eq(jobPartsTable.job_id, jobId), eq(jobPartsTable.tenant_id, tenantId))).orderBy(asc(jobPartsTable.sort_order), asc(jobPartsTable.id));
+    // Add-only callers insert their corresponding quote line themselves. They
+    // cannot delete/change existing items, so do not re-read and re-insert every
+    // old line as the general edit/delete repair path must do.
+    const partsBefore = options.additionOnly ? [] : await tx.select().from(jobPartsTable).where(and(eq(jobPartsTable.job_id, jobId), eq(jobPartsTable.tenant_id, tenantId))).orderBy(asc(jobPartsTable.sort_order), asc(jobPartsTable.id));
     // Existing item/total synchronization may now update the revised draft.
     if (quote.status !== "draft") await tx.update(quotationsTable).set({ status: "draft", approved_at: null }).where(eq(quotationsTable.id, quote.id));
-    const result = await mutate(tx);
-    const partsAfter = await tx.select().from(jobPartsTable).where(and(eq(jobPartsTable.job_id, jobId), eq(jobPartsTable.tenant_id, tenantId))).orderBy(asc(jobPartsTable.sort_order), asc(jobPartsTable.id));
+    const result = await mutate(tx, { job, quote });
+    const partsAfter = options.additionOnly ? [] : await tx.select().from(jobPartsTable).where(and(eq(jobPartsTable.job_id, jobId), eq(jobPartsTable.tenant_id, tenantId))).orderBy(asc(jobPartsTable.sort_order), asc(jobPartsTable.id));
     // Description-only edits previously failed to find the old quote line.
     const available = [...before.lines];
     for (const old of partsBefore) {

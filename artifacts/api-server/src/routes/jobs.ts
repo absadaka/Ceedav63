@@ -1429,18 +1429,11 @@ router.post("/:id/parts", async (req, res) => {
     const tenant = await resolveTenant(slug);
     if (!tenant) return res.status(404).json({ error: "Tenant not found" });
 
-    const [jobExists] = await db.select({ id: jobsTable.id }).from(jobsTable)
-      .where(and(eq(jobsTable.id, req.params.id), eq(jobsTable.tenant_id, tenant.id))).limit(1);
-    if (!jobExists) return res.status(404).json({ error: "Job not found" });
-
     const { description, part_number, qty, unit_price, added_by } = req.body as Record<string, string>;
     if (!description) return res.status(400).json({ error: "description is required" });
     const catalogId = req.body.catalog_item_id;
     if (catalogId != null) {
       if (typeof catalogId !== "string" || !/^[0-9a-f-]{36}$/i.test(catalogId)) return res.status(400).json({ error: "Select a valid catalog item." });
-      const [catalogItem] = await db.select({ id: catalogItemsTable.id }).from(catalogItemsTable)
-        .where(and(eq(catalogItemsTable.id, catalogId), eq(catalogItemsTable.tenant_id, tenant.id))).limit(1);
-      if (!catalogItem) return res.status(400).json({ error: "The catalog item does not belong to this workshop." });
     }
 
     const qtyNum   = parseFloat(qty   ?? "1");
@@ -1453,15 +1446,15 @@ router.post("/:id/parts", async (req, res) => {
     }
     const total    = (qtyNum * priceNum).toFixed(2);
 
-    const part = await withJobQuoteRevision(req.params.id, tenant.id, (req as AuthRequest).user?.id, async (db) => {
-    const [inspectionJob] = await db.select().from(jobsTable).where(and(eq(jobsTable.id, String(req.params.id)), eq(jobsTable.tenant_id, tenant.id)));
-    if (inspectionJob) await requireManualInspection(db, inspectionJob);
-    const [{ maxSort }] = await db
-      .select({ maxSort: sql<number>`coalesce(max(sort_order), 0)` })
-      .from(jobPartsTable)
-      .where(eq(jobPartsTable.job_id, req.params.id));
+    const { part, hasSyncableInvoices } = await withJobQuoteRevision(req.params.id, tenant.id, (req as AuthRequest).user?.id, async (db, { job, quote }) => {
+    await requireManualInspection(db, job);
+    if (catalogId != null) {
+      const [catalogItem] = await db.select({ id: catalogItemsTable.id }).from(catalogItemsTable)
+        .where(and(eq(catalogItemsTable.id, catalogId), eq(catalogItemsTable.tenant_id, tenant.id))).limit(1);
+      if (!catalogItem) throw new QuotationRevisionError("The catalog item does not belong to this workshop.", 400);
+    }
 
-    const [part] = await db
+    const [saved] = await db
       .insert(jobPartsTable)
       .values({
         job_id:      req.params.id,
@@ -1472,26 +1465,26 @@ router.post("/:id/parts", async (req, res) => {
         qty:         qtyNum.toString(),
         unit_price:  priceNum.toString(),
         line_total:  total,
-        sort_order:  maxSort + 1,
+        // The revision wrapper holds the job-row lock, serializing additions.
+        sort_order:  sql`(select coalesce(max(sort_order), 0) + 1 from job_parts where job_id = ${job.id} and tenant_id = ${tenant.id})`,
         added_by:    added_by ?? null,
       })
-      .returning();
+      .returning({
+        id: jobPartsTable.id, job_id: jobPartsTable.job_id, tenant_id: jobPartsTable.tenant_id,
+        catalog_item_id: jobPartsTable.catalog_item_id, description: jobPartsTable.description,
+        part_number: jobPartsTable.part_number, qty: jobPartsTable.qty, unit_price: jobPartsTable.unit_price,
+        line_total: jobPartsTable.line_total, sort_order: jobPartsTable.sort_order,
+        added_by: jobPartsTable.added_by, created_at: jobPartsTable.created_at,
+        hasSyncableInvoices: sql<boolean>`exists(select 1 from invoices where job_id = ${job.id} and tenant_id = ${tenant.id} and status in ('draft', 'sent'))`,
+      });
+    const { hasSyncableInvoices, ...part } = saved;
 
-    const [job] = await db.select({ quotation_id: jobsTable.quotation_id })
-      .from(jobsTable).where(and(eq(jobsTable.id, req.params.id), eq(jobsTable.tenant_id, tenant.id))).limit(1);
-    if (job?.quotation_id) {
-      const [qt] = await db.select({ id: quotationsTable.id, discount: quotationsTable.discount, tax_rate: quotationsTable.tax_rate, status: quotationsTable.status })
-        .from(quotationsTable).where(and(eq(quotationsTable.id, job.quotation_id), eq(quotationsTable.tenant_id, tenant.id))).limit(1);
-      // The revision transaction revoked any previous approval before this sync.
-      if (qt && ["draft", "sent", "viewed"].includes(qt.status ?? "draft")) {
-        const [{ maxQOrder }] = await db
-          .select({ maxQOrder: sql<number>`coalesce(max(sort_order), 0)` })
-          .from(quoteLineItemsTable)
-          .where(eq(quoteLineItemsTable.quotation_id, qt.id));
-
+    if (quote) {
+        // The wrapper already locked/authorized the quotation and will recalculate
+        // totals and record revoked approval once after this line is inserted.
         await db.insert(quoteLineItemsTable).values({
-          quotation_id: qt.id,
-          sort_order:   maxQOrder + 1,
+          quotation_id: quote.id,
+          sort_order:   sql`(select coalesce(max(sort_order), 0) + 1 from quote_line_items where quotation_id = ${quote.id})`,
           description,
           part_number:  part_number ?? null,
           qty:          qtyNum.toString(),
@@ -1499,24 +1492,14 @@ router.post("/:id/parts", async (req, res) => {
           line_total:   total,
         });
 
-        const lines = await db.select({ line_total: quoteLineItemsTable.line_total })
-          .from(quoteLineItemsTable).where(eq(quoteLineItemsTable.quotation_id, qt.id));
-        const subtotal = lines.reduce((s, l) => s + parseFloat(l.line_total), 0);
-        const discount = parseFloat(qt.discount ?? "0");
-        const taxRate = parseFloat(qt.tax_rate ?? "5");
-        const taxable = Math.max(0, subtotal - discount);
-        const tax_amount = taxable * taxRate / 100;
-        const qTotal = taxable + tax_amount;
-        await db.update(quotationsTable).set({
-          subtotal: subtotal.toFixed(2), tax_amount: tax_amount.toFixed(2), total: qTotal.toFixed(2), updated_at: new Date(),
-        }).where(eq(quotationsTable.id, qt.id));
-      }
     }
 
-    return part;
-    });
-    const { syncDraftInvoicesForJob } = await import("./invoices.js");
-    await syncDraftInvoicesForJob(req.params.id, tenant.id).catch(e => console.error("auto-sync invoice", e));
+    return { part, hasSyncableInvoices };
+    }, { additionOnly: true });
+    if (hasSyncableInvoices) {
+      const { syncDraftInvoicesForJob } = await import("./invoices.js");
+      await syncDraftInvoicesForJob(req.params.id, tenant.id).catch(e => req.log.error({ err: e }, "Could not sync invoice after adding item"));
+    }
 
     return res.status(201).json({ part });
   } catch (err) {

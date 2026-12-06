@@ -223,6 +223,7 @@ function NoteMediaGallery({ media }: { media?: NoteMedia[] | null }) {
 }
 
 interface DetailData {
+  workDispatch?: { sent_at: string; sent_by: string } | null;
   checkIn?: unknown;
   workSummary?: string | null;
   handover?: { rating: number; feedback: string; recordedAt: string; recordedByName: string | null } | null;
@@ -527,6 +528,7 @@ function AddJobItemForm({ jobId, onAdded, kind, catalog }: {
 }) {
   const service = kind === "service";
   const label = service ? "Service" : "Part";
+  const queryClient = useQueryClient();
   const [description, setDescription] = useState("");
   const [qty,         setQty]         = useState("1");
   const [unitPrice,   setUnitPrice]   = useState("");
@@ -557,7 +559,23 @@ function AddJobItemForm({ jobId, onAdded, kind, catalog }: {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ description, qty, unit_price: unitPrice, part_number: picked?.sku ?? "", ...(picked ? { catalog_item_id: picked.id } : {}) }),
     }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
-    onSuccess: () => {
+    onSuccess: async ({ part }: { part: Part }) => {
+      // A pre-save poll may still be returning the old item list. Cancel it
+      // before installing the server-confirmed row; no optimistic/fake row.
+      await queryClient.cancelQueries({ queryKey: ["job", jobId, TENANT] });
+      queryClient.setQueriesData<DetailData>({ queryKey: ["job", jobId, TENANT] }, previous => {
+        if (!previous) return previous;
+        return {
+          ...previous,
+          parts: [...previous.parts.filter(item => item.id !== part.id), part],
+          // The backend revision transaction revokes customer approval on additions.
+          // Do not leave work-start enabled while the background detail loads.
+          quotation: previous.quotation ? { ...previous.quotation, status: "draft", approved_at: null, sent_at: null } : previous.quotation,
+          workDispatch: previous.quotation ? null : previous.workDispatch,
+        };
+      });
+      const quotationId = queryClient.getQueryData<DetailData>(["job", jobId, TENANT])?.job.quotation_id;
+      if (quotationId) queryClient.invalidateQueries({ queryKey: ["quotation", quotationId] });
       onAdded();
       setDescription(""); setQty("1"); setUnitPrice(""); setPicked(null);
       toast.success(`${label} added`);
