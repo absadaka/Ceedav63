@@ -111,20 +111,112 @@ try {
   assert.equal(approvedSnapshots[0].snapshot.status,"approved");assert.equal(approvedSnapshots[0].snapshot.version,1);
   const {rows:[approvedEvent]}=await pool.query("SELECT id FROM job_report_history WHERE report_id=$1 AND action='approve'",[report.id]);
   await call("post",`${rootReport}/preview`).send({revision:report.revision,history_id:approvedEvent.id}).expect(200).expect("Content-Type",/application\/pdf/);
+  // Evidence upload resilience on a Job Card, where photos reach the customer PDF.
+  // Interruptions are simulated against real signed storage URLs; no message is ever delivered.
+  {
+    const [evidenceJob]=await db.insert(jobsTable).values({tenant_id:tenantId,seq:2,ref:"JC-EVIDENCE-TEST",type:"service_job",status:"completed",
+      technician_id:tech.id,client_id:customer.id,vehicle_id:vehicle.id}).returning();
+    const ev=(method:"get"|"post"|"put",path:string)=>call(method,path,manager);
+    let evReport=(await ev("post",`${root}/job/${evidenceJob.id}`).send({}).expect(201)).body.report;
+    const evRoot=`${root}/${evReport.id}`;
+    const reserve=async()=>(await ev("post",`${evRoot}/upload`).send({name:"evidence.jpg",size:bytes.length,contentType:"image/jpeg"}).expect(200)).body as {asset_id:string;uploadURL:string};
+    const store=async(url:string,data:Buffer)=>{const r=await fetch(url,{method:"PUT",headers:{"Content-Type":"image/jpeg"},body:data});assert.equal(r.ok,true,"Signed upload");};
+    const assetRow=async(id:string)=>(await pool.query("SELECT confirmed,object_path FROM job_report_assets WHERE id=$1",[id])).rows[0];
+    const assetCount=async()=>(await pool.query("SELECT count(*)::int AS n FROM job_report_assets WHERE report_id=$1",[evReport.id])).rows[0].n;
+    const photo=(asset_id:string,caption:string)=>({id:randomUUID(),asset_id,label:"evidence",caption,annotation:"",related_id:null});
+    const kept=await reserve();await store(kept.uploadURL,bytes);
+    await ev("post",`${evRoot}/assets/${kept.asset_id}/confirm`).send({}).expect(200);
+    const keptPath=(await assetRow(kept.asset_id)).object_path;
+    evReport=(await ev("put",evRoot).send({revision:evReport.revision,body:{...evReport.body,
+      tasks:[{id:randomUUID(),source_id:null,description:"Brake inspection",status:"completed",reason:""}],
+      photos:[photo(kept.asset_id,"Existing evidence")],comments:"Inspected brakes."}}).expect(200)).body.report;
+    const keptBody=evReport.body;
+    const existingIntact=async(revision:number,message:string)=>{
+      const current=(await ev("get",evRoot).expect(200)).body.report;
+      assert.equal(current.revision,revision,message);assert.deepEqual(current.body,keptBody,message);
+      assert.equal((await assetRow(kept.asset_id)).object_path,keptPath,message);
+      await ev("get",`${evRoot}/assets/${kept.asset_id}`).expect(200).expect("Content-Type",/image\/jpeg/);
+    };
+    const attach=(...extra:ReturnType<typeof photo>[])=>({revision:evReport.revision,body:{...keptBody,photos:[...keptBody.photos,...extra]}});
+
+    // 1. Connection drops before storage receives anything: nothing to confirm, view or attach.
+    const interrupted=await reserve();
+    const notStored=await ev("post",`${evRoot}/assets/${interrupted.asset_id}/confirm`).send({}).expect(409);
+    assert.match(notStored.body.error,/did not finish/);
+    assert.equal((await assetRow(interrupted.asset_id)).confirmed,false);
+    await ev("get",`${evRoot}/assets/${interrupted.asset_id}`).expect(404);
+    await ev("put",evRoot).send(attach(photo(interrupted.asset_id,"Interrupted"))).expect(400);
+    await existingIntact(evReport.revision,"Interrupted upload leaves the report unchanged");
+
+    // 2. Truncated upload is rejected; retrying the same signed upload then confirms once.
+    await store(interrupted.uploadURL,bytes.subarray(0,Math.floor(bytes.length/2)));
+    await ev("post",`${evRoot}/assets/${interrupted.asset_id}/confirm`).send({}).expect(400);
+    assert.equal((await assetRow(interrupted.asset_id)).confirmed,false,"Partial bytes are never confirmed");
+    await store(interrupted.uploadURL,bytes);
+    await ev("post",`${evRoot}/assets/${interrupted.asset_id}/confirm`).send({}).expect(200);
+    assert.equal((await assetRow(interrupted.asset_id)).confirmed,true);
+
+    // 3. Stored and confirmed, but the acknowledgement is lost. Re-confirming is idempotent:
+    // same asset, same immutable object, no second reservation.
+    const lost=await reserve();await store(lost.uploadURL,bytes);
+    await ev("post",`${evRoot}/assets/${lost.asset_id}/confirm`).send({}).expect(200);
+    const firstPath=(await assetRow(lost.asset_id)).object_path,countBeforeRetry=await assetCount();
+    const retried=await ev("post",`${evRoot}/assets/${lost.asset_id}/confirm`).send({}).expect(200);
+    assert.equal(retried.body.asset_id,lost.asset_id);
+    assert.equal((await assetRow(lost.asset_id)).object_path,firstPath,"Retry does not copy evidence again");
+    assert.equal(await assetCount(),countBeforeRetry,"Retry does not reserve another asset");
+    const dup=await ev("put",evRoot).send(attach(photo(lost.asset_id,"Lost ack"),photo(lost.asset_id,"Lost ack retry"))).expect(400);
+    assert.match(dup.body.error,/more than once/);
+    await existingIntact(evReport.revision,"Rejected duplicate leaves the report unchanged");
+    evReport=(await ev("put",evRoot).send(attach(photo(interrupted.asset_id,"Retried upload"),photo(lost.asset_id,"Lost ack"))).expect(200)).body.report;
+    assert.deepEqual(evReport.body.photos.map((p:any)=>p.asset_id),[kept.asset_id,interrupted.asset_id,lost.asset_id]);
+    // Re-sending the already-attached asset as a new card is still a duplicate.
+    await ev("put",evRoot).send({revision:evReport.revision,body:{...evReport.body,photos:[...evReport.body.photos,photo(lost.asset_id,"Again")]}}).expect(400);
+
+    // 4. Leaving the report mid-upload: bytes may land, but the asset stays unconfirmed and unshareable.
+    const abandoned=await reserve();await store(abandoned.uploadURL,bytes);
+    assert.equal((await assetRow(abandoned.asset_id)).confirmed,false);
+    await ev("get",`${evRoot}/assets/${abandoned.asset_id}`).expect(404);
+    const approvedPhotos=evReport.body.photos;
+    evReport=(await ev("post",`${evRoot}/action`).send({revision:evReport.revision,action:"submit"}).expect(200)).body.report;
+    evReport=(await call("post",`${evRoot}/action`,admin).send({revision:evReport.revision,action:"approve"}).expect(200)).body.report;
+    const sendsFor=async()=>(await pool.query("SELECT count(*)::int AS n FROM message_log WHERE document_id=$1",[evReport.id])).rows[0].n;
+    // Even if an unconfirmed asset were referenced by a stored body, sharing and PDFs refuse it.
+    await pool.query("UPDATE job_reports SET body=jsonb_set(body,'{photos}',(body->'photos')||$2::jsonb) WHERE id=$1",[evReport.id,JSON.stringify([photo(abandoned.asset_id,"Unconfirmed")])]);
+    const blocked=await call("post",`${evRoot}/share`,advisor).send({revision:evReport.revision,channels:["email"]}).expect(409);
+    assert.match(blocked.body.error,/evidence is unavailable/);
+    assert.equal(await sendsFor(),0,"Blocked share records no send attempt");
+    await ev("post",`${evRoot}/preview`).send({revision:evReport.revision}).expect(409);
+    await pool.query("UPDATE job_reports SET body=jsonb_set(body,'{photos}',$2::jsonb) WHERE id=$1",[evReport.id,JSON.stringify(approvedPhotos)]);
+    const evShared=await call("post",`${evRoot}/share`,advisor).send({revision:evReport.revision,channels:["email"]}).expect(200);
+    assert.equal(evShared.body.results.email.error,"outgoing_email_disabled_in_testing","Fixture shares never reach a provider");
+    assert.equal(await sendsFor(),1);
+    console.log("PASS evidence uploads: interrupted and truncated signed uploads, retry, lost confirmation without duplicates, abandoned upload unshareable, existing evidence intact.");
+  }
   if(process.env.RUN_REPORT_BROWSER==="1"){
-    const [reviewJob,emptyJob]=await db.insert(jobsTable).values([3,4].map(seq=>({
+    const [reviewJob,emptyJob,evidenceUiJob]=await db.insert(jobsTable).values([3,4,5].map(seq=>({
       tenant_id:tenantId,seq,ref:`JC-REPORT-${seq}`,type:"service_job" as const,status:"completed" as const,
       technician_id:seq===3?tech.id:null,client_id:customer.id,vehicle_id:vehicle.id,
     }))).returning();
-    let review=(await call("post",`/job-reports/job/${reviewJob.id}`).send({}).expect(201)).body.report;
+    // The job is already completed, so the technician's stage is read-only; the
+    // Owner submits the assigned technician's report for Admin review.
+    let review=(await call("post",`/job-reports/job/${reviewJob.id}`,manager).send({}).expect(201)).body.report;
+    assert.equal(review.technician_id,tech.id);
     const reviewBody={...review.body,tasks:[{id:randomUUID(),description:"Final checks completed",status:"completed",reason:""}],comments:"Vehicle checked and work completed."};
-    review=(await call("put",`/job-reports/${review.id}`).send({revision:review.revision,body:reviewBody}).expect(200)).body.report;
-    await call("post",`/job-reports/${review.id}/action`).send({revision:review.revision,action:"submit"}).expect(200);
+    review=(await call("put",`/job-reports/${review.id}`,manager).send({revision:review.revision,body:reviewBody}).expect(200)).body.report;
+    await call("post",`/job-reports/${review.id}/action`,manager).send({revision:review.revision,action:"submit"}).expect(200);
     const session=(person:any)=>({sessionToken:tokens.get(person.id),tenantId,tenantSlug:slug,name:person.name,email:person.email,role:person.role});
+    const evidenceOutput=execFileSync(process.execPath,["../web-app/tests/completion-report-evidence.browser.test.mjs"],{
+      cwd:process.cwd(),env:{...process.env,REPORT_BROWSER_FIXTURE:JSON.stringify({admin:session(admin),evidenceJobId:evidenceUiJob.id})},
+      timeout:180000,encoding:"utf8",
+    });console.log(evidenceOutput.trim());
+    // REPORT_BROWSER_ONLY=evidence runs just the photo-upload browser checks.
+    if(process.env.REPORT_BROWSER_ONLY!=="evidence") {
     const output=execFileSync(process.execPath,["../web-app/tests/completion-report.browser.test.mjs"],{
-      cwd:process.cwd(),env:{...process.env,REPORT_BROWSER_FIXTURE:JSON.stringify({tech:session(tech),admin:session(admin),manager:session(manager),jobId:job.id,reviewJobId:reviewJob.id,emptyJobId:emptyJob.id})},
+      cwd:process.cwd(),env:{...process.env,REPORT_BROWSER_FIXTURE:JSON.stringify({tech:session(tech),admin:session(admin),manager:session(manager),jobId:job.id,reviewJobId:reviewJob.id,emptyJobId:emptyJob.id,evidenceJobId:evidenceUiJob.id})},
       timeout:240000,encoding:"utf8",
     });console.log(output.trim());
+    }
   }
   const {rows:policies}=await pool.query("SELECT tablename FROM pg_policies WHERE policyname='report_tenant_isolation'");
   assert.equal(policies.length,8);

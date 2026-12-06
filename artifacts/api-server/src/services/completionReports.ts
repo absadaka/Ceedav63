@@ -135,6 +135,8 @@ export async function validateReferences(tx:any,actor:Actor,report:any,body:Repo
   for(const collection of [body.tasks,body.parts,body.inspections,body.findings,body.photos])
     if(new Set(collection.map(row=>row.id)).size!==collection.length) deny("Duplicate item identifiers.",400);
   const ids=body.photos.map(p=>p.asset_id);
+  // A retried upload must never attach the same evidence twice.
+  if(new Set(ids).size!==ids.length) deny("The same photo is attached more than once.",400);
   if(ids.length) {
     const {rows}=await tx.query("SELECT id,content_type FROM job_report_assets WHERE tenant_id=$1 AND report_id=$2 AND confirmed=true AND id=ANY($3::uuid[])",[actor.tenantId,report.id,ids]);
     if(ids.some(id=>!rows.some((r:any)=>r.id===id))) deny("Evidence must be uploaded and confirmed for this report.",400);

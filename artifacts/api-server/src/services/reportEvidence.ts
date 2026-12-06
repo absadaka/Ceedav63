@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
-import { ObjectStorageService, objectStorageClient } from "../lib/objectStorage.js";
+import { ObjectStorageService, ObjectNotFoundError, objectStorageClient } from "../lib/objectStorage.js";
 import { deny } from "./completionReports.js";
 
 const storage=new ObjectStorageService();
@@ -11,7 +11,12 @@ export async function reserveEvidence(contentType:string) {
   return {uploadURL,objectPath:storage.normalizeObjectEntityPath(uploadURL)};
 }
 export async function confirmEvidence(asset:any) {
-  const source=await storage.getObjectEntityFile(asset.object_path);
+  // An interrupted signed upload leaves no object. Keep the reservation
+  // unconfirmed so the same upload can be retried and confirmed later.
+  const source=await storage.getObjectEntityFile(asset.object_path).catch((error:unknown)=>{
+    if(error instanceof ObjectNotFoundError) deny("The photo upload did not finish. Please retry.",409);
+    throw error;
+  });
   const [meta]=await source.getMetadata();
   const max=10*1024*1024;
   if(Number(meta.size)>max||Number(meta.size)!==asset.size) deny("Uploaded file size does not match the requested upload.",400);
