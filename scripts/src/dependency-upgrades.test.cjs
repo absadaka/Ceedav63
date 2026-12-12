@@ -9,6 +9,8 @@ test("remaining lockfile packages retain the dependency security fixes", () => {
   const lock = fs.readFileSync(path.resolve(__dirname, "../../pnpm-lock.yaml"), "utf8");
   const minimums = {
     "cross-spawn": [7, 1, 2],
+    dompurify: [3, 5, 0],
+    minimatch: [11, 0, 10],
     tar: [8, 0, 5],
     ws: [8, 23, 1],
     terser: [5, 51, 4],
