@@ -28,14 +28,20 @@ try {
   await page("Page.enable");
   await page("Emulation.setDeviceMetricsOverride",{width:1280,height:1000,deviceScaleFactor:1,mobile:false});
   await page("Page.addScriptToEvaluateOnNewDocument",{source:`localStorage.setItem('ceeda_session',${JSON.stringify(JSON.stringify(fixture.tech))});`});
-  const url=`http://127.0.0.1:80/express-jobs/${fixture.jobId}?tenant=${fixture.tech.tenantSlug}`;
+  // Express no longer has completion reports; the technician completes an
+  // in-progress Job Card, which opens the completion report dialog.
+  const url=`http://127.0.0.1:80/jobs/${fixture.jobId}?tenant=${fixture.tech.tenantSlug}`;
   await page("Page.navigate",{url});
-  await until(`Array.from(document.querySelectorAll('button')).some(b=>/Job Completion Report|Complete Job Report/.test(b.textContent))`);
-  await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>/Job Completion Report|Complete Job Report/.test(b.textContent)).click()`);
-  await until(`document.querySelector('[data-testid="button-generate-report"]')`);
+  await click("button-job-completed");
+  await click("button-start-report");
+  await until(`document.querySelector('[role="dialog"]')&&document.querySelector('[data-testid="button-generate-report"]')`);
   assert.ok(!(await evaluate("document.body.innerText")).match(/Suggest professional wording|Record voice note|Transcribe/));
   // All edits go through the real API and existing session middleware.
   await evaluate(`(()=>{const e=document.querySelector('[data-testid="input-comments"]')||document.querySelector('textarea[maxlength="10000"]');if(!e)throw Error('Comments field missing');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'Completed oil and filter replacement. Verified oil level and checked for leaks.');e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  // A Job Card without an approved quotation starts with no tasks; record the work performed.
+  await evaluate(`(()=>{const e=document.querySelector('[data-testid="input-new-task"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'Engine oil and filter replacement');e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  await click("button-add-task");
+  await until(`document.querySelector('[data-testid="row-task-0"]')`);
   await page("Network.enable");
   await page("Network.emulateNetworkConditions",{offline:true,latency:0,downloadThroughput:-1,uploadThroughput:-1});
   await click("button-save-draft");
@@ -56,16 +62,33 @@ try {
   const mobile=await page("Page.captureScreenshot",{format:"png"});await writeFile("/tmp/ceeda-report-mobile.png",Buffer.from(mobile.data,"base64"));
   await click("button-generate-report");
   await until(`document.querySelector('[data-testid="iframe-pdf-preview"]')`);
+  // Surface the actual server rejection instead of timing out waiting for a
+  // dialog to close. Only status/error fields are retained, never session data.
+  await evaluate(`(()=>{
+    const original=window.fetch.bind(window);
+    window.reportSubmission=null;
+    window.fetch=async (...args)=>{
+      const response=await original(...args);
+      if(String(args[0]).includes('/api/job-reports/')&&String(args[0]).includes('/action')&&args[1]?.method==='POST'){
+        const result=await response.clone().json();
+        window.reportSubmission={ok:response.ok,status:result.report?.status,error:result.error};
+      }
+      return response;
+    };
+  })()`);
   await click("checkbox-confirm-preview");await click("button-submit-report");
+  await until(`window.reportSubmission!==null`);
+  assert.deepEqual(await evaluate(`window.reportSubmission`),{ok:true,status:"submitted"},"Technician submission succeeds");
   await until(`!document.querySelector('[role="dialog"]')`);
+  console.error("PASS technician Job Card submission, offline save, mobile layout and PDF preview.");
   // Switch to a real manager session and reload; the report must appear for review.
   await page("Page.addScriptToEvaluateOnNewDocument",{source:`localStorage.setItem('ceeda_session',${JSON.stringify(JSON.stringify(fixture.admin))});`});
   await page("Emulation.setDeviceMetricsOverride",{width:1280,height:1000,deviceScaleFactor:1,mobile:false});
   await page("Page.navigate",{url});
   await until(`Array.from(document.querySelectorAll('[role="tab"]')).some(b=>b.textContent==='Job Report')`);
   await evaluate(`Array.from(document.querySelectorAll('[role="tab"]')).find(b=>b.textContent==='Job Report').dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0}))`);
-  await until(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent.includes('Job Completion Report'))`);
-  await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Job Completion Report')).click()`);
+  // Managers review the submitted report inline in the Job Report tab.
+  assert.equal(await evaluate(`!!document.querySelector('[role="dialog"]')`),false,"Manager review is inline");
   await click("button-approve");
   await until(`document.querySelector('[data-testid="status-report"]')?.textContent==='Approved'`);
   // Preview may be explicitly enabled for real sends. Never click Send for fixture recipients.
@@ -112,7 +135,9 @@ try {
   // Intercept only fixture report PUTs. Reads and unrelated traffic remain real.
   // "hold" commits on the server but delays the response; "drop" loses it.
   const installFaults=()=>evaluate(`(()=>{
-    const original=window.fetch.bind(window);
+    // Reinstalling must not wrap an earlier fault handler: two "hold"
+    // wrappers would each wait for a release and strand the same request.
+    const original=window.reportOriginalFetch??=window.fetch.bind(window);
     window.reportFault=null;window.reportWrites=0;window.reportHeld=false;
     window.fetch=async (...args)=>{
       if(String(args[0]).includes('/api/job-reports/')&&args[1]?.method==='PUT'){
@@ -257,7 +282,7 @@ try {
   await until(`document.querySelector('[data-testid="input-comments"]')?.value==="First manager's winning update."`);
   console.log("PASS report resilience: interrupted request, lost acknowledgement, dirty route navigation, tab switches before/during autosave, concurrent managers, conflict cancellation and recovery.");
   console.log("PASS inline Admin report: review technician submission, approve, approved badge/read-only state, fill unassigned job and retain draft after reload.");
-  console.log("PASS real-session browser: technician draft edit/save, desktop/mobile, PDF preview, submit, Admin approval and sharing availability; no provider send, voice or AI UI.");
+  console.log("PASS real-session browser: technician draft edit/save, desktop/mobile, PDF preview, submit, Admin approval and sharing availability; no provider send or voice UI.");
 } finally {
   if(socket)socket.close();browser.kill("SIGTERM");
   await new Promise(r=>setTimeout(r,300));await rm(profile,{recursive:true,force:true,maxRetries:3});
